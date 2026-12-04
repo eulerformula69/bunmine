@@ -183,32 +183,17 @@ export async function refreshKnownAnkiWordsFromAnki({ fullRebuild = false } = {}
         throw new Error("Set AnkiConnect URL, highlight decks and word fields first.");
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000);
-
-    let response;
-    let data;
-    try {
-        ({ response, data } = await apiJson("/known-anki-words/refresh", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({
-                ankiUrl,
-                decks: deckNames,
-                wordFields,
-                autoRefresh,
-                fullRebuild
-            })
-        }));
-    } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-            throw new Error("Anki highlight refresh timed out after 120 seconds. Check that Anki is open and AnkiConnect is responding.");
-        }
-        throw err;
-    } finally {
-        clearTimeout(timeoutId);
-    }
+    const { response, data } = await apiJson("/known-anki-words/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            ankiUrl,
+            decks: deckNames,
+            wordFields,
+            autoRefresh,
+            fullRebuild
+        })
+    });
 
     if (!response.ok || data.error) {
         throw new Error(String(data.error || "Failed to refresh known-anki-words.json"));
