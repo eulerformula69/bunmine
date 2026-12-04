@@ -9,6 +9,7 @@ export interface RuntimePrefetchOptions {
     getCurrentSubtitle: () => RuntimeSubtitleCue | null | undefined;
     loadWordIndexes: () => Promise<unknown>;
     loadTokenizer: () => Promise<unknown>;
+    analyzeTexts?: (texts: string[], isCurrent: () => boolean) => Promise<void>;
     collectCandidates: (text: string) => string[];
     hasStatus: (candidate: string) => boolean;
     ensureStatuses: (candidates: string[], options: { silent: boolean }) => Promise<unknown>;
@@ -21,21 +22,26 @@ export function createRuntimePrefetchController(options: RuntimePrefetchOptions)
         setTimeout(resolve, milliseconds);
     }));
 
+    let activeRun: number | undefined;
+    let prefetchingEpisode: RuntimeSubtitleCue[] | undefined;
+
     async function prefetch({ silent: _silent = true, startIndex = null }: {
         silent?: boolean;
         startIndex?: number | null;
     } = {}): Promise<void> {
         const subtitles = options.getSubtitles();
         const state = options.state;
-        if (!subtitles.length || state.runtimePrefetchAllInProgress) return;
+        if (!subtitles.length || activeRun === state.runtimePrefetchAllRunId) return;
 
         const runId = ++state.runtimePrefetchAllRunId;
+        activeRun = runId;
         state.runtimePrefetchAllInProgress = true;
         state.runtimeHighlightPrefetchReady = false;
 
         try {
             await options.loadWordIndexes();
-            await options.loadTokenizer();
+            await options.loadTokenizer().catch((error) => logger.warn("Japanese tokenizer failed:", error));
+            if (runId !== state.runtimePrefetchAllRunId) return;
 
             let currentIndex = Number.isInteger(startIndex)
                 ? Number(startIndex)
@@ -48,8 +54,20 @@ export function createRuntimePrefetchController(options: RuntimePrefetchOptions)
             state.runtimePrefetchWindowEnd = end;
             state.runtimeNextPrefetchStart = end + 1;
 
+            const window = subtitles.slice(start, end + 1);
+            const isCurrent = () => subtitles === options.getSubtitles();
+            let analysisReady = false;
+            if (options.analyzeTexts) {
+                try {
+                    await options.analyzeTexts(window.map((subtitle) => subtitle.text), isCurrent);
+                    analysisReady = true;
+                } catch (error) {
+                    logger.warn("Japanese subtitle analysis failed:", error);
+                }
+            }
+
             const candidates = new Set<string>();
-            for (const subtitle of subtitles.slice(start, end + 1)) {
+            for (const subtitle of window) {
                 if (runId !== state.runtimePrefetchAllRunId) return;
                 if (!subtitle?.text) continue;
                 for (const candidate of options.collectCandidates(subtitle.text)) {
@@ -67,11 +85,21 @@ export function createRuntimePrefetchController(options: RuntimePrefetchOptions)
             if (runId === state.runtimePrefetchAllRunId) {
                 state.runtimeHighlightPrefetchReady = true;
                 options.rerender();
+                if (analysisReady && options.analyzeTexts && prefetchingEpisode !== subtitles) {
+                    prefetchingEpisode = subtitles;
+                    void options.analyzeTexts(subtitles.map((subtitle) => subtitle.text), isCurrent)
+                        .then(() => { if (isCurrent()) options.rerender(); })
+                        .catch((error) => {
+                            if (prefetchingEpisode === subtitles) prefetchingEpisode = undefined;
+                            logger.warn("Japanese episode analysis failed:", error);
+                        });
+                }
             }
         } catch (error) {
             logger.warn("Runtime batch prefetch failed:", error);
         } finally {
-            if (runId === state.runtimePrefetchAllRunId) {
+            if (activeRun === runId) {
+                activeRun = undefined;
                 state.runtimePrefetchAllInProgress = false;
             }
         }

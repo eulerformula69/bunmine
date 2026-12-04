@@ -5,3 +5,6 @@ pytest>=8.0
 ruff>=0.13
 openpyxl>=3.1
 edge-tts>=7.0
+SudachiPy==0.7.0
+sudachidict_core==20261015
+pysubs2>=1.8,<2

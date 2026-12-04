@@ -85,11 +85,18 @@ export function updateRuntimeKnownAnkiWords(words: unknown[], status: AnkiWordSt
     }
 }
 
+export function katakanaToHiragana(value: string): string {
+    return value.replace(/[ァ-ヶ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60));
+}
+
 export function normalizeHighlightWord(value: unknown): string {
-    return String(value || "")
+    let text = String(value || "")
+        .normalize("NFKC")
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
+    if (text.length > 2 && /^[ァ-ヺー]+$/.test(text)) text = text.replace(/ー$/, "");
+    return katakanaToHiragana(text);
 }
 
 export function addRuntimeKnownBasicWord(word: string) {

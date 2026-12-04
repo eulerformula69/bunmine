@@ -73,7 +73,8 @@ fontSizeRange.addEventListener("input", (e) => {
     "highlightColorMature",
     "highlightColorSuspended",
     "highlightColorUnknown",
-    "subtitleComprehensionMinimum"
+    "subtitleComprehensionMinimum",
+    "subtitleComprehensionCountKana"
 ].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", () => {
         if (id === "subtitleAnnotationsVisible") {

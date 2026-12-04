@@ -10,7 +10,7 @@ export interface SubtitleComprehensionHighlighter {
     getUnknownKanjiTokenCount?: (text: string) => number;
 }
 
-export const KANJI_CONTAINING_TOKEN_RE = /[\u3400-\u9FFF々〆ヵヶ]/;
+export const KANJI_CONTAINING_TOKEN_RE = /[\p{Script=Han}々〆ヵヶ]/u;
 
 export function isKanjiContainingToken(token: unknown): boolean {
     return KANJI_CONTAINING_TOKEN_RE.test(String(token || ""));

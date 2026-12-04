@@ -3,7 +3,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from backend.text_processing import strip_html
+from collections.abc import Iterable
+from backend.services.japanese_analysis_service import candidate_keys
+from backend.text_processing import normalize_key, strip_html
 
 STATUSES = {"not_in_anki", "new", "learning", "young", "mature", "suspended", "known_basic"}
 PARTICLE_LIKE_FORMS = {
@@ -128,17 +130,37 @@ def pick_sentence(fields: dict, names: list[str]) -> str:
     return ""
 
 
-def _match(token: dict, known: dict, known_basic: set[str]) -> tuple[str, dict, str]:
+_STATUS_RANK = {"mature": 5, "young": 4, "learning": 3, "new": 2, "suspended": 1}
+
+
+def _known_index(known: dict) -> dict:
+    index = {}
+    for word, info in known.items():
+        key = normalize_key(word)
+        if not key or not isinstance(info, dict):
+            continue
+        rank = _STATUS_RANK.get(info.get("status"), 0)
+        if rank and (key not in index or rank > _STATUS_RANK[index[key][1]["status"]]):
+            index[key] = (word, info)
+    return index
+
+
+def _match(token: dict, known: dict, known_basic: dict) -> tuple[str, dict, str]:
     surface, basic = str(token.get("surface") or ""), str(token.get("basic") or "")
-    candidates = list(dict.fromkeys(token.get("candidates") or [surface, basic]))
-    matches = [(candidate, known[candidate]) for candidate in candidates if candidate in known]
-    if matches:
-        word, info = sorted(matches, key=lambda pair: (candidates.index(pair[0]), str(pair[0])))[0]
-        match_type = "exact" if word == surface else "basic_form" if word == basic else "inflected"
-        return word, info if isinstance(info, dict) else {}, match_type
+    candidates = candidate_keys(*(token.get("candidates") or [surface, basic]))
+    surface_key, basic_key = normalize_key(surface), normalize_key(basic)
+
+    for candidate in candidates:
+        if candidate in known:
+            word, info = known[candidate]
+            match_type = "basic_form" if candidate == basic_key else "inflected"
+            if candidate == surface_key:
+                match_type = "exact"
+            return word, info, match_type
     for candidate in candidates:
         if candidate in known_basic:
-            return candidate, {"status": "known_basic"}, "exact" if candidate == surface else "basic_form"
+            match_type = "exact" if candidate == surface_key else "basic_form"
+            return known_basic[candidate], {"status": "known_basic"}, match_type
     return (basic if basic and basic != "*" else surface), {}, "unknown"
 
 
@@ -165,13 +187,15 @@ def is_non_lexical_token(
 
 def build_report_rows(
     series: str,
-    cues: list[dict],
+    cues: Iterable[dict],
     known: dict,
     known_basic: set[str],
     statuses: set[str],
     include_particles: bool = False,
     include_auxiliary_forms: bool = False,
 ):
+    known_index = _known_index(known)
+    basic_index = {normalize_key(word): word for word in sorted(known_basic)}
     occurrences, all_statuses, unique_statuses = [], Counter(), {}
     for cue in cues:
         seen_positions = set()
@@ -183,7 +207,7 @@ def build_report_rows(
             if position_key in seen_positions:
                 continue
             seen_positions.add(position_key)
-            word, info, match_type = _match(token, known, known_basic)
+            word, info, match_type = _match(token, known_index, basic_index)
             if word in HONORIFIC_SUFFIX_FORMS:
                 continue
             if not include_particles and word in PARTICLE_LIKE_FORMS:

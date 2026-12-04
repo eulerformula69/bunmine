@@ -20,6 +20,7 @@ export default {
         "subtitlesOff": "Off",
         "subtitlesOn": "On",
         "subtitleThreshold": "Show from level:",
+        "subtitleComprehensionCountKana": "Count kana words in i+N",
         "subtitleThresholdHelp": "Shows this level and all harder subtitles.",
         "fontSize": "Font size:",
         "saveSettings": "Save Settings",

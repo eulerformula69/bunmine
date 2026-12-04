@@ -8,6 +8,7 @@ const originalError = console.error;
 console.error = (...args) => errors.push(args);
 globalThis.fetch = async (url, options) => {
     calls.push(String(url));
+    if (String(url).endsWith("/player-settings")) return Response.json({ settings: {} });
     const action = options?.body ? JSON.parse(options.body).action : undefined;
     return new Response(JSON.stringify(action ? {result: [], error:null} : {series:[],videos:[],candidates:[],words:[]}));
 };

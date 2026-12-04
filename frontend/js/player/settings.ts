@@ -146,6 +146,9 @@ export function loadSettings(): void {
 	if (subtitlesVisible) {
 		subtitlesVisible.checked = settings.subtitlesVisible ?? legacySubtitleDisplay?.visible ?? true;
 	}
+	const countKana = getSettingsInput("subtitleComprehensionCountKana");
+	if (countKana) countKana.checked = settings.subtitleComprehensionCountKana === true;
+
 	const subtitleComprehensionMinimum = getSettingsInput("subtitleComprehensionMinimum");
 	if (subtitleComprehensionMinimum) {
 		subtitleComprehensionMinimum.value = normalizeSubtitleComprehensionMinimum(
@@ -300,6 +303,7 @@ export function initSettingsAutosave(): void {
         "ankiHighlightAutoRefreshInterval",
         "subtitlesVisible",
         "subtitleComprehensionMinimum",
+        "subtitleComprehensionCountKana",
         "manualCardUpdateEnabled",
         "autoAttachNextCardEnabled",
         "removeCandidateAfterAddEnabled",

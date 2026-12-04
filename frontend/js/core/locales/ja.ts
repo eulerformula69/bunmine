@@ -17,6 +17,7 @@ export default {
         "subtitlesOff": "オフ",
         "subtitlesOn": "オン",
         "subtitleThreshold": "表示する最低レベル:",
+        "subtitleComprehensionCountKana": "i+Nで仮名のみの単語も数える",
         "subtitleThresholdHelp": "選択したレベル以上の難しい字幕を表示します。",
         "fontSize": "フォントサイズ:",
         "saveSettings": "設定を保存",

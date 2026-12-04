@@ -1,8 +1,9 @@
-import json
 import re
-import subprocess
 from datetime import date
+from itertools import chain
 from pathlib import Path
+
+import pysubs2
 
 from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import primary_file_id_sql
@@ -12,9 +13,11 @@ from backend.services.anki_highlight_store import (
     read_words_file,
     known_basic_words_path,
 )
+from backend.services.japanese_analysis_service import tokenize, token_candidates
 from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
 from backend.services.vocabulary_report_workbook import create_workbook
 from backend.settings import Settings
+from backend.text_processing import strip_html
 
 
 class VocabularyReportError(ValueError):
@@ -49,6 +52,41 @@ def _series_files(settings: Settings, series_id: int):
     return dict(series), files
 
 
+def _report_token(token: dict) -> dict:
+    pos, detail = token["pos"]
+    return {
+        "surface": token["surface"],
+        "basic": token["dict"],
+        "reading": token["reading"],
+        "pos": "記号" if pos in {"補助記号", "空白"} else pos,
+        "posDetail": "数" if detail == "数詞" else detail,
+        "position": token["start"],
+        "candidates": token_candidates(token),
+    }
+
+
+def _analyze_subtitles(files: list[dict]):
+    for item in files:
+        try:
+            extension = Path(item["path"]).suffix.lower().removeprefix(".")
+            format_name = extension if extension in {"srt", "vtt", "ass", "ssa"} else None
+            subtitles = pysubs2.load(item["path"], encoding="utf-8-sig", format_=format_name)
+        except (OSError, UnicodeError, pysubs2.Pysubs2Error) as error:
+            raise VocabularyReportError(f"Could not read subtitles: {Path(item['path']).name}") from error
+
+        for cue in subtitles:
+            if not cue.is_text:
+                continue
+            sentence = strip_html(re.sub(r"<br\s*/?>", "\n", cue.plaintext, flags=re.I), decode_entities=False).strip()
+            if sentence:
+                start = max(0, cue.start) / 1000
+                yield {
+                    "episodeId": item["episodeId"], "episode": item["episode"],
+                    "start": start, "end": max(start, cue.end / 1000), "sentence": sentence,
+                    "tokens": [_report_token(token) for token in tokenize(sentence)],
+                }
+
+
 def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict):
     statuses = set(payload.get("statuses") or [])
     sheets = payload.get("sheets") if isinstance(payload.get("sheets"), dict) else {}
@@ -57,24 +95,10 @@ def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict
     if not any(sheets.get(name) for name in ("summary", "occurrences", "statistics")):
         raise VocabularyReportError("Select at least one sheet")
     series, files = _series_files(settings, series_id)
-    process = subprocess.run(
-        ["node", "tools/vocabulary-analyzer.mjs"],
-        input=json.dumps({"files": files}, ensure_ascii=False),
-        text=True,
-        encoding="utf-8",
-        errors="strict",
-        capture_output=True,
-        cwd=settings.project_dir,
-        timeout=600,
-    )
-    if process.returncode:
-        raise VocabularyReportError(f"Could not analyze subtitles: {process.stderr.strip()}")
-    if not process.stdout:
-        raise VocabularyReportError("Subtitle analyzer returned no data")
-    try:
-        cues = json.loads(process.stdout)
-    except json.JSONDecodeError as error:
-        raise VocabularyReportError("Subtitle analyzer returned invalid data") from error
+    cues = _analyze_subtitles(files)
+    first = next(cues, None)
+    if first is None:
+        raise VocabularyReportError("Subtitles contain no text")
     cache = read_known_anki_data(settings)
     known = cache.get("words", {})
     highlight_settings = read_anki_highlight_settings(settings)
@@ -90,7 +114,7 @@ def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict
     known_basic = set(read_words_file(known_basic_words_path(settings)))
     summary, occurrences, totals = build_report_rows(
         series["title"],
-        cues,
+        chain((first,), cues),
         known,
         known_basic,
         statuses,

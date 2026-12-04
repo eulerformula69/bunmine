@@ -10,7 +10,7 @@ const tokenFixtures = new Map();
 const context = Object.assign({}, ...await Promise.all([
     "highlighter/anki-highlighter", "highlighter/word-status-store", "highlighter/anki-match-model", "subtitles/comprehension-level"
 ].map(name => import('../dist/esm/' + name + '.js'))));
-const { japaneseTokenizerInstanceState } = await import("../dist/esm/japanese/japanese-tokenizer.js");
+const { japaneseTokenizerInstanceState, tokenizeJapaneseTextSync } = await import("../dist/esm/japanese/japanese-tokenizer.js");
 japaneseTokenizerInstanceState.value = { tokenize: text => tokenFixtures.get(text) ?? null };
 function resetKnownWords(...words) {
     context.clearRuntimeWordStatuses();
@@ -133,6 +133,74 @@ for (const text of ["ありがとう", "本当にありがとうございます"
     tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("足手まとい");
     assert.deepEqual(matchedTexts(text), ["足手まとい"]);
+}
+
+
+for (const [text, known, matches] of [
+    ["食べてしまった。", "しまう", ["しまった"]],
+    ["食べてしまった。", "食べる", ["食べてしまった"]],
+    ["読めば分かる。", "読む", ["読めば"]],
+    ["机を並べた。", "並ぶ", []],
+    ["ひもが切れた。", "切る", []],
+    ["ねこがいる。", "ネコ", ["ねこ"]],
+    ["ニンジンが嫌いだ。", "にんじん", ["ニンジン"]],
+    ["サーバが落ちた。", "サーバー", ["サーバ"]],
+    ["ﾃﾚﾋﾞを見る。", "テレビ", ["ﾃﾚﾋﾞ"]],
+    ["気をつけた。", "気をつける", ["気をつけた"]],
+    ["お疲れ様でした。", "お疲れ様", ["お疲れ様"]],
+    ["𠮟られた。😀叱られた。", "叱る", ["叱られた"]]
+]) {
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords(known);
+    assert.deepEqual(matchedTexts(text), matches, text);
+    if (known === "しまう") assert.equal(context.getUnknownKanjiTokenCountForText(text), 1);
+}
+
+{
+    const text = "𠮟られた。😀叱られた。";
+    assert.ok(tokenizeJapaneseTextSync(text).every(({ start, end, surface_form }) =>
+        text.slice(start, end) === surface_form
+    ));
+}
+
+{
+    const text = "コンピューターのプログラミングはチンプンカンプンだ。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords();
+    assert.equal(context.getUnknownKanjiTokenCountForText(text), 0);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 3);
+    const checkbox = document.getElementById("subtitleComprehensionCountKana");
+    checkbox.checked = true;
+    assert.equal(context.ankiSubtitleHighlighter.getUnknownKanjiTokenCount(text), 3);
+    checkbox.checked = false;
+}
+
+for (const [input, expected] of [["ﾃﾚﾋﾞ", "てれび"], ["サーバー", "さーば"], ["ニンジン", "にんじん"], ["ＡＢＣ", "ABC"]]) {
+    assert.equal(context.normalizeHighlightWord(input), expected);
+}
+
+{
+    const text = "😀ありがとう";
+    const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
+    const attempts = [];
+    globalThis.fetch = async (url, options) => {
+        assert.match(url, /\/japanese\/analyze$/);
+        attempts.push(JSON.parse(options.body).texts);
+        return attempts.length === 1
+            ? Response.json({ error: "Offline" }, { status: 503 })
+            : Response.json({ items: [{
+                text, tokens: [{ surface: "ありがとう", start: 2, end: 7, content: true }],
+                spans: [{ start: 2, end: 7, candidates: ["ありがとう", "有り難う"] }]
+            }] });
+    };
+    resetKnownWords("有り難う");
+    await assert.rejects(prefetchJapaneseAnalysis([text]), /Offline/);
+    assert.deepEqual(matchedTexts(text), []);
+    await prefetchJapaneseAnalysis([text, text]);
+    await prefetchJapaneseAnalysis([text]);
+    assert.deepEqual(attempts, [[text], [text]]);
+    assert.deepEqual(matchedTexts(text), ["ありがとう"]);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0);
 }
 
 console.log("Highlighter match tests passed");

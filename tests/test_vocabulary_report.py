@@ -1,6 +1,7 @@
 from io import BytesIO
 from datetime import date
 
+import pytest
 from openpyxl import load_workbook
 
 from backend.services.vocabulary_report_model import build_report_rows, is_non_lexical_token, pick_sentence, plain_anki_text
@@ -69,34 +70,51 @@ def test_download_endpoint_xlsx_mime_and_cleanup(monkeypatch, tmp_path, temporar
     assert not report.exists()
 
 
-def test_analyzer_is_always_decoded_as_utf8(monkeypatch, temporary_settings):
+@pytest.mark.parametrize(("extension", "source"), [
+    ("srt", "1\n00:00:01,000 --> 00:00:02,000\n<b>ねこ</b>\n"),
+    ("vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<b>ねこ</b>\n"),
+    ("ass", "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\i1}ねこ\n"),
+])
+def test_report_reads_japanese_subtitles_and_writes_normalized_anki_match(
+    extension, source, monkeypatch, tmp_path, temporary_settings
+):
     import backend.services.vocabulary_report_service as service
-    captured = {}
-    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: ({"title": "番組"}, [{"path": "字幕.srt"}]))
-    monkeypatch.setattr(service, "read_known_anki_data", lambda _settings: {"words": {}})
-    monkeypatch.setattr(service, "read_anki_highlight_settings", lambda _settings: {})
-    monkeypatch.setattr(service, "known_basic_words_path", lambda _settings: None)
-    monkeypatch.setattr(service, "read_words_file", lambda _path: [])
-    monkeypatch.setattr(service, "build_report_rows", lambda *args, **kwargs: ([], [], {}))
-    monkeypatch.setattr(service, "create_workbook", lambda *args: BytesIO(b"xlsx"))
-    def fake_run(*args, **kwargs):
-        captured.update(kwargs)
-        return type("Result", (), {"returncode": 0, "stdout": '[{"sentence":"日本語"}]', "stderr": ""})()
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
-    service.generate_vocabulary_report(temporary_settings, 1, {"statuses": ["new"], "sheets": {"summary": True}})
-    assert captured["encoding"] == "utf-8"
-    assert captured["errors"] == "strict"
+
+    subtitle = tmp_path / f"字幕.{extension}"
+    subtitle.write_text(source, encoding="utf-8-sig")
+    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: (
+        {"title": "番組"}, [{"episodeId": 1, "episode": "E1", "path": str(subtitle)}]
+    ))
+    monkeypatch.setattr(service, "read_known_anki_data", lambda _settings: {
+        "words": {"ネコ": {"status": "mature"}, "ねこ": {"status": "new"}}
+    })
+    stream, filename = service.generate_vocabulary_report(
+        temporary_settings, 1, {"statuses": ["mature"], "sheets": {"occurrences": True}}
+    )
+    sheet = load_workbook(stream)["Occurrences"]
+    header, row = sheet.values
+    result = dict(zip(header, row))
+    assert filename.startswith("番組_")
+    assert result["Word"] == "ネコ"
+    assert result["Surface Form"] == "ねこ"
+    assert result["Match Type"] == "exact"
+    assert result["Timestamp Start"] == 1
+    assert result["Timestamp End"] == 2
 
 
-def test_empty_analyzer_output_has_clear_error(monkeypatch, temporary_settings):
+def test_empty_subtitles_have_clear_error(monkeypatch, tmp_path, temporary_settings):
     import backend.services.vocabulary_report_service as service
-    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: ({"title": "Show"}, [{"path": "sub.srt"}]))
-    monkeypatch.setattr(service.subprocess, "run", lambda *args, **kwargs: type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})())
-    try:
-        service.generate_vocabulary_report(temporary_settings, 1, {"statuses": ["new"], "sheets": {"summary": True}})
-        assert False, "expected VocabularyReportError"
-    except VocabularyReportError as error:
-        assert str(error) == "Subtitle analyzer returned no data"
+
+    subtitle = tmp_path / "sub.vtt"
+    subtitle.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<b></b>\n", encoding="utf-8")
+    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: (
+        {"title": "Show"}, [{"episodeId": 1, "episode": "E1", "path": str(subtitle)}]
+    ))
+    with pytest.raises(VocabularyReportError, match="Subtitles contain no text"):
+        service.generate_vocabulary_report(
+            temporary_settings, 1, {"statuses": ["new"], "sheets": {"summary": True}}
+        )
 
 
 def test_particles_are_optional_and_disabled_by_default():

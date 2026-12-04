@@ -1,5 +1,5 @@
 import { logger } from "../core/logger.js";
-import { JapaneseTokenizer } from "../types/runtime-types.js";
+import { JapaneseToken, JapaneseTokenizer } from "../types/runtime-types.js";
 
 export const japaneseTokenizerPromiseState = { value: null as Promise<JapaneseTokenizer> | null };
 
@@ -33,12 +33,25 @@ export function getJapaneseTokenizer() {
     return japaneseTokenizerPromiseState.value;
 }
 
+export function withTokenOffsets(tokens: JapaneseToken[], text: string): JapaneseToken[] {
+    let cursor = 0;
+    return tokens.map((token) => {
+        const surface = token.surface_form || "";
+        const start = text.indexOf(surface, cursor);
+        if (start < 0) return token;
+        cursor = start + surface.length;
+        return { ...token, start, end: cursor };
+    });
+}
+
 export async function tokenizeJapaneseText(text: string) {
+    const source = String(text || "");
     const tokenizer = await getJapaneseTokenizer();
-    return tokenizer.tokenize(String(text || ""));
+    return withTokenOffsets(tokenizer.tokenize(source), source);
 }
 
 export function tokenizeJapaneseTextSync(text: string) {
-    if (!japaneseTokenizerInstanceState.value) return null;
-    return japaneseTokenizerInstanceState.value.tokenize(String(text || ""));
+    const source = String(text || "");
+    const tokens = japaneseTokenizerInstanceState.value?.tokenize(source);
+    return tokens ? withTokenOffsets(tokens, source) : null;
 }

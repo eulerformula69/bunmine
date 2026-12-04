@@ -17,6 +17,7 @@ export default {
         "subtitlesOff": "Выкл.",
         "subtitlesOn": "Вкл.",
         "subtitleThreshold": "Показывать начиная с уровня:",
+        "subtitleComprehensionCountKana": "Учитывать слова из каны в i+N",
         "subtitleThresholdHelp": "Показывает выбранный уровень и все более сложные субтитры.",
         "fontSize": "Размер шрифта:",
         "saveSettings": "Сохранить настройки",

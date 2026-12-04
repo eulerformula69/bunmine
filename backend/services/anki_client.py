@@ -1,6 +1,7 @@
 import urllib.error
 from collections.abc import Callable, Iterator
 from backend.http_client import post_json
+from backend.text_processing import split_word_field
 
 
 def chunked(items: list, size: int) -> Iterator[list]:
@@ -40,10 +41,11 @@ def extract_words_from_note(note: dict, word_fields: list[str], normalize: Calla
     seen: set[str] = set()
     for field_name in word_fields:
         field = fields.get(field_name) if isinstance(fields.get(field_name), dict) else {}
-        word = normalize(field.get("value"))
-        if word and word not in seen:
-            seen.add(word)
-            words.append(word)
+        for part in split_word_field(field.get("value")):
+            word = normalize(part)
+            if word and word not in seen:
+                seen.add(word)
+                words.append(word)
     return words
 
 

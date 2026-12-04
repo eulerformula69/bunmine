@@ -54,6 +54,9 @@ export interface JapaneseToken {
     reading?: string;
     pos?: string;
     word_position?: number;
+    start?: number;
+    end?: number;
+    pos_detail_1?: string;
     [key: string]: unknown;
 }
 

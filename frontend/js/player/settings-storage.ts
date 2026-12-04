@@ -43,6 +43,7 @@ export interface PlayerSettings {
 	ankiHighlightAutoRefresh?: string;
 	ankiHighlightAutoRefreshInterval?: string;
 	subtitlesVisible?: boolean;
+	subtitleComprehensionCountKana?: boolean;
 	subtitleComprehensionMinimum?: SubtitleComprehensionLevel;
 	// Legacy fields stay here only so old saved settings can migrate.
 	showComprehensionI0?: boolean;
@@ -101,6 +102,7 @@ export function collectSettings(): PlayerSettings {
 		ankiSentenceFields: getSettingsInput("ankiSentenceFields")?.value || "Sentence, Example, ExpressionSentence, Context",
 		ankiHighlightAutoRefreshInterval: getSettingsSelect("ankiHighlightAutoRefreshInterval")?.value || "off",
 		subtitlesVisible: getSettingsInput("subtitlesVisible")?.checked ?? true,
+		subtitleComprehensionCountKana: getSettingsInput("subtitleComprehensionCountKana")?.checked ?? false,
 		subtitleComprehensionMinimum: getSettingsInput("subtitleComprehensionMinimum")?.value as SubtitleComprehensionLevel,
         manualCardUpdateEnabled: getSettingsInput("manualCardUpdateEnabled")?.checked ?? true,
         autoAttachNextCardEnabled: getSettingsInput("autoAttachNextCardEnabled")?.checked ?? false,
