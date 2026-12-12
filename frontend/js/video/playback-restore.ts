@@ -35,6 +35,7 @@ import { parseSubtitleSource } from "../subtitles/parse-subtitle-source.js";
 import { detectSubtitleFormat } from "../subtitles/format-detection.js";
 
 import { toRuntimeSubtitleCues } from "../subtitles/model.js";
+import { libraryPlaybackPath } from "./playback-url.js";
 
 export async function restoreCurrentVideoFromServer(): Promise<void> {
     try {
@@ -140,10 +141,8 @@ export function showVideoPickerModal(videos: UploadedVideoInfo[]): void {
 }
 
 export async function loadLibraryEpisodeFromUrl(): Promise<boolean> {
-    const params = new URLSearchParams(window.location.search);
-    const episodeId = params.get("episodeId");
-
-    if (!episodeId) return false;
+    const path = libraryPlaybackPath(window.location.search);
+    if (!path) return false;
 
     try {
         const earlyPlayback = window.BunmineEarlyLibraryPlayback;
@@ -155,7 +154,7 @@ export async function loadLibraryEpisodeFromUrl(): Promise<boolean> {
             data = earlyData;
             responseOk = !earlyData.error;
         } else {
-            const result = await apiJson<LibraryPlaybackPayload>(`/library/episodes/${encodeURIComponent(episodeId)}/playback`);
+            const result = await apiJson<LibraryPlaybackPayload>(path);
             data = result.data;
             responseOk = result.response.ok;
         }
@@ -165,6 +164,9 @@ export async function loadLibraryEpisodeFromUrl(): Promise<boolean> {
         }
 
         await loadLibraryEpisodePlayback(data);
+        if (data.playerUrl && !new URLSearchParams(window.location.search).has("serialID")) {
+            window.history.replaceState(window.history.state, "", data.playerUrl);
+        }
         return true;
     } catch (err) {
         logger.error("Library episode load failed:", err);

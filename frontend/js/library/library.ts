@@ -209,8 +209,9 @@ export function renderSeriesCard(item: LibrarySeriesView) {
             const episodes = (data.episodes || []).filter((episode) => !episode.isIgnored) as LibraryEpisodeView[];
             const series = { ...item, ...data.series, completedEpisodes: episodes.filter((episode) => episode.completed).length } as LibrarySeriesView;
             const primary = LibraryPresentation.primaryAction(series, episodes);
-            if (primary.kind === "continue" && primary.episodeId) {
-                location.href = `/player?episodeId=${encodeURIComponent(primary.episodeId)}`;
+            const playerUrl = episodes.find((episode) => episode.id === primary.episodeId)?.playerUrl;
+            if (primary.kind === "continue" && playerUrl) {
+                location.href = playerUrl;
                 return;
             }
         }
@@ -273,12 +274,15 @@ export function renderEpisodeRow(episode: LibraryEpisodeView) {
     checkbox.checked = Boolean(episode.completed);
     label.append(checkbox, el("span", "", lt("watched")));
     const link = el("a", `button small ${episode.hasVideo ? (canResume ? "primary" : "secondary") : "disabled"}`, action);
-    link.href = `/player?episodeId=${encodeURIComponent(episode.id)}`;
+    const playerUrl = episode.playerUrl;
+    if (playerUrl) link.href = playerUrl;
     actions.append(label, link);
     row.append(el("div", "episode-number", episodeNumber(episode)), main, actions);
     checkbox.addEventListener("click", (event) => event.stopPropagation());
     checkbox.addEventListener("change", () => toggleEpisodeCompleted(episode, checkbox));
-    if (episode.hasVideo) row.addEventListener("click", (event) => { if (!(event.target as HTMLElement).closest("a,label,button")) location.href = `/player?episodeId=${encodeURIComponent(episode.id)}`; });
+    if (episode.hasVideo && playerUrl) row.addEventListener("click", (event) => {
+        if (!(event.target as HTMLElement).closest("a,label,button")) location.href = playerUrl;
+    });
     return row;
 }
 
@@ -341,7 +345,7 @@ export async function openSeries(seriesId: string | number, updateHash = true) {
     seriesStats.textContent = lt("detailProgress", { watched: series.completedEpisodes, total: series.episodesCount || 0 });
     seriesCurrentEpisode.textContent = current ? lt("currentEpisode", { number: episodeNumber(current) }) : lt("allEpisodesCompleted");
     seriesPrimaryAction.textContent = lt(primary.kind === "start" ? "startWatching" : primary.kind === "continue" ? "continueWatching" : "openEpisodes");
-    seriesPrimaryAction.href = primary.episodeId ? `/player?episodeId=${encodeURIComponent(primary.episodeId)}` : "#episodes";
+    seriesPrimaryAction.href = episodes.find((episode) => episode.id === primary.episodeId)?.playerUrl || "#episodes";
     seriesDetailCover.replaceChildren(coverImage(safeWebUrl(series.coverUrl || ""), series.title.slice(0, 1)));
     episodeList.replaceChildren(...episodes.map(renderEpisodeRow));
     fileList.replaceChildren(...currentOpenedEpisodesState.value.map(renderFileRow));

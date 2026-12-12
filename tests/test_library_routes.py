@@ -1,4 +1,7 @@
 from dataclasses import replace
+from pathlib import Path
+from urllib.parse import urlsplit
+
 import pytest
 
 from flask import Flask
@@ -245,6 +248,46 @@ def test_library_episode_playback_404_for_unknown_episode(tmp_path, temporary_se
 
     assert response.status_code == 404
     assert response.get_json()["error"] == "Episode not found"
+
+
+def test_player_links_resolve_by_series_and_episode_number(tmp_path, temporary_settings):
+    from backend.library_scanner import scan_library
+
+    client, db_path, media_root = make_client(tmp_path, temporary_settings)
+    for folder, filenames in {
+        "Show": ["Show - 11.mkv", "Show S02E11.mkv", "Bonus.mkv"],
+        "Other": ["Other - 11.mkv"],
+    }.items():
+        series_dir = media_root / folder
+        series_dir.mkdir()
+        for filename in filenames:
+            (series_dir / filename).write_bytes(b"video")
+    scan_library(db_path, media_root, {".mkv"}, {".srt"})
+
+    series = {item["title"]: item["id"] for item in client.get("/library/series").get_json()["series"]}
+    show_id = series["Show"]
+    expected_links = {
+        "Show - 11.mkv": f"/player?serialID={show_id}&episodeId=11",
+        "Show S02E11.mkv": f"/player?serialID={show_id}&episodeId=11&season=2",
+        "Bonus.mkv": f"/player?serialID={show_id}&episodeId=key%3Ashow%7Cunknown%7Cbonus",
+    }
+
+    for title, series_id in series.items():
+        episodes = client.get(f"/library/series/{series_id}").get_json()["episodes"]
+        if title == "Show":
+            assert {Path(episode["videoFilename"]).name: episode["playerUrl"] for episode in episodes} == expected_links
+        for episode in episodes:
+            query = urlsplit(episode["playerUrl"]).query
+            response = client.get(f"/library/series/{series_id}/playback?{query}")
+            assert response.status_code == 200
+            playback = response.get_json()
+            assert playback["episodeId"] == episode["id"]
+            assert playback["videoFileId"] == episode["videoFileId"]
+            assert playback["playerUrl"] == episode["playerUrl"]
+
+    other_id = series["Other"]
+    assert client.get(f"/library/series/{other_id}/playback?episodeId=11&season=2").status_code == 404
+    assert client.get(f"/library/series/{other_id}/playback?episodeId=key%3Ashow%7Cunknown%7Cbonus").status_code == 404
 
 
 def test_delete_missing_library_episode_removes_db_entry_and_preserves_card(tmp_path, temporary_settings):

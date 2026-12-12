@@ -6,6 +6,7 @@ Business logic belongs in backend/services/library_service.py.
 
 from pathlib import Path
 
+from backend.episode_links import episode_player_url
 from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import primary_file_id_sql
 
@@ -209,6 +210,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
                 e.title,
                 e.episode_number,
                 e.season_number,
+                e.normalized_key,
                 e.duration_seconds,
                 e.is_ignored,
                 video_file.id IS NOT NULL AS has_video,
@@ -257,6 +259,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
                     "episodeNumber": row["episode_number"],
                     "isIgnored": bool(row["is_ignored"]),
                     "seasonNumber": row["season_number"],
+                    "playerUrl": episode_player_url(series_id, row),
                     "durationSeconds": row["duration_seconds"],
                     "hasVideo": has_video,
                     "hasSubtitle": has_subtitle,

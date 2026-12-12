@@ -30,6 +30,29 @@ assert.equal(video.currentTime, 45, "resume time must not wait for subtitle load
 resolveSubtitle();
 await loading;
 
+const playerUrl = "/player?serialID=23&episodeId=11&season=2";
+const playback = {
+    episodeId: 303,
+    playerUrl,
+    videoUrl: "/library/file/11",
+    currentTimeSeconds: 60,
+    seriesTitle: "Show",
+    episodeTitle: "Episode 11",
+};
+for (const [url, playbackPath] of [
+    [playerUrl, "/library/series/23/playback?episodeId=11&season=2"],
+    ["/player?episodeId=303", "/library/episodes/303/playback"],
+]) {
+    window.history.replaceState(null, "", url);
+    globalThis.fetch = async (target) => {
+        assert.equal(new URL(target).pathname + new URL(target).search, playbackPath);
+        return Response.json(playback);
+    };
+    assert.equal(await context.loadLibraryEpisodeFromUrl(), true);
+    assert.equal(window.location.pathname + window.location.search, playerUrl);
+    assert.equal(video.currentTime, 60);
+}
+
 console.log("playback restore tests passed");
 
 dom.window.close();

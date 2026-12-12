@@ -1,13 +1,14 @@
 import { initializeMachineSettings } from "./core/machine-settings.js";
 import { logger } from "./core/logger.js";
 import { LibraryPlaybackPayload } from "./types/runtime-types.js";
+import { libraryPlaybackPath } from "./video/playback-url.js";
 
 {
     const startEarlyLibraryPlayback = (): Promise<LibraryPlaybackPayload | null> => {
-        const episodeId = new URLSearchParams(window.location.search).get("episodeId");
-        if (!episodeId) return Promise.resolve(null);
+        const path = libraryPlaybackPath(window.location.search);
+        if (!path) return Promise.resolve(null);
 
-        return fetch(`/library/episodes/${encodeURIComponent(episodeId)}/playback`)
+        return fetch(path)
             .then(async (response) => {
                 const data = await response.json() as LibraryPlaybackPayload;
                 if (!response.ok || data.error) return data;
@@ -28,7 +29,7 @@ import { LibraryPlaybackPayload } from "./types/runtime-types.js";
                     document.getElementById("dropzone")?.classList.add("hidden");
                 }
                 return data;
-            });
+            }).catch(() => null);
     };
 
     window.BunmineEarlyLibraryPlayback = startEarlyLibraryPlayback();

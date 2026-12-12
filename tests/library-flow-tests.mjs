@@ -192,14 +192,21 @@ for (let run = 0; run < 2; run += 1) {
     assert.equal(document.querySelector('.subtitle-filename').textContent.includes('Show.srt'), false);
 }
 const navigation = {href: ''};
+const nextEpisodeUrl = '/player?serialID=24&episodeId=11';
 Object.defineProperty(globalThis, 'location', {configurable: true, value: navigation});
 globalThis.fetch = async () => new Response(JSON.stringify({
     series: {id: 24, title: 'Between episodes', episodesCount: 3},
     episodes: [
         {id: 1, hasVideo: true, completed: true},
-        {id: 2, hasVideo: true, completed: false, currentTimeSeconds: 0},
+        {id: 2, hasVideo: true, completed: false, currentTimeSeconds: 0, playerUrl: nextEpisodeUrl},
     ],
 }));
+await libraryView.openSeries(24);
+assert.equal(document.getElementById('seriesPrimaryAction').getAttribute('href'), nextEpisodeUrl);
+const nextEpisodeRow = document.querySelectorAll('#episodeList .episode-row')[1];
+assert.equal(nextEpisodeRow.querySelector('a').getAttribute('href'), nextEpisodeUrl);
+nextEpisodeRow.querySelector('h3').click();
+assert.equal(navigation.href, nextEpisodeUrl);
 for (const activation of ['click', 'Enter', ' ']) {
     navigation.href = '';
     const card = libraryView.renderSeriesCard({id: 24, title: 'Between episodes', episodesCount: 3, completedEpisodes: 1});
@@ -208,6 +215,6 @@ for (const activation of ['click', 'Enter', ' ']) {
     for (let attempt = 0; attempt < 20 && !navigation.href; attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, 5));
     }
-    assert.equal(navigation.href, '/player?episodeId=2', 'Continue opens the next episode when its saved time is zero');
+    assert.equal(navigation.href, nextEpisodeUrl, 'Continue opens the next episode when its saved time is zero');
 }
 dom.window.close();

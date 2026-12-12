@@ -72,6 +72,7 @@ export interface LibrarySeries {
 }
 
 export interface LibraryEpisode {
+    playerUrl?: string;
     isIgnored?: boolean;
     id: number;
     title?: string;

@@ -13,6 +13,7 @@ export interface LibraryVideoFilePayload {
 export type CurrentVideoPayload = VideoFilePayload | LibraryVideoFilePayload;
 
 export interface LibraryPlaybackPayload extends ApiPayload {
+    playerUrl?: string;
     seriesId?: string | number | null;
     episodeId?: string | number | null;
     videoFileId?: string | number | null;

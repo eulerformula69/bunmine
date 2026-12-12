@@ -6,6 +6,7 @@ from flask import Blueprint, jsonify, request
 
 from backend.repositories.playback_repository import (
     get_episode_playback,
+    get_series_episode_playback,
     save_episode_progress,
     set_episode_completed,
 )
@@ -34,6 +35,20 @@ def library_episode_ignored(episode_id):
 @library_episode_bp.route("/library/episodes/<int:episode_id>/playback", methods=["GET"])
 def library_episode_playback(episode_id):
     result = get_episode_playback(current_settings().library_db_path, episode_id)
+    return _playback_response(result)
+
+
+@library_episode_bp.route("/library/series/<int:series_id>/playback")
+def library_series_episode_playback(series_id):
+    episode = request.args.get("episodeId")
+    season = request.args.get("season", "1")
+    if not episode or not season.isascii() or not season.isdecimal() or len(season) > 18 or series_id >= 2**63:
+        return jsonify({"error": "Episode not found"}), 404
+    result = get_series_episode_playback(current_settings().library_db_path, series_id, episode, int(season))
+    return _playback_response(result)
+
+
+def _playback_response(result):
     if not result.get("found"):
         return jsonify({"error": "Episode not found"}), 404
     if result.get("error"):

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from backend.episode_links import episode_player_url
 from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import primary_file_id_sql
 
@@ -18,10 +19,27 @@ def get_library_file_by_id(db_path: Path, file_id: int) -> dict:
 
 
 def get_episode_playback(db_path: Path, episode_id: int) -> dict:
+    return _get_episode_playback(db_path, "e.id = ?", (episode_id,))
+
+
+def get_series_episode_playback(db_path: Path, series_id: int, episode: str, season: int) -> dict:
+    if episode.startswith("key:"):
+        return _get_episode_playback(
+            db_path, "e.series_id = ? AND e.episode_number IS NULL AND e.normalized_key = ?",
+            (series_id, episode.removeprefix("key:")),
+        )
+    return _get_episode_playback(
+        db_path, "e.series_id = ? AND COALESCE(NULLIF(e.season_number, 0), 1) = ? AND e.episode_number = ?",
+        (series_id, season, episode),
+    )
+
+
+def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
     with get_db(db_path) as conn:
         row = conn.execute(
             f"""
             SELECT e.id AS episode_id, e.title AS episode_title, e.duration_seconds,
+                   e.episode_number, e.season_number, e.normalized_key,
                    s.id AS series_id, s.title AS series_title,
                    COALESCE(wp.current_time_seconds, 0) AS current_time_seconds,
                    ({primary_file_id_sql("video")}) AS video_file_id,
@@ -29,9 +47,9 @@ def get_episode_playback(db_path: Path, episode_id: int) -> dict:
             FROM episodes e
             JOIN series s ON s.id = e.series_id
             LEFT JOIN watch_progress wp ON wp.episode_id = e.id
-            WHERE e.id = ?
+            WHERE {match}
             """,
-            (episode_id,),
+            params,
         ).fetchone()
         if not row:
             return {"found": False, "playback": None}
@@ -44,6 +62,7 @@ def get_episode_playback(db_path: Path, episode_id: int) -> dict:
             "playback": {
                 "episodeId": row["episode_id"],
                 "seriesId": row["series_id"],
+                "playerUrl": episode_player_url(row["series_id"], row),
                 "seriesTitle": row["series_title"],
                 "episodeTitle": row["episode_title"],
                 "durationSeconds": row["duration_seconds"],
