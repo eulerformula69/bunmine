@@ -7,4 +7,4 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "http://127.0.0.1:5000/library-page"
+start "" "http://127.0.0.1:5000/library-page"
