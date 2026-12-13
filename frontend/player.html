@@ -95,6 +95,11 @@
         <label data-i18n="interfaceLang">Interface Language:</label>
         <select id="interfaceLangSelect"></select>
 		
+<div class="settings-checkbox-row" hidden>
+  <label for="vobSubToggle" data-i18n="vobSubToggle">Show original Japanese VobSub subtitles</label>
+  <input type="checkbox" id="vobSubToggle">
+</div>
+
 <div class="settings-checkbox-row">
   <label for="subtitleHighlightEnabled" data-i18n="subtitleHighlightEnabled">
     Highlight subtitle words
@@ -300,7 +305,6 @@
 	    <button type="button" data-subtitle-visible="true" data-i18n="subtitlesOn">On</button>
 	  </div>
 	</div>
-    <button id="vobSubToggle" type="button" hidden>VobSub</button>
 	<input type="checkbox" id="subtitlesVisible" class="hidden-input" checked>
 	<button id="fullscreenBtn" type="button" class="icon-btn" title="Fullscreen" aria-label="Fullscreen">
 	  ⛶

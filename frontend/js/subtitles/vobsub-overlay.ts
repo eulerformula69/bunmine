@@ -12,9 +12,10 @@ let pending: AbortController | undefined;
 export function setVobSub(url?: string | null, hasText = false, preferBitmap = true) {
     pending?.abort();
     const canvas = document.querySelector<HTMLCanvasElement>("#vobSub");
-    const toggle = document.querySelector<HTMLButtonElement>("#vobSubToggle");
-    if (!canvas || !toggle) return;
-    canvas.hidden = toggle.hidden = true;
+    const toggle = document.querySelector<HTMLInputElement>("#vobSubToggle");
+    const row = toggle?.closest<HTMLElement>(".settings-checkbox-row");
+    if (!canvas || !toggle || !row) return;
+    canvas.hidden = row.hidden = true;
     if (!url) return;
 
     const controller = new AbortController();
@@ -24,7 +25,7 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
     const fail = (error: unknown) => {
         if (signal.aborted) return;
         controller.abort();
-        canvas.hidden = toggle.hidden = true;
+        canvas.hidden = row.hidden = true;
         logger.warn("VobSub", error);
         showToast(t("vobSubError"), "error", 5000);
     };
@@ -67,16 +68,12 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
             };
 
             const updateMode = () => {
-                canvas.hidden = hasText && !preferBitmap;
-                toggle.setAttribute("aria-pressed", String(!canvas.hidden));
+                canvas.hidden = hasText && !toggle.checked;
                 draw();
             };
-            toggle.title = t("vobSubToggle");
-            toggle.hidden = !hasText;
-            toggle.addEventListener("click", () => {
-                preferBitmap = !preferBitmap;
-                updateMode();
-            }, {signal});
+            toggle.checked = !hasText || preferBitmap;
+            row.hidden = !hasText;
+            toggle.addEventListener("change", updateMode, {signal});
             for (const event of ["seeking", "seeked", "timeupdate"]) {
                 video.addEventListener(event, draw, {signal});
             }

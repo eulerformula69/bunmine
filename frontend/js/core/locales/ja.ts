@@ -13,7 +13,7 @@ export default {
         "interfaceLang": "インターフェース言語:",
         "visuals": "表示設定",
         "subtitlesPanelTitle": "字幕",
-        "vobSubError": "日本語の画像字幕を表示できませんでした。",
+        "vobSubError": "日本語の画像字幕（VobSub）を表示できませんでした。",
         "vobSubToggle": "日本語の画像字幕を表示",
         "subtitleDisplay": "字幕",
         "subtitlesOff": "オフ",

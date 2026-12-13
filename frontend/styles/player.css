@@ -154,10 +154,6 @@ video {
   pointer-events: none;
 }
 
-#controls #vobSubToggle[aria-pressed="true"] {
-  background: #7430a8;
-}
-
 #videoContainer:has(#vobSub:not([hidden])) #subtitleOverlay,
 body.subtitles-hidden #vobSub,
 body.subtitles-hidden #subtitleOverlay,
@@ -782,6 +778,10 @@ body[data-subtitle-depth-drag-kind="forward"]
   background: transparent;
   border-color: #663139;
   color: #ffabb2;
+}
+
+.settings-checkbox-row[hidden] {
+  display: none;
 }
 
 .settings-checkbox-row {
