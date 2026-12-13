@@ -36,7 +36,9 @@ assert.throws(() => parseVobSub(index, data.slice(0, 2048)));
 
 const dom = installDom();
 globalThis.AbortController = window.AbortController;
-globalThis.ImageData = class {};
+globalThis.ImageData = class {
+    constructor(data) { this.data = data; }
+};
 globalThis.fetch = async url => new Response(url.endsWith("?part=sub") ? data : index);
 const canvas = document.getElementById("vobSub");
 const toggle = document.getElementById("vobSubToggle");
@@ -45,9 +47,10 @@ assert.ok(row.closest('[data-settings-page="visuals"]'));
 assert.ok(row.hidden);
 const video = document.getElementById("video");
 let position;
+let rendered;
 canvas.getContext = () => ({
-    clearRect() { position = null; },
-    putImageData(_, x, y) { position = [x, y]; }
+    clearRect() { position = null; rendered = null; },
+    putImageData(image, x, y) { position = [x, y]; rendered = image.data; }
 });
 const {setVobSub} = await import("../dist/esm/subtitles/vobsub-overlay.js");
 video.currentTime = 3.5;
@@ -75,15 +78,57 @@ assert.equal(getSubtitleIndexFromSelection(), 1);
 selection.selectAllChildren(lines()[1]);
 assert.equal(getSubtitleIndexFromSelection(), 1);
 assert.equal(getCleanSelectedText(), "走る音");
+const badge = document.getElementById("comprehensionLevelBadge");
+const minimum = document.getElementById("subtitleComprehensionMinimum");
+const enabled = document.getElementById("subtitleHighlightEnabled");
+const color = document.getElementById("highlightColorMature");
+const {ankiRuntimeWordStatusMap} = await import("../dist/esm/highlighter/word-status-store.js");
+const {rerenderCurrentSubtitleWithAnkiHighlighter: repaint} = await import("../dist/esm/highlighter/anki-highlighter.js");
+const {prefetchJapaneseAnalysis} = await import("../dist/esm/japanese/backend-analysis.js");
+assert.equal(badge.textContent, "");
+const originalFetch = globalThis.fetch;
+const phrase = state.subtitles[1].text;
+const tokens = [{start: 0, end: 2, surface: "電車"}, {start: 4, end: 7, surface: "走る音"}];
+const spans = tokens.map(token => ({...token, candidates: [token.surface]}));
+globalThis.fetch = async () => Response.json({items: [{text: phrase, tokens, spans}]});
+await prefetchJapaneseAnalysis([phrase]);
+globalThis.fetch = originalFetch;
+ankiRuntimeWordStatusMap.set("電車", {status: "mature"});
+color.value = "#123456";
+repaint();
+assert.equal(badge.textContent, "i+1");
+assert.deepEqual([...rendered.slice(0, 4)], [18, 52, 86, 255]);
+assert.deepEqual(rendered.slice(4), decodeVobSub(cue).slice(4));
+assert.equal(getCleanSelectedText(), "走る音");
+color.value = "#fedcba";
+repaint();
+assert.deepEqual([...rendered.slice(0, 4)], [254, 220, 186, 255]);
+enabled.checked = false;
+repaint();
+assert.deepEqual(rendered, decodeVobSub(cue));
+minimum.value = "i+2";
+repaint();
+assert.equal(rendered, null);
+assert.equal(lines().length, 0);
+assert.equal(badge.textContent, "i+1");
+ankiRuntimeWordStatusMap.clear();
+repaint();
+assert.equal(badge.textContent, "i+2");
+assert.deepEqual(rendered, decodeVobSub(cue));
+assert.equal(lines().length, 2);
+enabled.checked = true;
+minimum.value = "i+1";
 toggle.labels[0].click();
 assert.equal(lines().length, 0);
 assert.ok(canvas.hidden);
+assert.equal(document.getElementById("subtitleOverlay").textContent, phrase);
 toggle.click();
 assert.ok(!canvas.hidden);
 assert.equal(lines().length, 2);
 video.currentTime = 5;
 video.dispatchEvent(new Event("seeked"));
 assert.equal(position, null);
+assert.equal(badge.textContent, "");
 assert.equal(lines().length, 0);
 video.currentTime = 3.5;
 state.subtitles = [{start: 3.17, end: 4.19, text: "Unrelated translation"}];
@@ -93,6 +138,8 @@ assert.ok(canvas.hidden && !toggle.checked && !row.hidden);
 toggle.click();
 assert.ok(!canvas.hidden && toggle.checked);
 assert.equal(lines().length, 0);
+assert.deepEqual(rendered, decodeVobSub(cue));
+assert.equal(badge.textContent, "");
 setVobSub("/library/file/6");
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(!canvas.hidden && row.hidden);
@@ -114,7 +161,18 @@ for (let y = 0; y < picture.height; y++) {
         pixels.set(reading || name ? picture.rgba[1] : [9, 45, 81, 255], (y * picture.width + x) * 4);
     }
 }
-layer.show(picture, pixels, {text: "（相沢祐一）"}, 2);
+const rows = layer.show(picture, pixels, {text: "（相沢祐一）"}, 2);
+const {colorVobSub} = await import("../dist/esm/subtitles/vobsub-colors.js");
+colorVobSub(picture, pixels, rows, "（相沢祐一）", {
+    enabled: true,
+    findMatchesInText: () => [{start: 1, end: 3, status: "new"}],
+    statusSettings: {new: {enabled: true, color: "#77b7d8"}}
+});
+const pixel = (x, y) => [...pixels.slice((y * picture.width + x) * 4, (y * picture.width + x + 1) * 4)];
+assert.deepEqual(pixel(40, 30), [119, 183, 216, 255]);
+assert.deepEqual(pixel(40, 10), picture.rgba[1]);
+assert.deepEqual(pixel(40, 17), [9, 45, 81, 255]);
+assert.deepEqual(pixel(80, 30), picture.rgba[1]);
 const name = lines()[0];
 assert.equal(name.textContent, "（相沢祐一）");
 assert.ok(parseFloat(name.style.top) >= 15, "selection must start below the reading");

@@ -6,7 +6,7 @@ import { AnkiTextMatch,AnkiWordStatus,HighlightSpan,ankiRuntimeWordStatusMap,kat
 import { buildJapaneseHighlightSpans,getTokenEnd,getTokenStart,resolveOverlappingAnkiMatches } from "./anki-match-model.js";
 
 import { getJapaneseAnalysisSync } from "../japanese/backend-analysis.js";
-import { tokenizeJapaneseTextSync } from "../japanese/japanese-tokenizer.js";
+import { japaneseTokenizerInstanceState, tokenizeJapaneseTextSync } from "../japanese/japanese-tokenizer.js";
 
 import { loadHighlightWordIndexes } from "./word-index-sync.js";
 
@@ -148,6 +148,10 @@ export function getUnknownKanjiTokenCountForText(text: string, { includeKanaWord
 }
 
 export const ankiSubtitleHighlighter = {
+    canAnalyze(text: string) {
+        return Boolean(japaneseTokenizerInstanceState.value || getJapaneseAnalysisSync(text));
+    },
+
     get enabled() {
         return getSubtitleHighlightSettings().enabled;
     },

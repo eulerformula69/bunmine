@@ -2,7 +2,17 @@ import type { RuntimeSubtitleCue } from "./model.js";
 import type { parseVobSub } from "./vobsub.js";
 
 type Track = ReturnType<typeof parseVobSub>;
-type Picture = Track["cues"][number];
+export type Picture = Track["cues"][number];
+
+export interface VobSubLine {
+    line: HTMLElement;
+    start: number;
+    end: number;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
 
 export function matchVobSubText(pictures: Picture[], subtitles: RuntimeSubtitleCue[]) {
     if (!subtitles.some(cue => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.text))) {
@@ -45,10 +55,14 @@ function inkBands(picture: Picture, pixels: Uint8ClampedArray, minimum: number) 
     return bands;
 }
 
+export function inkThreshold(picture: Picture) {
+    const brightest = Math.max(...picture.rgba.map(([r, g, b, a]) => a ? r + g + b : 0));
+    return Math.max(1, brightest * 0.6);
+}
+
 function lineBounds(picture: Picture, pixels: Uint8ClampedArray, count: number) {
     const {width, height} = picture;
-    const brightest = Math.max(...picture.rgba.map(([r, g, b, a]) => a ? r + g + b : 0));
-    const ink = inkBands(picture, pixels, brightest * 0.6);
+    const ink = inkBands(picture, pixels, inkThreshold(picture));
     const tallest = Math.max(...ink.map(band => band.bottom - band.top));
     const main = ink.filter(band => band.bottom - band.top >= tallest * 0.65);
     if (main.length === count) {
@@ -103,12 +117,14 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
 
     return {
         clear: () => layer.replaceChildren(),
-        show(picture: Picture, pixels: Uint8ClampedArray, subtitle: RuntimeSubtitleCue, index: number) {
+        show(picture: Picture, pixels: Uint8ClampedArray, subtitle: RuntimeSubtitleCue, index: number): VobSubLine[] {
             pictureTop = picture.y;
             resize();
-            const lines = subtitle.text.split("\n").map(line => line.trim()).filter(Boolean);
+            const lines = Array.from(subtitle.text.matchAll(/[^\n]+/g)).filter(match => match[0].trim());
             const bounds = lineBounds(picture, pixels, lines.length);
-            lines.forEach((text, i) => {
+            return lines.map((match, i) => {
+                const text = match[0].trim();
+                const start = match.index! + match[0].indexOf(text);
                 const {top, bottom, left, right} = bounds[i];
                 const line = document.createElement("div");
                 line.className = "subtitle-overlay-line";
@@ -120,6 +136,7 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
                 line.style.lineHeight = bottom - top + "px";
                 layer.append(line);
                 line.style.transform = "scaleX(" + (right - left) / Math.max(1, line.offsetWidth) + ")";
+                return {line, start, end: start + text.length, ...bounds[i]};
             });
         }
     };

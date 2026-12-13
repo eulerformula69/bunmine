@@ -5,7 +5,10 @@ import { state } from "../core/state.js";
 import { t } from "../core/translate.js";
 import { getAdjustedPlaybackTime } from "../player/playback-loop.js";
 import { showToast } from "../player/ui.js";
-import { createVobSubTextLayer, matchVobSubText } from "./vobsub-text.js";
+import { ankiSubtitleHighlighter, rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
+import { analyzeSubtitle, setBitmapRenderer, updateSubtitleComprehensionBadge } from "./subtitles.js";
+import { colorVobSub } from "./vobsub-colors.js";
+import { createVobSubTextLayer, matchVobSubText, type VobSubLine } from "./vobsub-text.js";
 import { decodeVobSub, parseVobSub } from "./vobsub.js";
 
 let pending: AbortController | undefined;
@@ -49,8 +52,14 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
             const text = createVobSubTextLayer(canvas, signal);
             let matches = matchVobSubText(track.cues, state.subtitles);
             let previous = -1;
+            let rows: VobSubLine[] | undefined;
 
-            const draw = () => {
+            const clearLines = () => {
+                text.clear();
+                rows = undefined;
+            };
+
+            const draw = (refresh = false) => {
                 if (canvas.hidden || signal.aborted) return;
                 const time = getAdjustedPlaybackTime(video, state.globalSubDelay);
                 let current = -1;
@@ -58,17 +67,28 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                     current = i;
                 }
                 if (current >= 0 && track.cues[current].end <= time) current = -1;
-                if (current === previous) return;
+                if (!refresh && current === previous) return;
+                if (current !== previous) clearLines();
                 previous = current;
-                text.clear();
+                updateSubtitleComprehensionBadge(null);
                 context.clearRect(0, 0, canvas.width, canvas.height);
                 if (current < 0) return;
                 const cue = track.cues[current];
                 try {
                     const pixels = decodeVobSub(cue);
-                    context.putImageData(new ImageData(pixels, cue.width, cue.height), cue.x, cue.y);
                     const index = matches[current];
-                    if (index >= 0) text.show(cue, pixels, state.subtitles[index], index);
+                    const subtitle = state.subtitles[index];
+                    if (subtitle) {
+                        const analysis = analyzeSubtitle(subtitle.text, ankiSubtitleHighlighter);
+                        // Missing analysis is not evidence that every word is known.
+                        if (!analysis.display || ankiSubtitleHighlighter.canAnalyze(analysis.display)) {
+                            updateSubtitleComprehensionBadge(analysis.level);
+                            if (!analysis.visible) return clearLines();
+                        }
+                        rows ??= text.show(cue, pixels, subtitle, index);
+                        colorVobSub(cue, pixels, rows, subtitle.text, ankiSubtitleHighlighter);
+                    }
+                    context.putImageData(new ImageData(pixels, cue.width, cue.height), cue.x, cue.y);
                 } catch (error) {
                     fail(error);
                 }
@@ -77,24 +97,30 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
             refreshText = () => {
                 if (signal.aborted) return;
                 matches = matchVobSubText(track.cues, state.subtitles);
-                previous = -1;
-                draw();
+                clearLines();
+                draw(true);
             };
+            const restoreText = () => {
+                setBitmapRenderer();
+                clearLines();
+                previous = -1;
+                rerenderCurrentSubtitleWithAnkiHighlighter();
+            };
+            signal.addEventListener("abort", restoreText, {once: true});
             const updateMode = () => {
                 canvas.hidden = hasText && !toggle.checked;
-                if (canvas.hidden) {
-                    text.clear();
-                    previous = -1;
-                }
-                draw();
+                if (canvas.hidden) return restoreText();
+                setBitmapRenderer(() => draw(true));
+                draw(true);
             };
             toggle.checked = !hasText || preferBitmap;
             row.hidden = !hasText;
             toggle.addEventListener("change", updateMode, {signal});
+            const syncTime = () => draw();
             for (const event of ["seeking", "seeked", "timeupdate"]) {
-                video.addEventListener(event, draw, {signal});
+                video.addEventListener(event, syncTime, {signal});
             }
-            document.getElementById("globalSubDelay")?.addEventListener("input", draw, {signal});
+            document.getElementById("globalSubDelay")?.addEventListener("input", syncTime, {signal});
             updateMode();
             // Short cues can start and end between two timeupdate events.
             if (video.requestVideoFrameCallback && !signal.aborted) {

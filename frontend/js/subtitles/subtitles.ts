@@ -10,6 +10,23 @@ import { getSubtitleDisplayText } from "./display-text.js";
 
 // overlay rendering
 
+let refreshBitmap: (() => void) | undefined;
+
+export function setBitmapRenderer(refresh?: () => void) {
+    refreshBitmap = refresh;
+}
+
+export function isBitmapRendererActive() {
+    return Boolean(refreshBitmap);
+}
+
+export function analyzeSubtitle(text: string, highlighter: SubtitleOverlayHighlighter | null,
+    levelFor = getSubtitleComprehensionLevel, allowed = shouldShowSubtitleForComprehensionLevel) {
+    const display = getSubtitleDisplayText(text);
+    const level = display ? levelFor(display, highlighter) : null;
+    return {display, level, visible: level !== null && allowed(level)};
+}
+
 export function clearSubtitleOverlay(overlayEl: HTMLElement | null) {
     if (!overlayEl) return;
     overlayEl.textContent = "";
@@ -130,6 +147,7 @@ export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependenc
 }) {
     const { getPrimarySubtitleIndex, selectPrimarySubtitle, getActiveSubtitles,
         getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel } = dependencies;
+    if (refreshBitmap) return refreshBitmap();
     const overlay = options.overlay;
     const cueEntries = Array.isArray(options.cues)
         ? options.cues.map((cue, position) => ({
@@ -153,7 +171,8 @@ export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependenc
     const primaryIndex = getPrimarySubtitleIndex();
 
     for (let position = 0; position < texts.length; position += 1) {
-        const text = getSubtitleDisplayText(texts[position]);
+        const {display: text, level, visible} = analyzeSubtitle(texts[position], highlighter,
+            getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel);
         if (!text) continue;
         const entry = cueEntries[position];
         const cue = entry?.cue;
@@ -165,14 +184,10 @@ export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependenc
         if (cueIndex >= 0) line.dataset.subtitleIndex = String(cueIndex);
         if (cueIndex === primaryIndex) line.classList.add("primary");
         applySubtitleCueStyle(line, cue);
-        const comprehensionLevel = getSubtitleComprehensionLevel(text, highlighter);
         if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
-            updateSubtitleComprehensionBadge(comprehensionLevel);
+            updateSubtitleComprehensionBadge(level);
         }
-        if (
-            comprehensionLevel &&
-            !shouldShowSubtitleForComprehensionLevel(comprehensionLevel)
-        ) continue;
+        if (!visible) continue;
         renderSubtitleOverlayLine(line, text, highlighter);
 
         if (cueIndex >= 0) {
