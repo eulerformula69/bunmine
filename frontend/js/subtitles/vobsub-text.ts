@@ -25,12 +25,26 @@ export function matchVobSubText(pictures: Picture[], subtitles: RuntimeSubtitleC
     // A transcription can correct isolated timestamps while retaining the original cue order.
     const sameStart = (picture: Picture, cue: RuntimeSubtitleCue) => Math.abs(picture.start - cue.start) <= 0.1;
     if (pictures.length === subtitles.length &&
+        !pictures.some((picture, i) => i > 0 && picture.start === pictures[i - 1].start) &&
         pictures.filter((picture, i) => sameStart(picture, subtitles[i])).length >= pictures.length * 0.95) {
         return pictures.map((_, i) => i);
     }
-    return pictures.map(picture => subtitles.findIndex(cue =>
-        sameStart(picture, cue) && cue.end > picture.start && cue.start < picture.end
-    ));
+    const used = new Set<number>();
+    return pictures.map(picture => {
+        let best = -1;
+        let error = Infinity;
+        subtitles.forEach((cue, i) => {
+            if (!sameStart(picture, cue) || used.has(i) || cue.end <= picture.start || cue.start >= picture.end) return;
+            const delta = Math.abs(cue.start - picture.start) +
+                (Number.isFinite(picture.end) ? Math.abs(cue.end - picture.end) : 0);
+            if (delta < error) {
+                best = i;
+                error = delta;
+            }
+        });
+        if (best >= 0) used.add(best);
+        return best;
+    });
 }
 
 // Outlines can join the reading above a word to the main text. Measure the bright ink separately.
@@ -89,11 +103,11 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
     layer.id = "vobSubText";
     canvas.after(layer);
 
-    let pictureTop = 0;
+    const groups = new Map<Picture, {element: HTMLElement; rows: VobSubLine[]}>();
     const resize = () => {
         const scale = Math.min(canvas.clientWidth / canvas.width, canvas.clientHeight / canvas.height);
         layer.style.left = (canvas.clientWidth - canvas.width * scale) / 2 + "px";
-        layer.style.top = (canvas.clientHeight - canvas.height * scale) / 2 + pictureTop * scale + "px";
+        layer.style.top = (canvas.clientHeight - canvas.height * scale) / 2 + "px";
         layer.style.transform = "scale(" + scale + ")";
     };
     const observer = new ResizeObserver(resize);
@@ -104,17 +118,33 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
     }, {once: true});
 
     return {
-        clear: () => layer.replaceChildren(),
+        clear() {
+            groups.clear();
+            layer.replaceChildren();
+        },
+        retain(visible: Set<Picture>) {
+            for (const [picture, group] of groups) {
+                if (visible.has(picture)) continue;
+                group.element.remove();
+                groups.delete(picture);
+            }
+        },
         show(picture: Picture, pixels: Uint8ClampedArray, subtitle: RuntimeSubtitleCue, index: number): VobSubLine[] {
-            pictureTop = picture.y;
+            const existing = groups.get(picture);
+            if (existing) return existing.rows;
             resize();
+            const element = document.createElement("div");
+            element.className = "vobsub-picture";
+            element.style.position = "absolute";
+            element.style.top = picture.y + "px";
+            layer.append(element);
             const lines = Array.from(subtitle.text.matchAll(/[^\n]+/g)).filter(match => match[0].trim());
             const vertical = picture.height > picture.width * 1.25 &&
                 lines.some(match => match[0].trim().length > lines.length);
             const grid = textGrid(picture.width, picture.height, vertical);
             const threshold = inkThreshold(picture);
             const bounds = lineBounds(grid, pixels, lines.length, threshold);
-            return lines.map((match, i) => {
+            const rows = lines.map((match, i) => {
                 const text = match[0].trim();
                 const start = match.index! + match[0].indexOf(text);
                 const {top, bottom, left, right} = bounds[i];
@@ -127,12 +157,14 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
                 line.style.top = (vertical ? left : top) + "px";
                 line.style.fontSize = (bottom - top) * 0.9 + "px";
                 line.style.lineHeight = bottom - top + "px";
-                layer.append(line);
+                element.append(line);
                 const length = vertical ? line.offsetHeight : line.offsetWidth;
                 const scale = (right - left) / Math.max(1, length);
                 line.style.transform = vertical ? "scaleY(" + scale + ")" : "scaleX(" + scale + ")";
                 return {line, grid, advances, start, end: start + text.length, ...bounds[i]};
             });
+            groups.set(picture, {element, rows});
+            return rows;
         }
     };
 }

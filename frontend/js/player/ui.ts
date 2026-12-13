@@ -133,8 +133,9 @@ export function showAddKnownBasicButtonForSelection(): void {
     const mainRect = main.getBoundingClientRect();
 
     const centerLeft = rect.left - mainRect.left + rect.width / 2;
-    const bitmapText = document.getElementById("vobSubText");
-    const top = bitmapText?.contains(range.startContainer) ? bitmapText.getBoundingClientRect().top : rect.top;
+    const anchor = range.startContainer;
+    const picture = (anchor instanceof Element ? anchor : anchor.parentElement)?.closest(".vobsub-picture");
+    const top = picture?.getBoundingClientRect().top ?? rect.top;
     const safeTop = Math.max(12, top - mainRect.top - 42);
 
     if (addKnownBasicBtn) {

@@ -148,6 +148,64 @@ setVobSub();
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && row.hidden);
 assert.equal(document.getElementById("vobSubText"), null);
+
+// A shorter caption starts inside a longer one. Its end must reveal the first again.
+const pair = new Uint8Array(8192);
+pair.set(data);
+pair.set(data, 4096);
+const second = 4096 + 2048 + 24 - 5;
+pair.set([0, 0x60, 7, 0, 0x10, 2], second + 18);
+pair[second + 31] = 30;
+const pairIndex = index + "\ntimestamp: 00:00:03:400, filepos: 000001000";
+globalThis.fetch = async url => new Response(url.endsWith("?part=sub") ? pair : pairIndex);
+const painted = [];
+canvas.getContext = () => ({
+    clearRect() { painted.length = 0; },
+    putImageData(_, x, y) { painted.push([x, y]); },
+    drawImage(_, x, y) { painted.push([x, y]); }
+});
+const proto = window.HTMLCanvasElement.prototype;
+const originalContext = proto.getContext;
+proto.getContext = () => ({putImageData() {}});
+state.subtitles = [{start: 3.17, end: 4.19, text: "前"}, {start: 3.4, end: 3.74, text: "後"}];
+video.currentTime = 3.2;
+setVobSub("/library/file/8", true);
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(painted, [[2, 4]]);
+selection.selectAllChildren(lines()[0]);
+function seek(time) {
+    video.currentTime = time;
+    video.dispatchEvent(new Event("seeked"));
+}
+seek(3.5);
+assert.deepEqual(painted, [[2, 4], [6, 1]]);
+assert.deepEqual([...lines()].map(line => line.textContent), ["前", "後"]);
+assert.equal(getCleanSelectedText(), "前");
+selection.selectAllChildren(lines()[1]);
+assert.equal(getSubtitleIndexFromSelection(), 1);
+seek(3.8);
+assert.deepEqual(painted, [[2, 4]]);
+assert.equal(lines().length, 1);
+seek(5);
+assert.deepEqual(painted, []);
+seek(3.5);
+seek(3.5);
+assert.deepEqual(painted, [[2, 4], [6, 1]]);
+assert.equal(lines().length, 2);
+toggle.click();
+assert.equal(lines().length, 0);
+toggle.click();
+assert.equal(lines().length, 2);
+setVobSub();
+proto.getContext = originalContext;
+
+const {matchVobSubText} = await import("../dist/esm/subtitles/vobsub-text.js");
+const simultaneous = parseVobSub(pairIndex.replace("03:400", "03:170"), pair).cues;
+assert.deepEqual(matchVobSubText(simultaneous, [
+    {start: 3.17, end: 3.51, text: "短い"},
+    {start: 3.17, end: 4.19, text: "長い"}
+]), [1, 0]);
+
 // A dark outline joins the reading and the name into one opaque bitmap.
 const {createVobSubTextLayer} = await import("../dist/esm/subtitles/vobsub-text.js");
 const controller = new AbortController();
