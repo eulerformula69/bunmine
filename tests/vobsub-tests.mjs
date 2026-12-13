@@ -180,5 +180,39 @@ const kanji = [...name.childNodes].find(node => node.textContent === "相沢祐�
 selection.setBaseAndExtent(kanji, 1, kanji, 2);
 assert.equal(getCleanSelectedText(), "沢");
 assert.equal(getSubtitleIndexFromSelection(), 2);
+
+// Two rows with narrow narration brackets, followed by a full-width arrow.
+layer.clear();
+const narration = "〈赤い雪\n赤く染まった世界〉→";
+const frame = {...picture, width: 605, height: 137};
+const ink = new Uint8ClampedArray(frame.width * frame.height * 4);
+const expected = ink.slice();
+function drawGlyphs(top, left, right, highlighted = false) {
+    for (let y = top; y < top + 56; y++) {
+        for (let x = left; x < right; x++) {
+            const offset = (y * frame.width + x) * 4;
+            ink.set(frame.rgba[1], offset);
+            expected.set(highlighted ? [119, 183, 216, 255] : frame.rgba[1], offset);
+        }
+    }
+}
+drawGlyphs(5, 5, 23);
+drawGlyphs(5, 32, 147, true);
+drawGlyphs(5, 155, 208);
+drawGlyphs(76, 32, 388);
+drawGlyphs(76, 395, 512, true);
+drawGlyphs(76, 521, 538);
+drawGlyphs(76, 551, 600);
+const narrationRows = layer.show(frame, ink, {text: narration}, 3);
+colorVobSub(frame, ink, narrationRows, narration, {
+    enabled: true,
+    findMatchesInText: text => ["赤い", "世界"].map(word => {
+        const start = text.indexOf(word);
+        return {start, end: start + word.length, status: "new"};
+    }),
+    statusSettings: {new: {enabled: true, color: "#77b7d8"}}
+});
+assert.deepEqual(ink, expected, "color whole words without tinting adjacent glyphs");
+assert.deepEqual([...lines()].map(line => line.textContent), narration.split("\n"));
 controller.abort();
 dom.window.close();

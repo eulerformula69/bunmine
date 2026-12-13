@@ -1,5 +1,5 @@
 import type { SubtitleOverlayHighlighter } from "./overlay-types.js";
-import { inkThreshold, type Picture, type VobSubLine } from "./vobsub-text.js";
+import { estimatedTextWidth, inkThreshold, type Picture, type VobSubLine } from "./vobsub-text.js";
 
 // Use the selectable text's actual spacing, including narrow speaker brackets.
 function column(row: VobSubLine, offset: number) {
@@ -22,7 +22,9 @@ function column(row: VobSubLine, offset: number) {
             remaining -= length;
         }
     }
-    return Math.round(left + (right - left) * (offset - start) / (end - start));
+    const text = line.textContent || "";
+    const fraction = estimatedTextWidth(text.slice(0, offset - start)) / estimatedTextWidth(text);
+    return Math.round(left + (right - left) * fraction);
 }
 
 // A small font metric difference should not split the strokes of a character.

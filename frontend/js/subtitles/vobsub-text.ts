@@ -81,19 +81,34 @@ function lineBounds(picture: Picture, pixels: Uint8ClampedArray, count: number) 
     }));
 }
 
-function appendLineText(line: HTMLElement, text: string) {
-    // Speaker brackets occupy much less space than a kanji in broadcast subtitles.
-    for (const part of text.split(/([（）])/u)) {
-        if (!part) continue;
-        if (part === "（" || part === "）") {
-            const bracket = document.createElement("span");
-            bracket.className = "vobsub-bracket";
-            bracket.textContent = part;
-            line.append(bracket);
-        } else {
-            line.append(part);
-        }
+// Broadcast brackets occupy only part of the full-width cell used by the browser.
+const bracketWidths = new Map([
+    ["（", 0.35], ["）", 0.35],
+    ["〈", 0.45], ["〉", 0.45],
+    ["「", 0.45], ["」", 0.45]
+]);
+
+export function estimatedTextWidth(text: string) {
+    let width = 0;
+    for (const character of text) {
+        width += bracketWidths.get(character) ?? (character === " " ? 0.5 : 1);
     }
+    return width;
+}
+
+function appendLineText(line: HTMLElement, text: string) {
+    let start = 0;
+    for (let i = 0; i < text.length; i++) {
+        const width = bracketWidths.get(text[i]);
+        if (!width) continue;
+        if (i > start) line.append(text.slice(start, i));
+        const bracket = document.createElement("span");
+        bracket.style.letterSpacing = (width - 1) + "em";
+        bracket.textContent = text[i];
+        line.append(bracket);
+        start = i + 1;
+    }
+    if (start < text.length) line.append(text.slice(start));
 }
 
 export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSignal) {
