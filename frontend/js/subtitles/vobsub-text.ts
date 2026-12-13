@@ -1,3 +1,4 @@
+import { appendLineText } from "./vobsub-layout.js";
 import type { RuntimeSubtitleCue } from "./model.js";
 import type { parseVobSub } from "./vobsub.js";
 
@@ -6,6 +7,7 @@ export type Picture = Track["cues"][number];
 
 export interface VobSubLine {
     line: HTMLElement;
+    advances: number[];
     start: number;
     end: number;
     left: number;
@@ -81,36 +83,6 @@ function lineBounds(picture: Picture, pixels: Uint8ClampedArray, count: number) 
     }));
 }
 
-// Broadcast brackets occupy only part of the full-width cell used by the browser.
-const bracketWidths = new Map([
-    ["（", 0.35], ["）", 0.35],
-    ["〈", 0.45], ["〉", 0.45],
-    ["「", 0.45], ["」", 0.45]
-]);
-
-export function estimatedTextWidth(text: string) {
-    let width = 0;
-    for (const character of text) {
-        width += bracketWidths.get(character) ?? (character === " " ? 0.5 : 1);
-    }
-    return width;
-}
-
-function appendLineText(line: HTMLElement, text: string) {
-    let start = 0;
-    for (let i = 0; i < text.length; i++) {
-        const width = bracketWidths.get(text[i]);
-        if (!width) continue;
-        if (i > start) line.append(text.slice(start, i));
-        const bracket = document.createElement("span");
-        bracket.style.letterSpacing = (width - 1) + "em";
-        bracket.textContent = text[i];
-        line.append(bracket);
-        start = i + 1;
-    }
-    if (start < text.length) line.append(text.slice(start));
-}
-
 export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSignal) {
     const layer = document.createElement("div");
     layer.id = "vobSubText";
@@ -144,14 +116,14 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
                 const line = document.createElement("div");
                 line.className = "subtitle-overlay-line";
                 line.dataset.subtitleIndex = String(index);
-                appendLineText(line, text);
+                const advances = appendLineText(line, text, bounds[i], picture.width, pixels, inkThreshold(picture));
                 line.style.left = picture.x + left + "px";
                 line.style.top = top + "px";
                 line.style.fontSize = (bottom - top) * 0.9 + "px";
                 line.style.lineHeight = bottom - top + "px";
                 layer.append(line);
                 line.style.transform = "scaleX(" + (right - left) / Math.max(1, line.offsetWidth) + ")";
-                return {line, start, end: start + text.length, ...bounds[i]};
+                return {line, advances, start, end: start + text.length, ...bounds[i]};
             });
         }
     };

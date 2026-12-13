@@ -181,38 +181,53 @@ selection.setBaseAndExtent(kanji, 1, kanji, 2);
 assert.equal(getCleanSelectedText(), "沢");
 assert.equal(getSubtitleIndexFromSelection(), 2);
 
-// Two rows with narrow narration brackets, followed by a full-width arrow.
-layer.clear();
-const narration = "〈赤い雪\n赤く染まった世界〉→";
-const frame = {...picture, width: 605, height: 137};
-const ink = new Uint8ClampedArray(frame.width * frame.height * 4);
-const expected = ink.slice();
-function drawGlyphs(top, left, right, highlighted = false) {
-    for (let y = top; y < top + 56; y++) {
-        for (let x = left; x < right; x++) {
-            const offset = (y * frame.width + x) * 4;
-            ink.set(frame.rgba[1], offset);
-            expected.set(highlighted ? [119, 183, 216, 255] : frame.rgba[1], offset);
+// Measured ink extents from two-line broadcast captions. Compare every pixel,
+// including the uncolored neighbors on both sides of each highlighted word.
+function checkColors(text, words, bands) {
+    layer.clear();
+    const frame = {...picture, width: 760, height: 137};
+    const ink = new Uint8ClampedArray(frame.width * frame.height * 4);
+    const expected = ink.slice();
+    for (const [top, left, right, highlighted] of bands) {
+        for (let y = top; y < top + 56; y++) {
+            for (let x = left; x < right; x++) {
+                const offset = (y * frame.width + x) * 4;
+                ink.set(frame.rgba[1], offset);
+                expected.set(highlighted ? [119, 183, 216, 255] : frame.rgba[1], offset);
+            }
         }
     }
+    const rows = layer.show(frame, ink, {text}, 3);
+    colorVobSub(frame, ink, rows, text, {
+        enabled: true,
+        findMatchesInText: source => words.map(word => {
+            const start = source.indexOf(word);
+            assert.ok(start >= 0);
+            return {start, end: start + word.length, status: "new"};
+        }),
+        statusSettings: {new: {enabled: true, color: "#77b7d8"}}
+    });
+    const mismatch = ink.findIndex((value, i) => value !== expected[i]);
+    assert.equal(mismatch, -1, text + " at column " + Math.floor(mismatch / 4) % frame.width);
+    assert.deepEqual([...lines()].map(line => line.textContent), text.split("\n"));
 }
-drawGlyphs(5, 5, 23);
-drawGlyphs(5, 32, 147, true);
-drawGlyphs(5, 155, 208);
-drawGlyphs(76, 32, 388);
-drawGlyphs(76, 395, 512, true);
-drawGlyphs(76, 521, 538);
-drawGlyphs(76, 551, 600);
-const narrationRows = layer.show(frame, ink, {text: narration}, 3);
-colorVobSub(frame, ink, narrationRows, narration, {
-    enabled: true,
-    findMatchesInText: text => ["赤い", "世界"].map(word => {
-        const start = text.indexOf(word);
-        return {start, end: start + word.length, status: "new"};
-    }),
-    statusSettings: {new: {enabled: true, color: "#77b7d8"}}
-});
-assert.deepEqual(ink, expected, "color whole words without tinting adjacent glyphs");
-assert.deepEqual([...lines()].map(line => line.textContent), narration.split("\n"));
+
+checkColors("〈赤い雪\n赤く染まった世界〉→", ["赤い", "世界"], [
+    [5, 5, 23], [5, 32, 147, true], [5, 155, 208],
+    [76, 32, 388], [76, 395, 512, true], [76, 521, 538], [76, 551, 600]
+]);
+checkColors("（名雪） １００メートルを\n７秒で走れば間に合うよ", ["名雪", "メートル", "走れ"], [
+    [5, 5, 19], [5, 26, 142, true], [5, 149, 164], [5, 212, 294],
+    [5, 300, 536, true], [5, 543, 592],
+    [75, 34, 74], [75, 86, 201], [75, 207, 323, true], [75, 331, 682]
+]);
+checkColors("（名雪） いいよ それくらい\nいってきまーす！", ["それくらい", "す"], [
+    [5, 5, 164], [5, 211, 380], [5, 452, 745, true],
+    [77, 30, 382], [77, 390, 444, true], [77, 468, 487]
+]);
+checkColors("なぁに！ 平気ですよ！\nうん？ どうしたの？", ["平気", "どうしたの"], [
+    [5, 5, 176], [5, 203, 222], [5, 305, 422, true], [5, 430, 599], [5, 626, 646],
+    [76, 6, 117], [76, 136, 166], [76, 249, 540, true], [76, 560, 589]
+]);
 controller.abort();
 dom.window.close();

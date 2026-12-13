@@ -162,12 +162,12 @@ video {
 
 #vobSubText .subtitle-overlay-line {
   position: absolute;
+  display: block;
   width: max-content;
   max-width: none;
   margin: 0;
   white-space: pre;
   font-family: "NotoSansJP", sans-serif;
-  word-spacing: 0.22em;
   color: transparent;
   transform-origin: top left;
   pointer-events: auto;
