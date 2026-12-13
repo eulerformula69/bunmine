@@ -101,4 +101,26 @@ setVobSub();
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && row.hidden);
 assert.equal(document.getElementById("vobSubText"), null);
+// A dark outline joins the reading and the name into one opaque bitmap.
+const {createVobSubTextLayer} = await import("../dist/esm/subtitles/vobsub-text.js");
+const controller = new AbortController();
+const layer = createVobSubTextLayer(canvas, controller.signal);
+const picture = {...cue, width: 120, height: 48, x: 0, y: 0};
+const pixels = new Uint8ClampedArray(picture.width * picture.height * 4);
+for (let y = 0; y < picture.height; y++) {
+    for (let x = 0; x < picture.width; x++) {
+        const reading = y >= 2 && y < 15 && x >= 18 && x < 100;
+        const name = y >= 18 && y < 46 && x >= 3 && x < 117;
+        pixels.set(reading || name ? picture.rgba[1] : [9, 45, 81, 255], (y * picture.width + x) * 4);
+    }
+}
+layer.show(picture, pixels, {text: "（相沢祐一）"}, 2);
+const name = lines()[0];
+assert.equal(name.textContent, "（相沢祐一）");
+assert.ok(parseFloat(name.style.top) >= 15, "selection must start below the reading");
+const kanji = [...name.childNodes].find(node => node.textContent === "相沢祐一");
+selection.setBaseAndExtent(kanji, 1, kanji, 2);
+assert.equal(getCleanSelectedText(), "沢");
+assert.equal(getSubtitleIndexFromSelection(), 2);
+controller.abort();
 dom.window.close();

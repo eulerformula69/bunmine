@@ -167,12 +167,16 @@ video {
   margin: 0;
   white-space: pre;
   font-family: "NotoSansJP", sans-serif;
-  line-height: 1;
+  word-spacing: 0.22em;
   color: transparent;
   transform-origin: top left;
   pointer-events: auto;
   user-select: text;
   cursor: text;
+}
+
+#vobSubText .vobsub-bracket {
+  letter-spacing: -0.65em;
 }
 
 #vobSubText ::selection {
