@@ -2,13 +2,14 @@ import type { SubtitleOverlayHighlighter } from "./overlay-types.js";
 import { inkThreshold, type Picture, type VobSubLine } from "./vobsub-text.js";
 
 // Use the selectable text's actual spacing, including narrow speaker brackets.
-function column(row: VobSubLine, offset: number) {
+function characterBoundary(row: VobSubLine, offset: number) {
     const {line, left, right, start, end} = row;
     if (offset <= start) return Math.round(left);
     if (offset >= end) return Math.round(right);
     const rect = line.getBoundingClientRect();
     let remaining = offset - start;
-    if (rect.width) {
+    const vertical = row.grid.vertical;
+    if (vertical ? rect.height : rect.width) {
         const nodes = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
         for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
             const length = node.textContent?.length ?? 0;
@@ -16,7 +17,10 @@ function column(row: VobSubLine, offset: number) {
                 const range = document.createRange();
                 range.setStart(node, remaining);
                 range.collapse(true);
-                const fraction = (range.getBoundingClientRect().left - rect.left) / rect.width;
+                const caret = range.getBoundingClientRect();
+                const fraction = vertical
+                    ? (caret.top - rect.top) / rect.height
+                    : (caret.left - rect.left) / rect.width;
                 return Math.round(left + (right - left) * Math.max(0, Math.min(1, fraction)));
             }
             remaining -= length;
@@ -27,15 +31,15 @@ function column(row: VobSubLine, offset: number) {
 }
 
 // A small font metric difference should not split the strokes of a character.
-function nearestGap(row: VobSubLine, offset: number, width: number, isInk: (i: number) => boolean) {
-    const center = column(row, offset);
+function nearestGap(row: VobSubLine, offset: number, isInk: (i: number) => boolean) {
+    const center = characterBoundary(row, offset);
     if (offset <= row.start || offset >= row.end) return center;
     const radius = Math.round((row.bottom - row.top) * 0.16);
     for (let distance = 0; distance <= radius; distance++) {
         for (const x of [center - distance, center + distance]) {
             if (x <= row.left || x >= row.right) continue;
             let y = Math.round(row.top);
-            while (y < Math.round(row.bottom) && !isInk((y * width + x) * 4)) y++;
+            while (y < Math.round(row.bottom) && !isInk(row.grid.offset(x, y))) y++;
             if (y === Math.round(row.bottom)) return x;
         }
     }
@@ -56,15 +60,15 @@ export function colorVobSub(picture: Picture, pixels: Uint8ClampedArray, rows: V
         const rgb = parseInt(style.color.slice(1), 16);
         for (const row of rows) {
             if (match.end <= row.start || match.start >= row.end) continue;
-            const left = nearestGap(row, match.start, picture.width, isInk);
-            const right = nearestGap(row, match.end, picture.width, isInk);
+            const left = nearestGap(row, match.start, isInk);
+            const right = nearestGap(row, match.end, isInk);
             regions.push({left, right, row, rgb});
         }
     }
     for (const {left, right, row, rgb} of regions) {
         for (let y = Math.round(row.top); y < Math.round(row.bottom); y++) {
             for (let x = left; x < right; x++) {
-                const i = (y * picture.width + x) * 4;
+                const i = row.grid.offset(x, y);
                 if (!isInk(i)) continue;
                 pixels[i] = rgb >> 16;
                 pixels[i + 1] = (rgb >> 8) & 255;

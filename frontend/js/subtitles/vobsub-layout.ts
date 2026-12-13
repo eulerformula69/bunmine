@@ -1,3 +1,18 @@
+// Logical x advances through characters, logical y advances to the next line.
+// Vertical Japanese starts at the top right and moves down, then left.
+export function textGrid(width: number, height: number, vertical: boolean) {
+    return {
+        vertical,
+        width: vertical ? height : width,
+        height: vertical ? width : height,
+        offset: vertical
+            ? (x: number, y: number) => (x * width + width - 1 - y) * 4
+            : (x: number, y: number) => (y * width + x) * 4
+    };
+}
+
+export type TextGrid = ReturnType<typeof textGrid>;
+
 interface Bounds {
     left: number;
     right: number;
@@ -7,12 +22,12 @@ interface Bounds {
 
 // The bitmap is cropped to visible ink. In particular, a final punctuation
 // mark can lose most of its right bearing while retaining a full cell in HTML.
-function findGaps(box: Bounds, stride: number, pixels: Uint8ClampedArray, threshold: number) {
+function findGaps(box: Bounds, grid: TextGrid, pixels: Uint8ClampedArray, threshold: number) {
     const gaps = [];
     let start = box.left;
     for (let x = box.left; x < box.right; x++) {
         for (let y = Math.round(box.top); y < Math.round(box.bottom); y++) {
-            const i = (y * stride + x) * 4;
+            const i = grid.offset(x, y);
             if (!pixels[i + 3] || pixels[i] + pixels[i + 1] + pixels[i + 2] < threshold) continue;
             if (x > start) gaps.push({center: (start + x) / 2, width: x - start});
             start = x + 1;
@@ -61,8 +76,8 @@ function cellWidths(text: string, box: Bounds, gaps: ReturnType<typeof findGaps>
 }
 
 export function appendLineText(line: HTMLElement, text: string, box: Bounds,
-    stride: number, pixels: Uint8ClampedArray, threshold: number) {
-    const gaps = /[ \p{P}]/u.test(text) ? findGaps(box, stride, pixels, threshold) : [];
+    grid: TextGrid, pixels: Uint8ClampedArray, threshold: number) {
+    const gaps = /[ \p{P}]/u.test(text) ? findGaps(box, grid, pixels, threshold) : [];
     const widths = cellWidths(text, box, gaps);
     // Keep original UTF-16 offsets and contiguous text runs for native selection.
     const advances = [0];

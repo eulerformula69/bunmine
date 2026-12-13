@@ -1,4 +1,4 @@
-import { appendLineText } from "./vobsub-layout.js";
+import { appendLineText, textGrid, type TextGrid } from "./vobsub-layout.js";
 import type { RuntimeSubtitleCue } from "./model.js";
 import type { parseVobSub } from "./vobsub.js";
 
@@ -7,6 +7,7 @@ export type Picture = Track["cues"][number];
 
 export interface VobSubLine {
     line: HTMLElement;
+    grid: TextGrid;
     advances: number[];
     start: number;
     end: number;
@@ -33,13 +34,13 @@ export function matchVobSubText(pictures: Picture[], subtitles: RuntimeSubtitleC
 }
 
 // Outlines can join the reading above a word to the main text. Measure the bright ink separately.
-function inkBands(picture: Picture, pixels: Uint8ClampedArray, minimum: number) {
-    const {width, height} = picture;
+function inkBands(grid: TextGrid, pixels: Uint8ClampedArray, minimum: number) {
+    const {width, height} = grid;
     const bands: {top: number; bottom: number; left: number; right: number}[] = [];
     for (let y = 0; y < height; y++) {
         let left = width, right = 0;
         for (let x = 0; x < width; x++) {
-            const offset = (y * width + x) * 4;
+            const offset = grid.offset(x, y);
             if (!pixels[offset + 3] || pixels[offset] + pixels[offset + 1] + pixels[offset + 2] < minimum) continue;
             left = Math.min(left, x);
             right = x + 1;
@@ -62,9 +63,9 @@ export function inkThreshold(picture: Picture) {
     return Math.max(1, brightest * 0.6);
 }
 
-function lineBounds(picture: Picture, pixels: Uint8ClampedArray, count: number) {
-    const {width, height} = picture;
-    const ink = inkBands(picture, pixels, inkThreshold(picture));
+function lineBounds(grid: TextGrid, pixels: Uint8ClampedArray, count: number, threshold: number) {
+    const {width, height} = grid;
+    const ink = inkBands(grid, pixels, threshold);
     const tallest = Math.max(...ink.map(band => band.bottom - band.top));
     const main = ink.filter(band => band.bottom - band.top >= tallest * 0.65);
     if (main.length === count) {
@@ -76,7 +77,7 @@ function lineBounds(picture: Picture, pixels: Uint8ClampedArray, count: number) 
             right: Math.min(width, right + pad)
         }));
     }
-    const bands = inkBands(picture, pixels, 0);
+    const bands = inkBands(grid, pixels, 0);
     if (bands.length === count) return bands;
     return Array.from({length: count}, (_, i) => ({
         top: height * i / count, bottom: height * (i + 1) / count, left: 0, right: width
@@ -108,7 +109,11 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
             pictureTop = picture.y;
             resize();
             const lines = Array.from(subtitle.text.matchAll(/[^\n]+/g)).filter(match => match[0].trim());
-            const bounds = lineBounds(picture, pixels, lines.length);
+            const vertical = picture.height > picture.width * 1.25 &&
+                lines.some(match => match[0].trim().length > lines.length);
+            const grid = textGrid(picture.width, picture.height, vertical);
+            const threshold = inkThreshold(picture);
+            const bounds = lineBounds(grid, pixels, lines.length, threshold);
             return lines.map((match, i) => {
                 const text = match[0].trim();
                 const start = match.index! + match[0].indexOf(text);
@@ -116,14 +121,17 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
                 const line = document.createElement("div");
                 line.className = "subtitle-overlay-line";
                 line.dataset.subtitleIndex = String(index);
-                const advances = appendLineText(line, text, bounds[i], picture.width, pixels, inkThreshold(picture));
-                line.style.left = picture.x + left + "px";
-                line.style.top = top + "px";
+                const advances = appendLineText(line, text, bounds[i], grid, pixels, threshold);
+                if (vertical) line.style.writingMode = "vertical-rl";
+                line.style.left = picture.x + (vertical ? picture.width - bottom : left) + "px";
+                line.style.top = (vertical ? left : top) + "px";
                 line.style.fontSize = (bottom - top) * 0.9 + "px";
                 line.style.lineHeight = bottom - top + "px";
                 layer.append(line);
-                line.style.transform = "scaleX(" + (right - left) / Math.max(1, line.offsetWidth) + ")";
-                return {line, advances, start, end: start + text.length, ...bounds[i]};
+                const length = vertical ? line.offsetHeight : line.offsetWidth;
+                const scale = (right - left) / Math.max(1, length);
+                line.style.transform = vertical ? "scaleY(" + scale + ")" : "scaleX(" + scale + ")";
+                return {line, grid, advances, start, end: start + text.length, ...bounds[i]};
             });
         }
     };

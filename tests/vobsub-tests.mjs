@@ -229,5 +229,41 @@ checkColors("なぁに！ 平気ですよ！\nうん？ どうしたの？", ["�
     [5, 5, 176], [5, 203, 222], [5, 305, 422, true], [5, 430, 599], [5, 626, 646],
     [76, 6, 117], [76, 136, 166], [76, 249, 540, true], [76, 560, 589]
 ]);
+// Two vertical columns, right to left, with a narrow reading beside the first.
+layer.clear();
+const vertical = {...picture, width: 170, height: 660};
+const verticalPixels = new Uint8ClampedArray(vertical.width * vertical.height * 4);
+const expectedPixels = verticalPixels.slice();
+const dialogue = "（栞の母） 寒くない？ 栞\n（栞） うん… 平気";
+for (const [left, right, top, bottom, highlight] of [
+    [138, 164, 10, 97, false],
+    [76, 133, 4, 223, false], [76, 133, 266, 500, true], [76, 133, 512, 558, false],
+    [76, 133, 602, 655, false],
+    [5, 62, 4, 102, false], [5, 62, 150, 319, false], [5, 62, 360, 474, true]
+]) {
+    for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+            const offset = (y * vertical.width + x) * 4;
+            verticalPixels.set(vertical.rgba[1], offset);
+            expectedPixels.set(highlight ? [119, 183, 216, 255] : vertical.rgba[1], offset);
+        }
+    }
+}
+const columns = layer.show(vertical, verticalPixels, {text: dialogue}, 141);
+const [rightColumn, leftColumn] = lines();
+assert.equal(getComputedStyle(leftColumn).writingMode, "vertical-rl");
+assert.ok(parseFloat(rightColumn.style.left) > parseFloat(leftColumn.style.left));
+selection.setBaseAndExtent(leftColumn.lastChild, 0, leftColumn.lastChild, 2);
+assert.equal(getCleanSelectedText(), "平気");
+assert.equal(getSubtitleIndexFromSelection(), 141);
+colorVobSub(vertical, verticalPixels, columns, dialogue, {
+    enabled: true,
+    findMatchesInText: source => ["寒くない", "平気"].map(word => {
+        const start = source.indexOf(word);
+        return {start, end: start + word.length, status: "new"};
+    }),
+    statusSettings: {new: {enabled: true, color: "#77b7d8"}}
+});
+assert.equal(verticalPixels.findIndex((value, i) => value !== expectedPixels[i]), -1);
 controller.abort();
 dom.window.close();
