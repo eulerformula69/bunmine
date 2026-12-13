@@ -17,6 +17,7 @@ import { libraryChooseFolder,libraryDeleteMissingEpisode,libraryDeleteSeries,lib
 
 import { sleep } from "../core/api.js";
 
+import { seriesSubtitleButtons } from "./series-subtitles.js";
 import { subtitleControl, createLibrarySubtitleController } from "./library-subtitle-controller.js";
 import { pollLibraryJob } from "./job-polling.js";
 
@@ -286,13 +287,26 @@ export function renderEpisodeRow(episode: LibraryEpisodeView) {
     return row;
 }
 
+function refreshSubtitleButtons() {
+    fileList.querySelector(".series-subtitles")?.remove();
+    const series = currentOpenedSeriesState.value;
+    if (!series) return;
+    const buttons = seriesSubtitleButtons(series.id, currentOpenedEpisodesState.value, fileList, renderFiles, showError);
+    if (buttons) fileList.prepend(buttons);
+}
+
+function renderFiles() {
+    fileList.replaceChildren(...currentOpenedEpisodesState.value.map(renderFileRow));
+    refreshSubtitleButtons();
+}
+
 export function renderFileRow(episode: LibraryEpisodeView) {
     const row = document.createElement("article");
     row.className = "file-row";
     const details = el("div");
     details.append(el("h3", "", episode.isIgnored ? lt("notAnEpisode") : lt("episodeLabel", { number: episodeNumber(episode) })),
         el("p", "", episode.videoFilename || lt("missingVideo")),
-        subtitleControl(episode, showError));
+        subtitleControl(episode, showError, refreshSubtitleButtons));
     const actions = el("div", "file-actions");
     const subtitleButton = el("button", "button small subtitle-file-action", episode.hasSubtitle ? lt("changeJpSubs") : lt("findJpSubs"));
     subtitleButton.type = "button";
@@ -348,7 +362,7 @@ export async function openSeries(seriesId: string | number, updateHash = true) {
     seriesPrimaryAction.href = episodes.find((episode) => episode.id === primary.episodeId)?.playerUrl || "#episodes";
     seriesDetailCover.replaceChildren(coverImage(safeWebUrl(series.coverUrl || ""), series.title.slice(0, 1)));
     episodeList.replaceChildren(...episodes.map(renderEpisodeRow));
-    fileList.replaceChildren(...currentOpenedEpisodesState.value.map(renderFileRow));
+    renderFiles();
     if (updateHash) history.pushState({ seriesId: series.id }, "", `#series=${encodeURIComponent(series.id)}`);
     window.scrollTo({ top: 0 });
 }
@@ -445,7 +459,7 @@ export function refreshCurrentSeriesLinkStatus() {
     currentOpenedSeriesState.value.linkStatus = LibraryPresentation.linkStatus(currentOpenedEpisodesState.value);
 }
 
-export const subtitleController = createLibrarySubtitleController({ modal: subtitleModal, title: subtitleModalTitle, subtitle: subtitleModalSubtitle, searchInput: subtitleSearchInput, searchButton: subtitleSearchBtn, results: subtitleResults, getSeries: () => currentOpenedSeriesState.value, translate: lt, escapeHtml, formatBytes, search: librarySearchEpisodeSubtitles, select: librarySelectEpisodeSubtitle, refreshSeriesStatus: refreshCurrentSeriesLinkStatus, refreshRow: (episode, row) => row.replaceWith(renderFileRow(episode)), reportError: showError });
+export const subtitleController = createLibrarySubtitleController({ modal: subtitleModal, title: subtitleModalTitle, subtitle: subtitleModalSubtitle, searchInput: subtitleSearchInput, searchButton: subtitleSearchBtn, results: subtitleResults, getSeries: () => currentOpenedSeriesState.value, translate: lt, escapeHtml, formatBytes, search: librarySearchEpisodeSubtitles, select: librarySelectEpisodeSubtitle, refreshSeriesStatus: refreshCurrentSeriesLinkStatus, refreshRow: renderFiles, reportError: showError });
 
 
 

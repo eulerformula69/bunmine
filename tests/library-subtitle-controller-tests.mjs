@@ -58,6 +58,35 @@ await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(selections, [6, 7]);
 assert.equal(multiple.querySelector("select").value, "7");
 
+const library = await import("../dist/esm/library/library.js");
+const episodes = [1, 2, 3, 4].map(id => ({
+    id, isIgnored: id === 4, hasVideo: true, hasSubtitle: true, videoFilename: "Show " + id + ".mkv",
+    subtitleFilename: "Show " + id + ".ass", subtitleFileId: id,
+    subtitleFiles: [{id, filename: "Show " + id + ".ass"},
+        {id: id + 10, filename: "Jap/Show " + id + ".idx"},
+        {id: id + 20, filename: "Rus/Show " + id + ".ass"}]
+}));
+episodes[2].subtitleFiles.pop();
+const batches = [];
+globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith("/library/series/8")) return Response.json({series: {id: 8, title: "Show"}, episodes});
+    assert.ok(String(url).endsWith("/library/series/8/subtitles/select"));
+    batches.push(JSON.parse(options.body).subtitleFileIds);
+    return Response.json({ok: true});
+};
+window.scrollTo = () => {};
+await library.openSeries(8, false);
+const buttons = () => [...document.querySelectorAll(".series-subtitles button")];
+assert.equal(buttons().length, 3);
+buttons().find(b => b.textContent.includes("Rus") && b.textContent.includes("2/3")).click();
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(batches, [[21, 22]]);
+assert.deepEqual([...document.querySelectorAll("#fileList .local-subtitle")].map(b => b.value), ["21", "22", ""]);
+assert.equal(buttons().find(b => b.textContent.includes("Rus")).getAttribute("aria-pressed"), "true");
+buttons().find(b => b.textContent.includes("VobSub")).click();
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(batches[1], [11, 12, 13]);
+
 console.log("Library subtitle controller tests passed");
 
 dom.window.close();

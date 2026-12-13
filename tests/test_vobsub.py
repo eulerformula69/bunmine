@@ -102,3 +102,43 @@ def test_select_episode_subtitle(temporary_settings):
     assert client.get(playback["subtitleUrl"]).data == b"second"
     assert get_library_series_detail(db, series["id"])["episodes"][0]["subtitleFileId"] == text
     assert select(bitmap).status_code == 200
+
+
+def test_series_subtitle_selection_is_atomic(temporary_settings):
+    db = temporary_settings.library_db_path
+    init_library_db(db)
+    root = temporary_settings.media_library_dir
+    folder = root / "Kanon" / "Rus"
+    folder.mkdir(parents=True)
+    for n in ("01", "02", "03"):
+        (folder.parent / f"Kanon {n}.mkv").write_bytes(b"movie")
+        (folder.parent / f"Kanon {n}.ass").write_bytes(b"default")
+        (folder / f"Kanon {n}.ass").write_bytes(b"translated")
+    scan_library(db, root, {".mkv"}, {".ass"})
+    series, = get_library_series_list(db)
+    episodes = get_library_series_detail(db, series["id"])["episodes"]
+    ids = [next(f["id"] for f in ep["subtitleFiles"] if "Rus" in f["filename"]) for ep in episodes]
+    original = [ep["subtitleFileId"] for ep in episodes]
+    app = Flask(__name__)
+    app.config["SETTINGS"] = temporary_settings
+    app.register_blueprint(library_subtitle_bp)
+    client = app.test_client()
+
+    def select(files, series_id=series["id"]):
+        return client.post(f"/library/series/{series_id}/subtitles/select", json={"subtitleFileIds": files})
+
+    def active():
+        return [get_episode_playback(db, ep["id"])["playback"]["subtitleFileId"] for ep in episodes]
+
+    assert select(ids, series["id"] + 1).status_code == 409
+    assert select([ids[0], ids[0]]).status_code == 409
+    missing = folder / "Kanon 02.ass"
+    missing.unlink()
+    assert select(ids).status_code == 409
+    assert active() == original
+    missing.write_bytes(b"translated")
+    for _ in range(2):
+        assert select(ids[:2]).status_code == 200
+        assert active() == [*ids[:2], original[2]]
+    assert select(ids).status_code == 200
+    assert active() == ids

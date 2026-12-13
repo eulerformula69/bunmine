@@ -364,6 +364,18 @@ def download_and_save_jimaku_subtitle(db_path: Path, episode_id: int, payload: d
     }
 
 
+def _subtitle_available(row) -> bool:
+    path = Path(row["path"])
+    return path.is_file() and (path.suffix.lower() != ".idx" or has_pair(path))
+
+
+def _set_primary_subtitles(conn, selections: dict[int, int]) -> None:
+    conn.executemany(
+        "UPDATE library_files SET is_primary = (id = ?) WHERE episode_id = ? AND file_type = 'subtitle'",
+        ((file_id, episode_id) for episode_id, file_id in selections.items()),
+    )
+
+
 def select_local_subtitle(db_path: Path, episode_id: int, file_id: int) -> dict:
     with get_db(db_path, immediate=True) as conn:
         row = conn.execute(
@@ -371,16 +383,30 @@ def select_local_subtitle(db_path: Path, episode_id: int, file_id: int) -> dict:
                WHERE episode_id = ? AND id = ? AND file_type = 'subtitle' AND file_exists = 1""",
             (episode_id, file_id),
         ).fetchone()
-        if not row:
+        if not row or not _subtitle_available(row):
             return {"found": False}
-        path = Path(row["path"])
-        if not path.is_file() or (path.suffix.lower() == ".idx" and not has_pair(path)):
-            return {"found": False}
-        conn.execute(
-            "UPDATE library_files SET is_primary = (id = ?) WHERE episode_id = ? AND file_type = 'subtitle'",
-            (file_id, episode_id),
-        )
+        _set_primary_subtitles(conn, {episode_id: file_id})
         return {"found": True, "subtitleFileId": file_id, "subtitleFilename": row["relative_path"]}
+
+
+def select_series_subtitles(db_path: Path, series_id: int, file_ids: list[int]) -> bool:
+    with get_db(db_path, immediate=True) as conn:
+        requested = set(file_ids)
+        selections = {}
+        for row in conn.execute(
+            """SELECT f.id, f.episode_id, f.path FROM library_files f
+               JOIN episodes e ON e.id = f.episode_id
+               WHERE e.series_id = ? AND e.is_ignored = 0 AND f.file_type = 'subtitle' AND f.file_exists = 1
+                 AND EXISTS (SELECT 1 FROM library_files v WHERE v.episode_id = e.id
+                             AND v.file_type = 'video' AND v.file_exists = 1)""",
+            (series_id,),
+        ):
+            if row["id"] in requested and _subtitle_available(row):
+                selections[row["episode_id"]] = row["id"]
+        if len(selections) != len(file_ids):
+            return False
+        _set_primary_subtitles(conn, selections)
+        return True
 
 
 def build_episode_jimaku_subtitle_plan(db_path: Path, episode_id: int, query: str | None = None) -> dict:

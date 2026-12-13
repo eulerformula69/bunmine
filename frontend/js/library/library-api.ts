@@ -109,6 +109,14 @@ export function librarySelectEpisodeSubtitle(
     });
 }
 
+export function librarySelectSeriesSubtitles(seriesId: number, subtitleFileIds: number[]) {
+    return apiJson<LibraryMutationResponse>(`/library/series/${seriesId}/subtitles/select`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subtitleFileIds })
+    });
+}
+
 export function libraryAnalyzeSeriesSubtitles(
     seriesId: string | number,
     query: string

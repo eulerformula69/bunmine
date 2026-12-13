@@ -73,7 +73,7 @@ export function createLibrarySubtitleController(options: LibrarySubtitleControll
     }};
 }
 
-export function subtitleControl(episode: LibraryEpisodeView, showError: (error: unknown) => void) {
+export function subtitleControl(episode: LibraryEpisodeView, showError: (error: unknown) => void, onChange?: () => void) {
     const files = episode.subtitleFiles || [];
     const name = episode.hasSubtitle ? episode.subtitleFilename || lt("subtitlesYes") : lt("missingSubtitles");
     if (files.length < 2 || episode.isIgnored || !episode.hasVideo) return el("p", "subtitle-filename", name);
@@ -89,8 +89,9 @@ export function subtitleControl(episode: LibraryEpisodeView, showError: (error: 
             if (!response.ok || data.error) throw new Error(lt("couldNotSaveSubtitle"));
             episode.subtitleFileId = fileId;
             episode.subtitleFilename = files.find(file => file.id === fileId)?.filename;
-            const updated = subtitleControl(episode, showError);
+            const updated = subtitleControl(episode, showError, onChange);
             control.replaceWith(updated);
+            onChange?.();
             if (document.activeElement === document.body) updated.focus({preventScroll: true});
         } catch (error) {
             control.value = String(episode.subtitleFileId);

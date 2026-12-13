@@ -13,6 +13,7 @@ from backend.library_subtitles import (
     get_episode_subtitle_context,
     search_jimaku_subtitles,
     select_local_subtitle,
+    select_series_subtitles,
 )
 from backend.settings import current_settings
 
@@ -76,6 +77,20 @@ def library_episode_subtitle_select(episode_id):
     if not result.get("found"):
         return jsonify({"error": "Episode not found"}), 404
     return jsonify({"ok": True, **result})
+
+
+@library_subtitle_bp.post("/library/series/<int:series_id>/subtitles/select")
+def library_series_subtitle_select(series_id):
+    data = request.get_json(silent=True)
+    ids = data.get("subtitleFileIds") if isinstance(data, dict) else None
+    if not isinstance(ids, list) or not ids or any(type(i) is not int or i <= 0 for i in ids):
+        return jsonify({"error": "Invalid subtitle file IDs"}), 400
+    try:
+        if not select_series_subtitles(current_settings().library_db_path, series_id, ids):
+            return jsonify({"error": "Reload the series and check the subtitle files."}), 409
+    except Exception as err:
+        return exception_response(err)
+    return jsonify({"ok": True})
 
 
 @library_subtitle_bp.route("/library/series/<int:series_id>/subtitles/analyze", methods=["POST"])
