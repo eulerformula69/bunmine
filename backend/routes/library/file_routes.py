@@ -138,4 +138,9 @@ def serve_library_file(file_id):
     file_path, _, error = resolve_media_file(file_id, settings)
     if error:
         return jsonify(error[0]), error[1]
+    if request.args.get("part") == "sub":
+        data = file_path.with_suffix(".sub")
+        if file_path.suffix.lower() != ".idx" or not is_within(settings.media_library_dir, data):
+            return jsonify({"error": "Invalid subtitle pair"}), 404
+        file_path = data
     return send_from_directory(str(file_path.parent), file_path.name, as_attachment=False)

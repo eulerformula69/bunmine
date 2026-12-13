@@ -270,6 +270,7 @@
 
   <div id="videoContainer">
     <video id="video" preload="auto"></video>
+    <canvas id="vobSub" hidden></canvas>
 
   <nav id="episodeNavigation" class="episode-navigation" hidden>
     <a id="allEpisodesLink" data-i18n="allEpisodes">All episodes</a>
@@ -299,6 +300,7 @@
 	    <button type="button" data-subtitle-visible="true" data-i18n="subtitlesOn">On</button>
 	  </div>
 	</div>
+    <button id="vobSubToggle" type="button" hidden>VobSub</button>
 	<input type="checkbox" id="subtitlesVisible" class="hidden-input" checked>
 	<button id="fullscreenBtn" type="button" class="icon-btn" title="Fullscreen" aria-label="Fullscreen">
 	  ⛶

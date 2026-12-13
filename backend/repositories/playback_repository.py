@@ -57,6 +57,13 @@ def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
             return {"found": True, "playback": None, "error": "Video file is missing for this episode"}
 
         subtitle_file_id = row["subtitle_file_id"]
+        bitmap = conn.execute(
+            """SELECT id FROM library_files
+               WHERE episode_id = ? AND file_type = 'subtitle' AND file_exists = 1
+                 AND path LIKE '%.idx' ORDER BY id LIMIT 1""",
+            (row["episode_id"],),
+        ).fetchone()
+        text_id = None if bitmap and bitmap["id"] == subtitle_file_id else subtitle_file_id
         return {
             "found": True,
             "playback": {
@@ -70,7 +77,8 @@ def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
                 "videoFileId": row["video_file_id"],
                 "subtitleFileId": subtitle_file_id,
                 "videoUrl": f"/library/file/{row['video_file_id']}",
-                "subtitleUrl": f"/library/file/{subtitle_file_id}" if subtitle_file_id else None,
+                "subtitleUrl": f"/library/file/{text_id}" if text_id else None,
+                "vobSubUrl": f"/library/file/{bitmap['id']}" if bitmap else None,
             },
         }
 

@@ -1,3 +1,4 @@
+import { setVobSub } from "../subtitles/vobsub-overlay.js";
 import { parseSubtitleSource } from "../subtitles/parse-subtitle-source.js";
 
 import { detectSubtitleFormat } from "../subtitles/format-detection.js";
@@ -50,6 +51,7 @@ export async function handleFiles(files: FileList | File[] | null) {
 		}
     }
 
+    if (videoFile || subtitleFile) setVobSub();
     if (videoFile) {
         state.currentVideoFile = null;
         await saveLibraryWatchProgress({ force: true, skipAutoCompletePrompt: true });

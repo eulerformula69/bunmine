@@ -6,6 +6,7 @@ Business logic belongs in backend/services/library_service.py.
 
 from pathlib import Path
 
+from backend.subtitles.vobsub import has_pair
 from backend.episode_links import episode_player_url
 from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import primary_file_id_sql
@@ -39,7 +40,10 @@ def get_library_db_status(db_path: Path) -> dict:
 
 
 def refresh_library_file_existence(
-    db_path: Path, file_types: list[str] | tuple[str, ...] | set[str] | None = None
+    db_path: Path,
+    file_types: list[str] | tuple[str, ...] | set[str] | None = None,
+    *,
+    folder: Path | None = None,
 ) -> dict:
     """Mark DB file records as missing when the file disappeared from disk."""
     filters = []
@@ -64,9 +68,11 @@ def refresh_library_file_existence(
         ).fetchall()
 
     for row in rows:
-        checked += 1
         file_path = Path(row["path"]).expanduser()
-        if file_path.is_file():
+        if folder and not file_path.is_relative_to(folder):
+            continue
+        checked += 1
+        if file_path.is_file() and (file_path.suffix.lower() != ".idx" or has_pair(file_path)):
             continue
         missing_ids.append(int(row["id"]))
 

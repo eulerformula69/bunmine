@@ -20,6 +20,7 @@ export interface LibraryPlaybackPayload extends ApiPayload {
     subtitleFileId?: string | number | null;
     videoUrl: string;
     subtitleUrl?: string | null;
+    vobSubUrl?: string | null;
     currentTimeSeconds?: number | null;
     seriesTitle?: string;
     episodeTitle?: string;

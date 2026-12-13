@@ -3,6 +3,7 @@ from os import walk
 from pathlib import Path
 
 from backend.library_ignore import library_folder_is_ignored
+from backend.subtitles.vobsub import is_japanese_vobsub
 from backend.repositories.connection import get_db
 from backend.repositories.library_repository import refresh_library_file_existence
 
@@ -186,8 +187,12 @@ def find_library_files(media_root: Path, library_root: Path, allowed_extensions:
             continue
         for filename in filenames:
             path = directory / filename
-            if path.suffix.lower() in allowed_extensions and path.is_file():
-                found_files.append(path.resolve())
+            suffix = path.suffix.lower()
+            if suffix not in allowed_extensions or not path.is_file():
+                continue
+            if suffix == ".idx" and (path.is_symlink() or not is_japanese_vobsub(path)):
+                continue
+            found_files.append(path.resolve())
     return sorted(found_files, key=lambda item: str(item).lower())
 
 
@@ -206,6 +211,8 @@ def scan_library(
         return {"ok": False, "error": f"MEDIA_LIBRARY_DIR is not a directory: {media_root}"}
 
     allowed_extensions = {ext.lower() for ext in video_extensions | subtitle_extensions}
+    if subtitle_extensions:
+        allowed_extensions.add(".idx")
     library_root = library_root.resolve() if library_root else media_root
     found_files = find_library_files(media_root, library_root, allowed_extensions)
 
@@ -222,7 +229,7 @@ def scan_library(
     }
     touched_series_ids = set()
     touched_episode_ids = set()
-    refresh_library_file_existence(db_path)
+    refresh_library_file_existence(db_path, folder=media_root)
 
     with get_db(db_path) as conn:
         for path in found_files:
@@ -233,7 +240,7 @@ def scan_library(
             else:
                 summary["subtitleFiles"] += 1
 
-            series_title = infer_series_title(media_root, path)
+            series_title = infer_series_title(library_root, path)
             normalized_series_title = normalize_title(series_title)
             season_number, episode_number = detect_episode(path)
             episode_title = build_episode_title(episode_number)
@@ -244,7 +251,9 @@ def scan_library(
                 conn, series_id, normalized_key, episode_number, season_number, episode_title
             )
             relative_path = str(path.relative_to(media_root))
-            upsert_library_file(conn, series_id, episode_id, file_type, path, relative_path, is_primary=True)
+            upsert_library_file(
+                conn, series_id, episode_id, file_type, path, relative_path, is_primary=suffix != ".idx"
+            )
 
             touched_series_ids.add(series_id)
             touched_episode_ids.add(episode_id)

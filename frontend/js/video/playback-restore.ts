@@ -1,3 +1,4 @@
+import { setVobSub } from "../subtitles/vobsub-overlay.js";
 import { logger } from "../core/logger.js";
 import { apiJson,buildApiUrl,getApiErrorMessage } from "../core/api.js";
 
@@ -66,6 +67,7 @@ export async function restoreSelectedVideoFromServer(videoInfo: UploadedVideoInf
         return;
     }
 
+    setVobSub();
     state.currentVideoFile = videoInfo.filename;
 
     video.src = buildApiUrl(`/video/${encodeURIComponent(videoInfo.filename)}`);
@@ -180,6 +182,7 @@ export async function loadLibraryEpisodePlayback(
     playback: LibraryPlaybackPayload,
     restoreSubtitle = restoreLibrarySubtitle
 ): Promise<void> {
+    setVobSub(playback.vobSubUrl, Boolean(playback.subtitleUrl));
     state.currentLibraryEpisodeId = playback.episodeId ?? null;
     state.currentLibraryVideoFileId = playback.videoFileId ?? null;
     state.currentLibrarySubtitleFileId = playback.subtitleFileId || null;

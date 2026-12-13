@@ -16,6 +16,8 @@ export default {
         "interfaceLang": "Interface Language:",
         "visuals": "Visuals",
         "subtitlesPanelTitle": "Subtitles",
+        "vobSubError": "Could not display Japanese VobSub subtitles.",
+        "vobSubToggle": "Show original Japanese VobSub subtitles",
         "subtitleDisplay": "Subtitles",
         "subtitlesOff": "Off",
         "subtitlesOn": "On",
