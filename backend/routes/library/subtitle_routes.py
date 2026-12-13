@@ -12,6 +12,7 @@ from backend.library_subtitles import (
     download_and_save_jimaku_subtitle,
     get_episode_subtitle_context,
     search_jimaku_subtitles,
+    select_local_subtitle,
 )
 from backend.settings import current_settings
 
@@ -50,6 +51,14 @@ def library_episode_subtitle_select(episode_id):
     data = request.get_json(silent=True) or {}
 
     try:
+        if "subtitleFileId" in data:
+            file_id = data["subtitleFileId"]
+            if type(file_id) is not int or not 0 < file_id < 2**63:
+                return jsonify({"error": "Invalid subtitle file ID"}), 400
+            result = select_local_subtitle(current_settings().library_db_path, episode_id, file_id)
+            if not result["found"]:
+                return jsonify({"error": "Subtitle file not found"}), 404
+            return jsonify({"ok": True, **result})
         result = download_and_save_jimaku_subtitle(
             db_path=current_settings().library_db_path,
             episode_id=episode_id,

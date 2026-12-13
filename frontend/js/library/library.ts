@@ -17,7 +17,7 @@ import { libraryChooseFolder,libraryDeleteMissingEpisode,libraryDeleteSeries,lib
 
 import { sleep } from "../core/api.js";
 
-import { createLibrarySubtitleController } from "./library-subtitle-controller.js";
+import { subtitleControl, createLibrarySubtitleController } from "./library-subtitle-controller.js";
 import { pollLibraryJob } from "./job-polling.js";
 
 import { createLibraryCoverController } from "./library-cover-controller.js";
@@ -292,7 +292,7 @@ export function renderFileRow(episode: LibraryEpisodeView) {
     const details = el("div");
     details.append(el("h3", "", episode.isIgnored ? lt("notAnEpisode") : lt("episodeLabel", { number: episodeNumber(episode) })),
         el("p", "", episode.videoFilename || lt("missingVideo")),
-        el("p", "subtitle-filename", episode.hasSubtitle ? (episode.subtitleFilename || lt("subtitlesYes")) : lt("missingSubtitles")));
+        subtitleControl(episode, showError));
     const actions = el("div", "file-actions");
     const subtitleButton = el("button", "button small subtitle-file-action", episode.hasSubtitle ? lt("changeJpSubs") : lt("findJpSubs"));
     subtitleButton.type = "button";
@@ -445,7 +445,7 @@ export function refreshCurrentSeriesLinkStatus() {
     currentOpenedSeriesState.value.linkStatus = LibraryPresentation.linkStatus(currentOpenedEpisodesState.value);
 }
 
-export const subtitleController = createLibrarySubtitleController({ modal: subtitleModal, title: subtitleModalTitle, subtitle: subtitleModalSubtitle, searchInput: subtitleSearchInput, searchButton: subtitleSearchBtn, results: subtitleResults, getSeries: () => currentOpenedSeriesState.value, translate: lt, escapeHtml, formatBytes, search: librarySearchEpisodeSubtitles, select: librarySelectEpisodeSubtitle, refreshSeriesStatus: refreshCurrentSeriesLinkStatus, reportError: showError });
+export const subtitleController = createLibrarySubtitleController({ modal: subtitleModal, title: subtitleModalTitle, subtitle: subtitleModalSubtitle, searchInput: subtitleSearchInput, searchButton: subtitleSearchBtn, results: subtitleResults, getSeries: () => currentOpenedSeriesState.value, translate: lt, escapeHtml, formatBytes, search: librarySearchEpisodeSubtitles, select: librarySelectEpisodeSubtitle, refreshSeriesStatus: refreshCurrentSeriesLinkStatus, refreshRow: (episode, row) => row.replaceWith(renderFileRow(episode)), reportError: showError });
 
 
 

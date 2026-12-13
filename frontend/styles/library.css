@@ -81,6 +81,7 @@ h1,h2,h3,p { margin-top:0; }
 .episode-main p,.file-row p { margin:0; color:var(--muted); font-size:13px; }
 .episode-actions { display:flex; align-items:center; gap:12px; }
 .complete-toggle { display:flex; gap:6px; color:var(--muted); font-size:12px; }
+.file-row .local-subtitle { max-width:100%; margin-top:6px; text-align:left; overflow-wrap:anywhere; }
 .file-row p { overflow-wrap:anywhere; margin-top:4px; }
 .tool-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .tool-group { padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }

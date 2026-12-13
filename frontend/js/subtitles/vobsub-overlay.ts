@@ -8,9 +8,8 @@ import { showToast } from "../player/ui.js";
 import { decodeVobSub, parseVobSub } from "./vobsub.js";
 
 let pending: AbortController | undefined;
-let preferBitmap = true;
 
-export function setVobSub(url?: string | null, hasText = false) {
+export function setVobSub(url?: string | null, hasText = false, preferBitmap = true) {
     pending?.abort();
     const canvas = document.querySelector<HTMLCanvasElement>("#vobSub");
     const toggle = document.querySelector<HTMLButtonElement>("#vobSubToggle");

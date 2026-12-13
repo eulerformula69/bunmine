@@ -14,6 +14,7 @@ from backend.subtitles.jimaku_release import (
     release_info as _release_info_from_candidate,
     score_candidate as _score_subtitle_candidate,
 )
+from backend.subtitles.vobsub import has_pair
 from backend.utils_validation import is_within
 from backend.settings import current_settings
 
@@ -361,6 +362,25 @@ def download_and_save_jimaku_subtitle(db_path: Path, episode_id: int, payload: d
         "subtitleFilename": target_path.name,
         "subtitleUrl": f"/library/file/{subtitle_file_id}",
     }
+
+
+def select_local_subtitle(db_path: Path, episode_id: int, file_id: int) -> dict:
+    with get_db(db_path, immediate=True) as conn:
+        row = conn.execute(
+            """SELECT path, relative_path FROM library_files
+               WHERE episode_id = ? AND id = ? AND file_type = 'subtitle' AND file_exists = 1""",
+            (episode_id, file_id),
+        ).fetchone()
+        if not row:
+            return {"found": False}
+        path = Path(row["path"])
+        if not path.is_file() or (path.suffix.lower() == ".idx" and not has_pair(path)):
+            return {"found": False}
+        conn.execute(
+            "UPDATE library_files SET is_primary = (id = ?) WHERE episode_id = ? AND file_type = 'subtitle'",
+            (file_id, episode_id),
+        )
+        return {"found": True, "subtitleFileId": file_id, "subtitleFilename": row["relative_path"]}
 
 
 def build_episode_jimaku_subtitle_plan(db_path: Path, episode_id: int, query: str | None = None) -> dict:

@@ -4,6 +4,8 @@ from backend.library_scanner import scan_library
 from backend.repositories.library_repository import get_library_series_detail, get_library_series_list, init_library_db
 from backend.repositories.playback_repository import get_episode_playback
 from backend.routes.library.file_routes import library_file_bp
+from backend.routes.library.subtitle_routes import library_subtitle_bp
+from backend.routes.library.episode_routes import library_episode_bp
 
 
 def test_japanese_pair_playback_and_recovery(temporary_settings):
@@ -50,3 +52,53 @@ def test_japanese_pair_playback_and_recovery(temporary_settings):
     assert restored["vobSubUrl"] == url
     assert client.get(restored["subtitleUrl"]).data == b"text"
     assert client.get(url + "?part=sub").data == b"restored"
+    assert not restored["preferVobSub"]
+
+
+def test_select_episode_subtitle(temporary_settings):
+    db = temporary_settings.library_db_path
+    init_library_db(db)
+    root = temporary_settings.media_library_dir
+    show = root / "Kanon"
+    folder = show / "Subs"
+    folder.mkdir(parents=True)
+    (show / "Kanon 01.mkv").write_bytes(b"movie")
+    (show / "Kanon 01.ass").write_bytes(b"first")
+    other = folder / "Kanon 01.ass"
+    other.write_bytes(b"second")
+    (folder / "Kanon 01.idx").write_text("# VobSub index file, v7\nid: ja, index: 0")
+    pair = folder / "Kanon 01.sub"
+    pair.write_bytes(b"image")
+    (show / "Kanon 02.ass").write_bytes(b"unrelated")
+    scan_library(db, root, {".mkv"}, {".ass"})
+    series, = get_library_series_list(db)
+    episode, unrelated = get_library_series_detail(db, series["id"])["episodes"]
+    files = episode["subtitleFiles"]
+    assert len(files) == 3
+    bitmap = next(f["id"] for f in files if f["filename"].endswith(".idx"))
+    text = next(f["id"] for f in files if f["filename"] == str(other.relative_to(root)))
+    app = Flask(__name__)
+    app.config["SETTINGS"] = temporary_settings
+    app.register_blueprint(library_subtitle_bp)
+    app.register_blueprint(library_episode_bp)
+    app.register_blueprint(library_file_bp)
+    client = app.test_client()
+    base = f"/library/episodes/{episode['id']}"
+
+    def select(file_id):
+        return client.post(base + "/subtitles/select", json={"subtitleFileId": file_id})
+
+    assert select(bitmap).status_code == 200
+    assert client.get(base + "/playback").json["preferVobSub"]
+    for _ in range(2):
+        assert select(text).status_code == 200
+    pair.unlink()
+    for invalid in [bitmap, unrelated["subtitleFileId"], episode["videoFileId"]]:
+        assert select(invalid).status_code == 404
+    pair.write_bytes(b"image")
+    scan_library(db, root, {".mkv"}, {".ass"})
+    playback = client.get(base + "/playback").json
+    assert not playback["preferVobSub"]
+    assert client.get(playback["subtitleUrl"]).data == b"second"
+    assert get_library_series_detail(db, series["id"])["episodes"][0]["subtitleFileId"] == text
+    assert select(bitmap).status_code == 200

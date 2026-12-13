@@ -79,6 +79,7 @@ export interface LibraryEpisode {
     episodeNumber?: number | null;
     videoFileId?: number | null;
     subtitleFileId?: number | null;
+    subtitleFiles?: { id: number; filename: string }[];
     completed?: boolean;
     progressSeconds?: number;
     currentTimeSeconds?: number;

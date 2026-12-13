@@ -1,3 +1,6 @@
+import { el } from "../core/elements.js";
+import { librarySelectEpisodeSubtitle } from "./library-api.js";
+import { lt } from "./library-i18n.js";
 import { LibraryEpisodeView,LibrarySeriesView,SubtitleCandidate,SubtitleEpisodeSelection } from "./library-types.js";
 import { createLibrarySearchModal } from "./search-modal.js";
 
@@ -18,6 +21,7 @@ export interface LibrarySubtitleControllerOptions {
     formatBytes: (value: unknown) => string;
     search: (episodeId: string | number, query: string) => Promise<{ response: Response; data: ApiPayload }>;
     select: (episodeId: string | number, payload: Record<string, unknown>) => Promise<{ response: Response; data: ApiPayload }>;
+    refreshRow?: (episode: LibraryEpisodeView, row: HTMLElement) => void;
     refreshSeriesStatus: () => void;
     reportError?: (message: string) => void;
 }
@@ -52,6 +56,12 @@ export function createLibrarySubtitleController(options: LibrarySubtitleControll
             if (typeof data.subtitleFilename === "string") episode.subtitleFilename = data.subtitleFilename;
             const filename = row.querySelector(".subtitle-filename");
             if (filename) filename.textContent = episode.subtitleFilename || t("subtitlesYes");
+            if (episode.subtitleFileId && episode.subtitleFilename) {
+                const files = episode.subtitleFiles ||= [];
+                const id = episode.subtitleFileId;
+                if (!files.some(file => file.id === id)) files.push({id, filename: episode.subtitleFilename});
+            }
+            options.refreshRow?.(episode, row);
             options.refreshSeriesStatus();
 
         },
@@ -61,4 +71,49 @@ export function createLibrarySubtitleController(options: LibrarySubtitleControll
     return {...controller, async open(episode: LibraryEpisodeView, row: HTMLElement) {
         if (options.getSeries()) await controller.open({episode,row});
     }};
+}
+
+export function subtitleControl(episode: LibraryEpisodeView, showError: (error: unknown) => void) {
+    const files = episode.subtitleFiles || [];
+    const name = episode.hasSubtitle ? episode.subtitleFilename || lt("subtitlesYes") : lt("missingSubtitles");
+    if (files.length < 2 || episode.isIgnored || !episode.hasVideo) return el("p", "subtitle-filename", name);
+
+    const control = files.length === 2 ? document.createElement("button") : document.createElement("select");
+    control.className = "button small local-subtitle";
+    control.setAttribute("aria-label", lt("selectLocalSubtitle") + " · " + name);
+
+    async function choose(fileId: number) {
+        control.disabled = true;
+        try {
+            const {response, data} = await librarySelectEpisodeSubtitle(episode.id, {subtitleFileId: fileId});
+            if (!response.ok || data.error) throw new Error(lt("couldNotSaveSubtitle"));
+            episode.subtitleFileId = fileId;
+            episode.subtitleFilename = files.find(file => file.id === fileId)?.filename;
+            const updated = subtitleControl(episode, showError);
+            control.replaceWith(updated);
+            if (document.activeElement === document.body) updated.focus({preventScroll: true});
+        } catch (error) {
+            control.value = String(episode.subtitleFileId);
+            control.disabled = false;
+            showError(error);
+        }
+    }
+
+    if (control.tagName === "BUTTON") {
+        const other = files.find(file => file.id !== episode.subtitleFileId)!;
+        control.setAttribute("type", "button");
+        control.textContent = "⇄ " + name;
+        control.title = lt("selectLocalSubtitle") + " · " + other.filename;
+        control.addEventListener("click", () => choose(other.id));
+    } else {
+        for (const file of files) {
+            const option = el("option", "", file.filename);
+            option.value = String(file.id);
+            control.append(option);
+        }
+        control.value = String(episode.subtitleFileId);
+        control.title = name;
+        control.addEventListener("change", () => choose(Number(control.value)));
+    }
+    return control;
 }

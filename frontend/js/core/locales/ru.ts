@@ -187,6 +187,7 @@ export default {
         "subtitlesYes": "субтитры ✓",
         "subtitlesNo": "субтитры ×",
         "findJpSubs": "Найти JP субтитры",
+        "selectLocalSubtitle": "Выбрать субтитры для плеера",
         "changeJpSubs": "Заменить JP субтитры",
         "findJapaneseSubtitles": "Найти японские субтитры",
         "changeJapaneseSubtitles": "Заменить японские субтитры",

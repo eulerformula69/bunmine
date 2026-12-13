@@ -245,6 +245,17 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
             (series_id,),
         ).fetchall()
 
+        subtitle_files = {}
+        for file in conn.execute(
+            """SELECT episode_id, id, relative_path FROM library_files
+               WHERE series_id = ? AND file_type = 'subtitle' AND file_exists = 1
+               ORDER BY relative_path, id""",
+            (series_id,),
+        ):
+            subtitle_files.setdefault(file["episode_id"], []).append(
+                {"id": file["id"], "filename": file["relative_path"]}
+            )
+
         episodes = []
         episodes_count = 0
         episodes_with_video = 0
@@ -271,6 +282,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
                     "hasSubtitle": has_subtitle,
                     "videoFileId": row["video_file_id"],
                     "subtitleFileId": row["subtitle_file_id"],
+                    "subtitleFiles": subtitle_files.get(row["id"], []),
                     "videoFilename": row["video_filename"],
                     "subtitleFilename": row["subtitle_filename"],
                     "currentTimeSeconds": float(row["current_time_seconds"] or 0),

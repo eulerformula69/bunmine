@@ -187,6 +187,7 @@ export default {
         "subtitlesYes": "字幕 ✓",
         "subtitlesNo": "字幕 ×",
         "findJpSubs": "日本語字幕を探す",
+        "selectLocalSubtitle": "再生する字幕を選択",
         "changeJpSubs": "日本語字幕を変更",
         "findJapaneseSubtitles": "日本語字幕を探す",
         "changeJapaneseSubtitles": "日本語字幕を変更",

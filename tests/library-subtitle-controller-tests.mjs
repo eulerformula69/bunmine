@@ -37,6 +37,27 @@ assert.equal(row.querySelector(".subtitle-filename").textContent, "Anime 01.srt"
 controller.close();
 assert.ok(modal.classList.contains("hidden"));
 
+const selections = [];
+globalThis.fetch = async (url, options) => {
+    assert.ok(String(url).endsWith("/library/episodes/4/subtitles/select"));
+    selections.push(JSON.parse(options.body).subtitleFileId);
+    return Response.json({ok: true});
+};
+episode.subtitleFiles.push({id: 6, filename: "Subs/Anime 01.ass"});
+const pair = renderFileRow(episode);
+pair.querySelector("button.local-subtitle").click();
+await new Promise(resolve => setImmediate(resolve));
+assert.match(pair.querySelector(".local-subtitle").textContent, /Subs\/Anime 01.ass/);
+episode.subtitleFiles.push({id: 7, filename: "Jap/Anime 01.idx"});
+const multiple = renderFileRow(episode);
+const select = multiple.querySelector("select.local-subtitle");
+assert.equal(select.value, "6");
+select.value = "7";
+select.dispatchEvent(new window.Event("change"));
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(selections, [6, 7]);
+assert.equal(multiple.querySelector("select").value, "7");
+
 console.log("Library subtitle controller tests passed");
 
 dom.window.close();

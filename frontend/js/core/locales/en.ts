@@ -190,6 +190,7 @@ export default {
         "subtitlesYes": "subtitles ✓",
         "subtitlesNo": "subtitles ×",
         "findJpSubs": "Find JP subs",
+        "selectLocalSubtitle": "Select subtitles for playback",
         "changeJpSubs": "Change JP subs",
         "findJapaneseSubtitles": "Find Japanese subtitles",
         "changeJapaneseSubtitles": "Change Japanese subtitles",
