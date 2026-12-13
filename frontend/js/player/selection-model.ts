@@ -24,12 +24,10 @@ export function getSubtitleIndexFromSelection(selection = window.getSelection())
         return Number.isInteger(idx) ? idx : -1;
     }
 
-    if (overlay?.contains(anchorElement) || overlay?.contains(focusElement)) {
-        const overlaySubtitle = anchorElement?.closest?.(".subtitle-overlay-line[data-subtitle-index]")
-            || focusElement?.closest?.(".subtitle-overlay-line[data-subtitle-index]");
-        const index = Number((overlaySubtitle as HTMLElement | null)?.dataset.subtitleIndex);
-        return Number.isInteger(index) ? index : getPrimarySubtitleIndex();
-    }
+    const lineSelector = ".subtitle-overlay-line[data-subtitle-index]";
+    const line = anchorElement?.closest?.(lineSelector) || focusElement?.closest?.(lineSelector);
+    const index = Number(line?.getAttribute("data-subtitle-index"));
+    if (Number.isInteger(index)) return index;
 
-    return -1;
+    return overlay?.contains(anchorElement) || overlay?.contains(focusElement) ? getPrimarySubtitleIndex() : -1;
 }

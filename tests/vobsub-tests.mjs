@@ -51,22 +51,48 @@ canvas.getContext = () => ({
 });
 const {setVobSub} = await import("../dist/esm/subtitles/vobsub-overlay.js");
 video.currentTime = 3.5;
-setVobSub("/library/file/4", true);
+const {state} = await import("../dist/esm/core/state.js");
+const {getSubtitleIndexFromSelection} = await import("../dist/esm/player/selection-model.js");
+const {getCleanSelectedText} = await import("../dist/esm/player/ui.js");
+const refreshText = setVobSub("/library/file/4", true);
 await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(position, [2, 4]);
 assert.ok(!row.hidden && toggle.checked);
+// The bitmap can arrive first while the video is paused.
+const lines = () => document.querySelectorAll("#vobSubText .subtitle-overlay-line");
+assert.equal(lines().length, 0);
+state.subtitles = [
+    {start: 1, end: 2, text: "前"},
+    {start: 3.17, end: 4.19, text: "電車が\n走る音"}
+];
+refreshText();
+assert.deepEqual([...lines()].map(line => line.textContent), ["電車が", "走る音"]);
+const selection = window.getSelection();
+selection.setBaseAndExtent(lines()[0].firstChild, 0, lines()[0].firstChild, 2);
+video.dispatchEvent(new Event("timeupdate"));
+assert.equal(getCleanSelectedText(), "電車");
+assert.equal(getSubtitleIndexFromSelection(), 1);
+selection.selectAllChildren(lines()[1]);
+assert.equal(getSubtitleIndexFromSelection(), 1);
+assert.equal(getCleanSelectedText(), "走る音");
 toggle.labels[0].click();
+assert.equal(lines().length, 0);
 assert.ok(canvas.hidden);
 toggle.click();
 assert.ok(!canvas.hidden);
+assert.equal(lines().length, 2);
 video.currentTime = 5;
 video.dispatchEvent(new Event("seeked"));
 assert.equal(position, null);
+assert.equal(lines().length, 0);
+video.currentTime = 3.5;
+state.subtitles = [{start: 3.17, end: 4.19, text: "Unrelated translation"}];
 setVobSub("/library/file/5", true, false);
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && !toggle.checked && !row.hidden);
 toggle.click();
 assert.ok(!canvas.hidden && toggle.checked);
+assert.equal(lines().length, 0);
 setVobSub("/library/file/6");
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(!canvas.hidden && row.hidden);
@@ -74,4 +100,5 @@ setVobSub("/library/file/7", true);
 setVobSub();
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && row.hidden);
+assert.equal(document.getElementById("vobSubText"), null);
 dom.window.close();

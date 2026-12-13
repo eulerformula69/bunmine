@@ -154,6 +154,36 @@ video {
   pointer-events: none;
 }
 
+#vobSubText {
+  position: absolute;
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+#vobSubText .subtitle-overlay-line {
+  position: absolute;
+  width: max-content;
+  max-width: none;
+  margin: 0;
+  white-space: pre;
+  font-family: "NotoSansJP", sans-serif;
+  line-height: 1;
+  color: transparent;
+  transform-origin: top left;
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+}
+
+#vobSubText ::selection {
+  color: transparent;
+  background: rgba(57, 138, 255, 0.5);
+}
+
+body.subtitles-hidden #vobSubText {
+  visibility: hidden;
+}
+
 #videoContainer:has(#vobSub:not([hidden])) #subtitleOverlay,
 body.subtitles-hidden #vobSub,
 body.subtitles-hidden #subtitleOverlay,

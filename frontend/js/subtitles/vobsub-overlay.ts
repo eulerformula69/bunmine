@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { t } from "../core/translate.js";
 import { getAdjustedPlaybackTime } from "../player/playback-loop.js";
 import { showToast } from "../player/ui.js";
+import { createVobSubTextLayer, matchVobSubText } from "./vobsub-text.js";
 import { decodeVobSub, parseVobSub } from "./vobsub.js";
 
 let pending: AbortController | undefined;
@@ -36,6 +37,7 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
         return response;
     }
 
+    let refreshText: (() => void) | undefined;
     Promise.all([read("").then(r => r.text()), read("?part=sub").then(r => r.arrayBuffer())])
         .then(([index, bytes]) => {
             if (signal.aborted) return;
@@ -44,6 +46,8 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
             if (!context) throw new Error("Canvas unavailable");
             canvas.width = track.width;
             canvas.height = track.height;
+            const text = createVobSubTextLayer(canvas, signal);
+            let matches = matchVobSubText(track.cues, state.subtitles);
             let previous = -1;
 
             const draw = () => {
@@ -56,19 +60,32 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                 if (current >= 0 && track.cues[current].end <= time) current = -1;
                 if (current === previous) return;
                 previous = current;
+                text.clear();
                 context.clearRect(0, 0, canvas.width, canvas.height);
                 if (current < 0) return;
                 const cue = track.cues[current];
                 try {
-                    const image = new ImageData(decodeVobSub(cue), cue.width, cue.height);
-                    context.putImageData(image, cue.x, cue.y);
+                    const pixels = decodeVobSub(cue);
+                    context.putImageData(new ImageData(pixels, cue.width, cue.height), cue.x, cue.y);
+                    const index = matches[current];
+                    if (index >= 0) text.show(cue, pixels, state.subtitles[index], index);
                 } catch (error) {
                     fail(error);
                 }
             };
 
+            refreshText = () => {
+                if (signal.aborted) return;
+                matches = matchVobSubText(track.cues, state.subtitles);
+                previous = -1;
+                draw();
+            };
             const updateMode = () => {
                 canvas.hidden = hasText && !toggle.checked;
+                if (canvas.hidden) {
+                    text.clear();
+                    previous = -1;
+                }
                 draw();
             };
             toggle.checked = !hasText || preferBitmap;
@@ -89,4 +106,5 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                 signal.addEventListener("abort", () => video.cancelVideoFrameCallback(id), {once: true});
             }
         }).catch(fail);
+    return () => refreshText?.();
 }

@@ -182,7 +182,9 @@ export async function loadLibraryEpisodePlayback(
     playback: LibraryPlaybackPayload,
     restoreSubtitle = restoreLibrarySubtitle
 ): Promise<void> {
-    setVobSub(playback.vobSubUrl, Boolean(playback.subtitleUrl), playback.preferVobSub);
+    const refreshVobSubText = setVobSub(
+        playback.vobSubUrl, Boolean(playback.subtitleUrl), playback.preferVobSub
+    );
     state.currentLibraryEpisodeId = playback.episodeId ?? null;
     state.currentLibraryVideoFileId = playback.videoFileId ?? null;
     state.currentLibrarySubtitleFileId = playback.subtitleFileId || null;
@@ -229,6 +231,7 @@ export async function loadLibraryEpisodePlayback(
 
     if (playback.subtitleUrl) {
         await restoreSubtitle(playback.subtitleUrl);
+        refreshVobSubText?.();
     } else {
         renderSubtitles();
 
