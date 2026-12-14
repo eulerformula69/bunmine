@@ -30,6 +30,7 @@ export interface PlayerSettings {
 	includeImageSubtitle?: boolean;
     imageSubtitleMode?: "all" | "timed";
 	subtitleHighlightEnabled?: boolean;
+	originalSubtitleStyle?: boolean;
 	subtitleAnnotationsVisible?: boolean;
 	highlightColorNew?: string;
 	highlightColorLearning?: string;

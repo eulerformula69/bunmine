@@ -17,36 +17,6 @@ export interface VobSubLine {
     bottom: number;
 }
 
-export function matchVobSubText(pictures: Picture[], subtitles: RuntimeSubtitleCue[]) {
-    if (!subtitles.some(cue => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.text))) {
-        return [];
-    }
-
-    // A transcription can correct isolated timestamps while retaining the original cue order.
-    const sameStart = (picture: Picture, cue: RuntimeSubtitleCue) => Math.abs(picture.start - cue.start) <= 0.1;
-    if (pictures.length === subtitles.length &&
-        !pictures.some((picture, i) => i > 0 && picture.start === pictures[i - 1].start) &&
-        pictures.filter((picture, i) => sameStart(picture, subtitles[i])).length >= pictures.length * 0.95) {
-        return pictures.map((_, i) => i);
-    }
-    const used = new Set<number>();
-    return pictures.map(picture => {
-        let best = -1;
-        let error = Infinity;
-        subtitles.forEach((cue, i) => {
-            if (!sameStart(picture, cue) || used.has(i) || cue.end <= picture.start || cue.start >= picture.end) return;
-            const delta = Math.abs(cue.start - picture.start) +
-                (Number.isFinite(picture.end) ? Math.abs(cue.end - picture.end) : 0);
-            if (delta < error) {
-                best = i;
-                error = delta;
-            }
-        });
-        if (best >= 0) used.add(best);
-        return best;
-    });
-}
-
 // Outlines can join the reading above a word to the main text. Measure the bright ink separately.
 function inkBands(grid: TextGrid, pixels: Uint8ClampedArray, minimum: number) {
     const {width, height} = grid;

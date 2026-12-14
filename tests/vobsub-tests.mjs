@@ -41,10 +41,10 @@ globalThis.ImageData = class {
 };
 globalThis.fetch = async url => new Response(url.endsWith("?part=sub") ? data : index);
 const canvas = document.getElementById("vobSub");
-const toggle = document.getElementById("vobSubToggle");
+const toggle = document.getElementById("originalSubtitleStyle");
 const row = toggle.closest(".settings-checkbox-row");
 assert.ok(row.closest('[data-settings-page="visuals"]'));
-assert.ok(row.hidden);
+assert.ok(!row.hidden);
 const video = document.getElementById("video");
 let position;
 let rendered;
@@ -154,7 +154,8 @@ assert.equal(lines().length, 0);
 video.currentTime = 3.5;
 state.subtitles = [{start: 3.17, end: 4.19, text: "Unrelated translation"}];
 annotations.checked = false;
-setVobSub("/library/file/5", true, false);
+toggle.checked = false;
+setVobSub("/library/file/5", true);
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && !toggle.checked && !row.hidden);
 toggle.click();
@@ -167,7 +168,7 @@ annotations.checked = true;
 const {loadSubtitleTracks} = await import("../dist/esm/subtitles/playback-tracks.js");
 await loadSubtitleTracks({vobSubUrl: "/library/file/6"});
 await new Promise(resolve => setImmediate(resolve));
-assert.ok(!canvas.hidden && row.hidden);
+assert.ok(!canvas.hidden && !row.hidden);
 let finishText;
 const pendingText = new Promise(resolve => { finishText = resolve; });
 globalThis.fetch = url => url.endsWith("/failed.srt") ? pendingText : originalFetch(url);
@@ -178,12 +179,12 @@ await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && !row.hidden);
 finishText(new Response("", {status: 503}));
 await assert.rejects(mixed, /503/);
-assert.ok(!canvas.hidden && row.hidden);
+assert.ok(!canvas.hidden && !row.hidden);
 globalThis.fetch = originalFetch;
 setVobSub("/library/file/7", true);
 setVobSub();
 await new Promise(resolve => setImmediate(resolve));
-assert.ok(canvas.hidden && row.hidden);
+assert.ok(canvas.hidden && !row.hidden);
 assert.equal(document.getElementById("vobSubText"), null);
 
 // A shorter caption starts inside a longer one. Its end must reveal the first again.
@@ -206,6 +207,7 @@ const originalContext = proto.getContext;
 proto.getContext = () => ({putImageData() {}});
 state.subtitles = [{start: 3.17, end: 4.19, text: "前"}, {start: 3.4, end: 3.74, text: "後"}];
 video.currentTime = 3.2;
+toggle.checked = true;
 setVobSub("/library/file/8", true);
 await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(painted, [[2, 4]]);
@@ -236,9 +238,9 @@ assert.equal(lines().length, 2);
 setVobSub();
 proto.getContext = originalContext;
 
-const {matchVobSubText} = await import("../dist/esm/subtitles/vobsub-text.js");
+const {matchBitmapText} = await import("../dist/esm/subtitles/bitmap-playback.js");
 const simultaneous = parseVobSub(pairIndex.replace("03:400", "03:170"), pair).cues;
-assert.deepEqual(matchVobSubText(simultaneous, [
+assert.deepEqual(matchBitmapText(simultaneous, [
     {start: 3.17, end: 3.51, text: "短い"},
     {start: 3.17, end: 4.19, text: "長い"}
 ]), [1, 0]);

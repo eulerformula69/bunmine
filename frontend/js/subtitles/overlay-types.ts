@@ -4,6 +4,7 @@ import { AnkiTextMatch, AnkiWordStatus } from "../highlighter/word-status-store.
 import { SubtitleHighlightStatusSetting } from "../highlighter/subtitles-highlighter.js";
 
 export interface SubtitleOverlayHighlighter extends SubtitleComprehensionHighlighter {
+    canAnalyze?: (text: string) => boolean;
     enabled?: boolean;
     statusSettings?: Partial<Record<AnkiWordStatus, SubtitleHighlightStatusSetting>>;
     getStatusForTextToken?: (text: string) => AnkiWordStatus;

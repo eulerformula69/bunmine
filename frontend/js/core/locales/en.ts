@@ -17,7 +17,7 @@ export default {
         "visuals": "Visuals",
         "subtitlesPanelTitle": "Subtitles",
         "vobSubError": "Could not display Japanese VobSub subtitles.",
-        "vobSubToggle": "Show original Japanese VobSub subtitles",
+        "originalSubtitleStyle": "Use original subtitle styling",
         "subtitleDisplay": "Subtitles",
         "subtitlesOff": "Off",
         "subtitlesOn": "On",

@@ -1,3 +1,4 @@
+import { readMachineSettings } from "../core/machine-settings.js";
 import { buildApiUrl } from "../core/api.js";
 import { overlay } from "../core/dom.js";
 import { state } from "../core/state.js";
@@ -37,7 +38,12 @@ export async function loadSubtitleTracks(input: Tracks | File = {}) {
     const { signal } = active;
     const tracks = "text" in input ? {} : input;
     const text = "text" in input ? input : tracks.subtitleUrl;
-    const refresh = setVobSub(tracks.vobSubUrl, Boolean(text), tracks.preferVobSub);
+    const style = document.querySelector<HTMLInputElement>("#originalSubtitleStyle");
+    if (style) {
+        const defaultStyle = !tracks.vobSubUrl || !text || tracks.preferVobSub !== false;
+        style.checked = readMachineSettings().originalSubtitleStyle ?? defaultStyle;
+    }
+    const refresh = setVobSub(tracks.vobSubUrl, Boolean(text));
     replaceCues([]);
     if (!text) return tracks.vobSubUrl ? "bitmap" : "none";
 

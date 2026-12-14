@@ -66,6 +66,7 @@ fontSizeRange.addEventListener("input", (e) => {
 
 [
     "subtitleHighlightEnabled",
+    "originalSubtitleStyle",
     "subtitleAnnotationsVisible",
     "highlightColorNew",
     "highlightColorLearning",

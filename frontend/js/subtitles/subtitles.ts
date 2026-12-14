@@ -6,7 +6,7 @@ import { SubtitleOverlayHighlighter, SubtitleOverlayOptions } from "./overlay-ty
 import { getActiveSubtitleEntries,getActiveSubtitles,getPrimarySubtitleIndex,selectPrimarySubtitle } from "./timing.js";
 
 import { getSubtitleComprehensionLevel,shouldShowSubtitleForComprehensionLevel } from "./comprehension-level.js";
-import { getSubtitleDisplayText } from "./display-text.js";
+import { resolveSubtitleEntry, subtitlePresentation, type SubtitleFrameEntry } from "./render-model.js";
 
 // overlay rendering
 
@@ -18,13 +18,6 @@ export function setBitmapRenderer(refresh?: () => void) {
 
 export function isBitmapRendererActive() {
     return Boolean(refreshBitmap);
-}
-
-export function analyzeSubtitle(text: string, highlighter: SubtitleOverlayHighlighter | null,
-    levelFor = getSubtitleComprehensionLevel, allowed = shouldShowSubtitleForComprehensionLevel) {
-    const display = getSubtitleDisplayText(text);
-    const level = display ? levelFor(display, highlighter) : null;
-    return {display, level, visible: level !== null && allowed(level)};
 }
 
 export function clearSubtitleOverlay(overlayEl: HTMLElement | null) {
@@ -141,46 +134,46 @@ export function renderMatchedSubtitleOverlay(overlayEl: HTMLElement, text: strin
     }
 }
 
-export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependencies?: Parameters<typeof renderTextOverlay>[1]) {
-    if (refreshBitmap) return refreshBitmap();
-    renderTextOverlay(options, dependencies);
-}
-
-export function renderTextOverlay(options: SubtitleOverlayOptions, dependencies = {
+const overlayDependencies = {
     getPrimarySubtitleIndex, selectPrimarySubtitle, getActiveSubtitles,
     getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
-}) {
+};
+
+export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependencies = overlayDependencies) {
+    if (refreshBitmap) return refreshBitmap();
+    const entries = options.cues?.length
+        ? options.cues.map((cue, i) => ({cue, index: options.cueIndices?.[i] ?? -1, text: cue.text}))
+        : (options.texts ?? [options.text ?? ""]).filter(Boolean).map(text => ({index: -1, text}));
+    renderSubtitleFrame(options.overlay, entries, options.highlighter ?? null, dependencies);
+}
+
+export function renderSubtitleFrame(
+    overlay: HTMLElement | null, entries: SubtitleFrameEntry[],
+    highlighter: SubtitleOverlayHighlighter | null, dependencies = overlayDependencies
+) {
     const { getPrimarySubtitleIndex, selectPrimarySubtitle, getActiveSubtitles,
         getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel } = dependencies;
-    const overlay = options.overlay;
-    const cueEntries = Array.isArray(options.cues)
-        ? options.cues.map((cue, position) => ({
-            cue,
-            index: Number.isInteger(options.cueIndices?.[position]) ? options.cueIndices?.[position] ?? -1 : -1
-        }))
-        : [];
-    const texts = cueEntries.length
-        ? cueEntries.map(({ cue }) => cue.text)
-        : (Array.isArray(options.texts) ? options.texts.filter(Boolean) : (options.text ? [options.text] : []));
-    const highlighter = options.highlighter || null;
-
     if (!overlay) return;
-
     clearSubtitleOverlay(overlay);
     updateSubtitleComprehensionBadge(null);
-
-    if (!texts.length) return;
-
+    if (!entries.length) return;
+    const policy = subtitlePresentation();
     const regions = new Map<string, HTMLElement>();
     const primaryIndex = getPrimarySubtitleIndex();
 
-    for (let position = 0; position < texts.length; position += 1) {
-        const {display: text, level, visible} = analyzeSubtitle(texts[position], highlighter,
-            getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel);
-        if (!text) continue;
-        const entry = cueEntries[position];
-        const cue = entry?.cue;
-        const cueIndex = entry?.index ?? -1;
+    for (const [position, entry] of entries.entries()) {
+        const {display: text, level, visible, paintBitmap, style: cue} = resolveSubtitleEntry(
+            entry, policy, highlighter, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
+        );
+        const cueIndex = entry.index;
+        if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
+            updateSubtitleComprehensionBadge(level);
+        }
+        if (!visible) continue;
+        if (paintBitmap) {
+            paintBitmap();
+            continue;
+        }
         const alignment = Number(cue?.alignment || 2);
         const line = document.createElement("div");
         line.className = "subtitle-overlay-line";
@@ -188,10 +181,6 @@ export function renderTextOverlay(options: SubtitleOverlayOptions, dependencies 
         if (cueIndex >= 0) line.dataset.subtitleIndex = String(cueIndex);
         if (cueIndex === primaryIndex) line.classList.add("primary");
         applySubtitleCueStyle(line, cue);
-        if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
-            updateSubtitleComprehensionBadge(level);
-        }
-        if (!visible) continue;
         renderSubtitleOverlayLine(line, text, highlighter);
 
         if (cueIndex >= 0) {
