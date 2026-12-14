@@ -16,15 +16,7 @@ export interface AnkiCardInfo {
     ivl?: number;
 }
 
-export interface HighlightSpan {
-    start: number;
-    end: number;
-    surface: string;
-    candidates: string[];
-}
-
 export interface AnkiTextMatch {
-    priority?: number;
     start: number;
     end: number;
     status: AnkiWordStatus;

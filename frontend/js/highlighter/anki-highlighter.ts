@@ -1,5 +1,6 @@
+import type { LexicalUnit } from "../japanese/lexical-unit.js";
 import { logger } from "../core/logger.js";
-import { resolveLexicalMatches, getLexicalAnalysis } from "./lexical-matches.js";
+import { findLexicalMatches, getLexicalAnalysis, selectLexicalHighlights, selectLexicalCoverage, type LexicalMatch } from "./lexical-matches.js";
 
 import { AnkiTextMatch,AnkiWordStatus,ankiRuntimeWordStatusMap,katakanaToHiragana,normalizeHighlightWord } from "./word-status-store.js";
 
@@ -41,7 +42,7 @@ export function findKnownRawMatchesInText(text: string): AnkiTextMatch[] {
 
 export function collectSubtitleCandidates(text: string): string[] {
     const spans = getLexicalAnalysis(text)?.spans ?? [];
-    return [...new Set(spans.flatMap((span) => span.candidates))];
+    return [...new Set(spans.flatMap((span) => span.forms.map(({ key }) => key)))];
 }
 
 export async function ensureStatusesForSubtitleText(text: string, { rerender = true, silent = false } = {}) {
@@ -82,7 +83,7 @@ export function rerenderCurrentSubtitleWithAnkiHighlighter() {
 export function findAnkiMatchesInText(text: string): AnkiTextMatch[] {
     const analysis = getLexicalAnalysis(text);
     return analysis
-        ? resolveLexicalMatches(text, analysis)
+        ? selectLexicalHighlights(findLexicalMatches(analysis))
         : resolveOverlappingAnkiMatches(findKnownRawMatchesInText(text));
 }
 
@@ -95,20 +96,51 @@ export interface UnknownCountOptions {
 }
 
 const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
+function learnedIndices(matches: LexicalMatch[]): Set<number> {
+    const indices = new Set<number>();
+    for (const match of selectLexicalCoverage(matches)) {
+        if (!isLearnedAnkiStatusForComprehension(match.status)) continue;
+        for (const index of match.coveredUnitIndices) indices.add(index);
+    }
+    return indices;
+}
+
+function countReason(unit: LexicalUnit, learned: boolean, includeKanaWords: boolean): string {
+    if (unit.role !== "lexical") return unit.role;
+    if (!isKanjiContainingToken(unit.surface)) {
+        if (!KANA_ONLY.test(unit.surface.normalize("NFKC"))) return "outside-japanese-word-policy";
+        if (!includeKanaWords) return "kana-disabled";
+    }
+    return learned ? "learned" : "unknown";
+}
+
 export function getUnknownKanjiTokenCountForText(
     text: string, { includeKanaWords = false }: UnknownCountOptions = {}
 ): number | null {
     const analysis = getLexicalAnalysis(text);
-    if (!analysis) return null;
-    if (analysis.tokens.some(({ role, surface }) => role === "uncertain"
-        && (isKanjiContainingToken(surface) || KANA_ONLY.test(surface)))) return null;
-    const matches = resolveLexicalMatches(text, analysis, true);
-    const learned = matches.filter((match) => isLearnedAnkiStatusForComprehension(match.status));
+    if (!analysis?.complete) return null;
 
-    return analysis.tokens.filter(({ surface, start, end, content }) =>
-        content && (isKanjiContainingToken(surface) || (includeKanaWords && KANA_ONLY.test(surface.normalize("NFKC"))))
-        && !learned.some((match) => match.start <= start && match.end >= end)
-    ).length;
+    const learned = learnedIndices(findLexicalMatches(analysis));
+    return analysis.tokens.reduce((count, unit, index) =>
+        count + Number(countReason(unit, learned.has(index), includeKanaWords) === "unknown"), 0);
+}
+
+export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = false }: UnknownCountOptions = {}) {
+    const analysis = getLexicalAnalysis(text);
+    if (!analysis) return { state: "unavailable", unknownCount: null } as const;
+
+    const matches = findLexicalMatches(analysis);
+    const learned = learnedIndices(matches);
+    const units = analysis.tokens.map((unit, index) => ({
+        ...unit, index, countReason: countReason(unit, learned.has(index), includeKanaWords)
+    }));
+    const unknownUnits = units.filter((unit) => unit.countReason === "unknown");
+    const uncertain = !analysis.complete;
+    return {
+        state: uncertain ? "uncertain" : "complete", source: analysis.source,
+        units, matches, coverage: selectLexicalCoverage(matches), highlights: selectLexicalHighlights(matches), unknownUnits,
+        unknownCount: uncertain ? null : unknownUnits.length
+    } as const;
 }
 
 export const ankiSubtitleHighlighter = {

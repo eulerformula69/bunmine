@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from backend.app import create_app
@@ -76,7 +79,7 @@ def test_morphology_only_classifies_lexical_occurrences(client, text, expected):
     assert [(token["surface"], token["lemma"]) for token in tokens if token["role"] == "lexical"] == expected
     for token in tokens:
         assert token["surface"] == utf16_slice(text, token["start"], token["end"])
-        assert token["content"] == (token["role"] == "lexical")
+        assert "content" not in token
 
 
 def test_functional_roles_distinguish_particles_auxiliaries_and_interjections(client):
@@ -86,3 +89,47 @@ def test_functional_roles_distinguish_particles_auxiliaries_and_interjections(cl
         ("あっ", "interjection"), ("、", "nonlexical"), ("食べ", "lexical"),
         ("て", "particle"), ("仕舞っ", "auxiliary"), ("た", "auxiliary"), ("。", "nonlexical"),
     ]
+
+@pytest.mark.parametrize(("text", "surface", "role"), [
+    ("そう思う", "そう", "lexical"),
+    ("雨が降りそうだ", "そう", "grammar"),
+    ("本がない", "ない", "lexical"),
+    ("食べられない", "ない", "auxiliary"),
+    ("机が有る", "有る", "lexical"),
+    ("書いてある", "ある", "auxiliary"),
+    ("猫が居る", "居る", "lexical"),
+    ("見ている", "いる", "auxiliary"),
+    ("料理をする", "する", "lexical"),
+    ("料理する", "する", "auxiliary"),
+    ("医者になる", "なる", "lexical"),
+    ("食べることにする", "こと", "grammar"),
+    ("食べることになる", "なる", "auxiliary"),
+    ("不思議なこと", "こと", "lexical"),
+    ("大事なもの", "もの", "lexical"),
+    ("昔はよく来たものだ", "もの", "grammar"),
+    ("薬を飲むようにする", "よう", "grammar"),
+    ("読むんだ", "ん", "particle"),
+    ("ん、そうか", "ん", "interjection"),
+    ("服を仕舞う", "仕舞う", "lexical"),
+    ("食べて仕舞う", "仕舞う", "auxiliary"),
+    ("駅に来る", "来る", "lexical"),
+    ("持って来る", "来る", "auxiliary"),
+    ("駅に行く", "行く", "lexical"),
+    ("増えていく", "いく", "auxiliary"),
+    ("テレビを見る", "見る", "lexical"),
+    ("食べてみる", "みる", "auxiliary"),
+    ("机に置く", "置く", "lexical"),
+    ("調べておく", "おく", "auxiliary"),
+])
+def test_contextual_role(client, text, surface, role):
+    response = client.post("/japanese/analyze", json={"texts": [text], "morphologyOnly": True})
+    tokens = response.json["items"][0]["tokens"]
+    assert [token["role"] for token in tokens if token["surface"] == surface] == [role]
+
+def test_comparison_fixture_matches_live_sudachi(client):
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "lexical-sudachi.json").read_text(encoding="utf-8"))
+    response = client.post("/japanese/analyze", json={
+        "texts": [item["text"] for item in fixture], "morphologyOnly": True,
+    })
+    assert response.status_code == 200
+    assert response.json["items"] == fixture

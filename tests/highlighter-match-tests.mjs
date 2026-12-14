@@ -237,6 +237,140 @@ for (const [text, known, expectedMatches, unknown] of [
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), unknown, text);
 }
 
+{
+    const text = "気をつけた。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    for (const status of ["new", "learning", "young", "mature", "suspended"]) {
+        resetKnownWords("気", "つける");
+        context.updateRuntimeKnownAnkiWords(["気をつける"], status);
+        assert.equal(context.findAnkiMatchesInText(text)[0]?.status, status, status);
+        assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0, status);
+    }
+}
+
+{
+    const text = "猫が来た。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords("猫が来た");
+    assert.deepEqual(matchedTexts(text), []);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text), 2);
+}
+
+{
+    const text = "食べてしまった。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords("食べて");
+    context.updateRuntimeKnownAnkiWords(["食べる"], "new");
+    assert.equal(context.findAnkiMatchesInText(text)[0]?.status, "new");
+    assert.equal(context.getUnknownKanjiTokenCountForText(text), 1);
+}
+
+{
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/lexical-sudachi.json", import.meta.url), "utf8"));
+    const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
+    const { getLexicalAnalysis, findLexicalMatches, selectLexicalHighlights } =
+        await import("../dist/esm/highlighter/lexical-matches.js");
+    globalThis.fetch = async (_, { body }) => {
+        const payload = JSON.parse(body);
+        assert.equal(payload.morphologyOnly, true);
+        return Response.json({ items: fixture.filter(({text}) => payload.texts.includes(text)) });
+    };
+
+    for (const [index, words, expectedHighlights, unknown, roles] of [
+        [0, ["食べる", "仕舞う"], [["食べる", "食べて仕舞った"]], 0, [["仕舞っ", "auxiliary"]]],
+        [1, ["気", "気をつける"], [["気をつける", "気をつけた"]], 0, [["を", "particle"]]],
+        [2, ["足手", "足手まとい"], [["足手まとい", "足手まとい"]], 0, []],
+        [3, [], [], 2, []],
+        [4, ["雨", "降る"], [["雨", "雨"], ["降る", "降り"]], 0, [["そう", "grammar"]]],
+        [5, [], [], 1, [["こと", "grammar"], ["する", "auxiliary"]]],
+        [6, [], [], 2, [["もの", "lexical"]]],
+        [7, [], [], 3, [["もの", "grammar"]]],
+        [8, [], [], 2, [["よう", "grammar"], ["する", "auxiliary"]]],
+        [9, [], [], 1, [["ん", "particle"]]],
+        [10, ["そうか", "ん"], [["ん", "ん"], ["そうか", "そうか"]], 0, [["ん", "interjection"]]],
+        [11, [], [], 2, [["ない", "lexical"]]],
+        [12, ["服"], [["服", "服"]], 1, [["仕舞う", "lexical"]]],
+        [13, ["猫が来た"], [], 2, []],
+        [14, ["猫が来て犬も来た", "来る"], [["来る", "来て"], ["来る", "来た"]], 2, []],
+        [15, ["猫が来て犬も来た"], [], 4, []],
+        [16, ["猫が来て犬も来た"], [], 4, []],
+    ]) {
+        const { text } = fixture[index];
+        tokenFixtures.set(text, tokenizer.tokenize(text));
+        resetKnownWords(...words);
+        for (const source of ["kuromoji", "sudachi"]) {
+            if (source === "sudachi") await prefetchJapaneseAnalysis([text]);
+            const diagnostic = context.diagnoseSubtitleVocabulary(text, { includeKanaWords: true });
+            assert.equal(diagnostic.source, source, text);
+            // IPADIC uses 降りる here. Sudachi resolves the rain predicate to 降る.
+            const rainFallback = index === 4 && source === "kuromoji";
+            assert.equal(diagnostic.unknownCount, rainFallback ? 1 : unknown, source + ": " + text);
+            assert.deepEqual(diagnostic.highlights.map(({start, end, key}) => [key, text.slice(start, end)]),
+                rainFallback ? [["雨", "雨"]] : expectedHighlights, source + ": " + text);
+            for (const [surface, role] of roles) {
+                assert.equal(diagnostic.units.find((unit) => unit.surface === surface)?.role, role, source + ": " + text);
+            }
+            const matches = findLexicalMatches(getLexicalAnalysis(text));
+            assert.deepEqual(selectLexicalHighlights([...matches].reverse()), selectLexicalHighlights(matches));
+            if (index === 0) {
+                const [match] = diagnostic.highlights;
+                assert.equal(match.start, 2);
+                assert.deepEqual(match.coveredUnitIndices.map((i) => diagnostic.units[i].lemma), ["食べる"]);
+            }
+        }
+        if (index === 2) {
+            // The tokenizers disagree on the split, but both cover the entire compound.
+            const backend = context.diagnoseSubtitleVocabulary(text);
+            assert.deepEqual(backend.units.map(({surface}) => surface), ["足手", "まとい"]);
+            assert.deepEqual(tokenFixtures.get(text).map(({surface_form}) => surface_form), ["足", "手", "まとい"]);
+        }
+    }
+}
+
+{
+    const text = "😀ありがとう。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords("有難う");
+    assert.deepEqual(matchedTexts(text), []);
+    const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
+    globalThis.fetch = async () => Response.json({ items: [{
+        text, tokens: [{ surface: "ありがとう", start: 2, end: 7, role: "interjection",
+            lemma: "ありがとう", normalized: "有り難う", variant: "有難う" }]
+    }] });
+    await prefetchJapaneseAnalysis([text]);
+    assert.equal(context.diagnoseSubtitleVocabulary(text).highlights[0]?.kind, "variant");
+    context.updateRuntimeKnownAnkiWords(["有り難う"], "new");
+    const [match] = context.diagnoseSubtitleVocabulary(text).highlights;
+    assert.equal(match.kind, "normalized");
+    assert.equal(match.status, "new");
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0);
+}
+
+{
+    const text = "料理した。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetAnkiWords("new", "料理する");
+    assert.deepEqual(matchedTexts(text), ["料理した"]);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 1);
+    context.updateRuntimeKnownAnkiWords(["料理する"], "mature");
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0);
+}
+
+{
+    const text = "机の上に猫。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords("机", "上", "猫");
+    assert.equal(context.getUnknownKanjiTokenCountForText(text), 0);
+    const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
+    globalThis.fetch = async () => Response.json({ items: [{
+        text, tokens: [{ surface: "猫", start: 4, end: 5, role: "lexical", lemma: "猫", pos: ["名詞"] }]
+    }] });
+    await prefetchJapaneseAnalysis([text]);
+    assert.deepEqual(matchedTexts(text), ["猫"]);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text), null);
+    assert.equal(context.diagnoseSubtitleVocabulary(text).state, "uncertain");
+}
+
 console.log("Highlighter match tests passed");
 
 dom.window.close();

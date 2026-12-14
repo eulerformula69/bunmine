@@ -157,7 +157,6 @@ def _match(token: dict, known: dict, known_basic: dict) -> tuple[str, dict, str]
             if candidate == surface_key:
                 match_type = "exact"
             return word, info, match_type
-    for candidate in candidates:
         if candidate in known_basic:
             match_type = "exact" if candidate == surface_key else "basic_form"
             return known_basic[candidate], {"status": "known_basic"}, match_type
@@ -177,7 +176,7 @@ def is_non_lexical_token(
     if role := token.get("role"):
         if role == "particle":
             return not include_particles
-        if role in {"auxiliary", "interjection"}:
+        if role in {"auxiliary", "grammar", "interjection"}:
             return not include_auxiliary_forms
         return role != "lexical"
     if surface in HONORIFIC_SUFFIX_FORMS:

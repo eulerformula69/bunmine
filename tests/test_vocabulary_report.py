@@ -204,3 +204,26 @@ def test_report_uses_context_for_the_same_verb(monkeypatch, tmp_path, temporary_
     assert [(row[header.index("Word")], row[header.index("Timestamp Start")]) for row in rows] == [
         ("仕舞う", 3)
     ]
+
+@pytest.mark.parametrize("with_grammar", [False, True])
+def test_export_filters_contextual_grammar_and_keeps_standalone_nouns(with_grammar, monkeypatch, tmp_path, temporary_settings):
+    import backend.services.vocabulary_report_service as service
+
+    subtitle = tmp_path / "grammar.srt"
+    subtitle.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\n食べることにする。\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n不思議なこと。\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: (
+        {"title": "Show"}, [{"episodeId": 1, "episode": "E1", "path": str(subtitle)}]
+    ))
+    monkeypatch.setattr(service, "read_known_anki_data", lambda _settings: {
+        "words": {"こと": {"status": "young"}, "する": {"status": "new"}}
+    })
+    stream, _ = service.generate_vocabulary_report(temporary_settings, 1, {
+        "statuses": ["young", "new"], "sheets": {"occurrences": True}, "includeAuxiliaryForms": with_grammar,
+    })
+    header, *rows = load_workbook(stream)["Occurrences"].values
+    expected = [("こと", 1), ("する", 1), ("こと", 3)] if with_grammar else [("こと", 3)]
+    assert [(row[header.index("Word")], row[header.index("Timestamp Start")]) for row in rows] == expected

@@ -14,7 +14,38 @@ _tokenizer_lock = threading.Lock()
 _tokenizer = None
 
 
-def lexical_role(token: dict, previous: dict | None) -> str:
+def _neighbors(tokens: list[dict], index: int, step: int):
+    while 0 <= index + step < len(tokens):
+        current, neighbor = tokens[index], tokens[index + step]
+        left, right = (current, neighbor) if step > 0 else (neighbor, current)
+        if left["end"] != right["start"]:
+            break
+        yield neighbor
+        index += step
+
+
+def _construction_role(token: dict, previous: dict | None, before: dict | None,
+                       following: dict | None, after: dict | None) -> str | None:
+    pos, detail = token["pos"]
+    if detail == "助動詞語幹":
+        return "grammar"
+    if (pos == "動詞" and token["dict"] in {"する", "なる"}
+            and previous and previous["surface"] == "に" and before and before["role"] == "grammar"):
+        return "auxiliary"
+    if pos != "名詞" or not previous or not following:
+        return None
+    if (token["dict"] == "こと" and previous["pos"][0] == "動詞"
+            and previous["pos_full"][5].startswith("連体形") and following["surface"] == "に"
+            and after and after["pos"][0] == "動詞" and after["dict"] in {"する", "なる"}):
+        return "grammar"
+    if (token["dict"] == "もの" and previous["dict"] == "た" and previous["pos"][0] == "助動詞"
+            and following["dict"] == "だ" and following["pos"][0] == "助動詞"):
+        return "grammar"
+    return None
+
+
+def lexical_role(token: dict, previous: dict | None, before: dict | None,
+                 following: dict | None, after: dict | None) -> str:
     pos, detail = token["pos"]
     if pos == "助詞":
         return "particle"
@@ -24,6 +55,8 @@ def lexical_role(token: dict, previous: dict | None) -> str:
         return "auxiliary"
     if pos == "接尾辞":
         return "suffix"
+    if role := _construction_role(token, previous, before, following, after):
+        return role
     if detail == "非自立可能" and previous:
         previous_pos, previous_detail = previous["pos"]
         if (previous_pos == "助詞" and previous_detail == "接続助詞"
@@ -84,10 +117,11 @@ def tokenize(text: str) -> tuple[dict, ...]:
                 "pos": morpheme.part_of_speech()[:2],
                 "pos_full": morpheme.part_of_speech(),
             })
-    previous = None
-    for token in tokens:
-        token["role"] = lexical_role(token, previous if previous and previous["end"] == token["start"] else None)
-        previous = token
+    for index, token in enumerate(tokens):
+        earlier = _neighbors(tokens, index, -1)
+        later = _neighbors(tokens, index, 1)
+        token["role"] = lexical_role(token, next(earlier, None), next(earlier, None),
+                                     next(later, None), next(later, None))
     return tuple(tokens)
 
 
@@ -131,7 +165,7 @@ def analysis_units(text: str) -> list[dict]:
     return [
         {
             "surface": token["surface"], "start": token["start"], "end": token["end"],
-            "reading": token["reading"], "content": token["role"] == "lexical",
+            "reading": token["reading"],
             "lemma": token["dict"], "normalized": token["norm"],
             "pos": token["pos_full"], "role": token["role"],
             "variant": ORTHOGRAPHIC_VARIANTS.get(token["norm"]),
@@ -153,4 +187,7 @@ def analyze(text: str) -> dict:
             full = "".join(tail["surface"] for tail in tokens[index:end + 1])
             spans.append(_make_span(tokens, index, end, list(dict.fromkeys(candidates + candidate_keys(full)))))
     spans.extend(_phrase_spans(tokens))
-    return {"tokens": analysis_units(text), "spans": spans}
+    units = analysis_units(text)
+    for unit in units:
+        unit["content"] = unit["role"] == "lexical"
+    return {"tokens": units, "spans": spans}
