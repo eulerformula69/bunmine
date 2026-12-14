@@ -1,5 +1,6 @@
+import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { logger } from "../core/logger.js";
-import { apiJson,buildApiUrl,getApiErrorMessage } from "../core/api.js";
+import { apiJson,getApiErrorMessage } from "../core/api.js";
 
 import { CurrentVideoResponse } from "../types/api.js";
 
@@ -7,16 +8,6 @@ import { t } from "../core/translate.js";
 import { showToast } from "../player/ui.js";
 
 import { state } from "../core/state.js";
-
-import { parseSubtitleSource } from "../subtitles/parse-subtitle-source.js";
-
-import { detectSubtitleFormat } from "../subtitles/format-detection.js";
-
-import { toRuntimeSubtitleCues } from "../subtitles/model.js";
-
-import { clearRuntimeWordStatuses } from "../highlighter/word-status-store.js";
-
-import { renderSubtitles } from "../subtitles/sidebar-render.js";
 
 import { prefetchRuntimeStatusesForAllSubtitles } from "../player/controllers.js";
 
@@ -68,9 +59,6 @@ export async function uploadSubtitleInBackground(subtitleFile: File, videoFilena
         }
 
         logger.info("Subtitle uploaded:", data.filename);
-        if (data.filename) {
-            await restoreSubtitleFromServer(data.filename);
-        }
 
     } catch (err) {
         logger.error("Subtitle upload failed:", err);
@@ -80,27 +68,10 @@ export async function uploadSubtitleInBackground(subtitleFile: File, videoFilena
 
 export async function restoreSubtitleFromServer(subtitleFilename: string): Promise<void> {
     try {
-        const res = await fetch(buildApiUrl(`/subtitle/${encodeURIComponent(subtitleFilename)}`));
-
-        if (!res.ok) {
-            throw new Error(`Subtitle load failed: HTTP ${res.status}`);
-        }
-
-        const text = await res.text();
-        const parsed = await parseSubtitleSource({
-            source: text,
-            format: detectSubtitleFormat({ filename: subtitleFilename, source: text }),
-            filename: subtitleFilename
+        const result = await loadSubtitleTracks({
+            subtitleUrl: `/subtitle/${encodeURIComponent(subtitleFilename)}`
         });
-        state.subtitles = toRuntimeSubtitleCues(parsed.cues);
-
-        state.lastRuntimeSubtitleText = "";
-        state.runtimePrefetchAllRunId += 1;
-		state.runtimeHighlightPrefetchReady = false;
-
-        clearRuntimeWordStatuses?.();
-
-        renderSubtitles();
+        if (result === "cancelled") return;
 
         requestAnimationFrame(() => {
             prefetchRuntimeStatusesForAllSubtitles({ silent: true });

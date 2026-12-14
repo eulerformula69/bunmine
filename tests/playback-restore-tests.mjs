@@ -9,6 +9,9 @@ Object.defineProperty(video,"duration",{value:120});
 globalThis.fetch = async () => new Response(JSON.stringify({episodes:[]}));
 let resolveSubtitle;
 const subtitlePending = new Promise(resolve => {resolveSubtitle = resolve;});
+globalThis.fetch = async url => url.endsWith("/library/file/12")
+    ? subtitlePending
+    : Response.json({episodes: []});
 const loading = context.loadLibraryEpisodePlayback({
     episodeId: 7,
     videoFileId: 11,
@@ -18,7 +21,7 @@ const loading = context.loadLibraryEpisodePlayback({
     currentTimeSeconds: 45,
     seriesTitle: "Show",
     episodeTitle: "Episode 1",
-}, () => subtitlePending);
+});
 
 assert.equal(video.currentTime, 0);
 
@@ -27,8 +30,21 @@ ready = 1;
 video.dispatchEvent(new Event("loadedmetadata"));
 assert.equal(video.currentTime, 45, "resume time must not wait for subtitle loading");
 
-resolveSubtitle();
+const {loadSubtitleTracks} = await import("../dist/esm/subtitles/playback-tracks.js");
+const {state} = await import("../dist/esm/core/state.js");
+globalThis.VTTCue = window.VTTCue = class extends window.EventTarget {
+    constructor(startTime, endTime, text) {
+        super();
+        Object.assign(this, {startTime, endTime, text, id: ""});
+    }
+};
+globalThis.MediaCaptions = await import("media-captions");
+const file = new File(["1\n00:00:01,000 --> 00:00:03,000\nNew"], "local.srt");
+await loadSubtitleTracks(file);
+await loadSubtitleTracks(file);
+resolveSubtitle(new Response("1\n00:00:01,000 --> 00:00:03,000\nOld"));
 await loading;
+assert.deepEqual(state.subtitles.map(cue => cue.text), ["New"]);
 
 const playerUrl = "/player?serialID=23&episodeId=11&season=2";
 const playback = {

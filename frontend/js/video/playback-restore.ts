@@ -1,22 +1,16 @@
-import { setVobSub } from "../subtitles/vobsub-overlay.js";
+import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { logger } from "../core/logger.js";
 import { apiJson,buildApiUrl,getApiErrorMessage } from "../core/api.js";
 
 import { VideoListResponse } from "../types/api.js";
 
-import { dropzone,overlay,video,videoPickerList,videoPickerModal } from "../core/dom.js";
+import { dropzone,video,videoPickerList,videoPickerModal } from "../core/dom.js";
 
 import { UploadedVideoInfo } from "./types.js";
 
 import { state } from "../core/state.js";
 
 import { restoreSubtitleFromServer } from "./upload.js";
-
-import { clearRuntimeWordStatuses } from "../highlighter/word-status-store.js";
-
-import { renderSubtitles } from "../subtitles/sidebar-render.js";
-
-import { renderSubtitleOverlay } from "../subtitles/subtitles.js";
 
 import { t } from "../core/translate.js";
 import { showToast } from "../player/ui.js";
@@ -31,11 +25,6 @@ import { restoreSubtitleFromCurrentTime } from "../subtitles/subtitles-sidebar.j
 
 import { prefetchRuntimeStatusesForAllSubtitles } from "../player/controllers.js";
 
-import { parseSubtitleSource } from "../subtitles/parse-subtitle-source.js";
-
-import { detectSubtitleFormat } from "../subtitles/format-detection.js";
-
-import { toRuntimeSubtitleCues } from "../subtitles/model.js";
 import { libraryPlaybackPath } from "./playback-url.js";
 
 export async function restoreCurrentVideoFromServer(): Promise<void> {
@@ -67,7 +56,6 @@ export async function restoreSelectedVideoFromServer(videoInfo: UploadedVideoInf
         return;
     }
 
-    setVobSub();
     state.currentVideoFile = videoInfo.filename;
 
     video.src = buildApiUrl(`/video/${encodeURIComponent(videoInfo.filename)}`);
@@ -80,18 +68,7 @@ export async function restoreSelectedVideoFromServer(videoInfo: UploadedVideoInf
     if (videoInfo.subtitleFilename) {
         await restoreSubtitleFromServer(videoInfo.subtitleFilename);
     } else {
-        state.subtitles = [];
-        state.lastRuntimeSubtitleText = "";
-
-        clearRuntimeWordStatuses?.();
-
-        renderSubtitles();
-
-        renderSubtitleOverlay({
-            overlay,
-            text: ""
-        });
-
+        await loadSubtitleTracks();
         showToast(t("toastSelectedVideoLoadFailed"), "error", 5000);
     }
 
@@ -179,12 +156,8 @@ export async function loadLibraryEpisodeFromUrl(): Promise<boolean> {
 }
 
 export async function loadLibraryEpisodePlayback(
-    playback: LibraryPlaybackPayload,
-    restoreSubtitle = restoreLibrarySubtitle
+    playback: LibraryPlaybackPayload
 ): Promise<void> {
-    const refreshVobSubText = setVobSub(
-        playback.vobSubUrl, Boolean(playback.subtitleUrl), playback.preferVobSub
-    );
     state.currentLibraryEpisodeId = playback.episodeId ?? null;
     state.currentLibraryVideoFileId = playback.videoFileId ?? null;
     state.currentLibrarySubtitleFileId = playback.subtitleFileId || null;
@@ -195,13 +168,6 @@ export async function loadLibraryEpisodePlayback(
     // Р’ library-СЂРµР¶РёРјРµ РїРѕРєР° РЅРµ РёСЃРїРѕР»СЊР·СѓРµРј СЃС‚Р°СЂРѕРµ РёРјСЏ С„Р°Р№Р»Р° РёР· UploadedVideos.
     // РЎР»РµРґСѓСЋС‰РёРј С€Р°РіРѕРј Р°РґР°РїС‚РёСЂСѓРµРј screenshot/audio endpoints РїРѕРґ episodeId.
     state.currentVideoFile = null;
-
-    state.subtitles = [];
-    state.lastRuntimeSubtitleText = "";
-    state.runtimePrefetchAllRunId += 1;
-    state.runtimeHighlightPrefetchReady = false;
-
-    clearRuntimeWordStatuses?.();
 
     const videoUrl = buildApiUrl(playback.videoUrl);
     const startTime = Number(playback.currentTimeSeconds || 0);
@@ -229,18 +195,17 @@ export async function loadLibraryEpisodePlayback(
     dropzone.classList.add("hidden");
     videoPickerModal?.classList.add("hidden");
 
-    if (playback.subtitleUrl) {
-        await restoreSubtitle(playback.subtitleUrl);
-        refreshVobSubText?.();
-    } else {
-        renderSubtitles();
-
-        renderSubtitleOverlay({
-            overlay,
-            text: ""
-        });
-
-        showToast("No subtitles found for this episode", "info", 4000);
+    try {
+        const result = await loadSubtitleTracks(playback);
+        if (result === "cancelled") return;
+        if (result === "none") {
+            showToast("No subtitles found for this episode", "info", 4000);
+        } else if (result === "empty") {
+            showToast("Subtitle file was loaded, but no subtitles were parsed", "error", 5000);
+        }
+    } catch (err) {
+        logger.error("Library subtitle restore failed:", err);
+        showToast(`Could not load subtitles: ${err instanceof Error ? err.message : String(err)}`, "error", 6000);
     }
 
     const logLoadedEpisode = () => {
@@ -263,49 +228,4 @@ export async function loadLibraryEpisodePlayback(
     requestAnimationFrame(() => {
         prefetchRuntimeStatusesForAllSubtitles({ silent: true });
     });
-}
-
-export async function restoreLibrarySubtitle(subtitleUrl: string): Promise<void> {
-    try {
-        const res = await fetch(buildApiUrl(subtitleUrl));
-
-        if (!res.ok) {
-            throw new Error(`Subtitle request failed: ${res.status}`);
-        }
-
-        const text = await res.text();
-        const parsed = await parseSubtitleSource({
-            source: text,
-            format: detectSubtitleFormat({ filename: subtitleUrl, source: text }),
-            filename: subtitleUrl
-        });
-
-        state.subtitles = toRuntimeSubtitleCues(parsed.cues);
-        state.lastRuntimeSubtitleText = "";
-
-        clearRuntimeWordStatuses?.();
-
-        renderSubtitles();
-
-        renderSubtitleOverlay({
-            overlay,
-            text: ""
-        });
-
-        if (!state.subtitles.length) {
-            showToast("Subtitle file was loaded, but no subtitles were parsed", "error", 5000);
-        }
-    } catch (err) {
-        logger.error("Library subtitle restore failed:", err);
-        state.subtitles = [];
-
-        renderSubtitles();
-
-        renderSubtitleOverlay({
-            overlay,
-            text: ""
-        });
-
-        showToast(`Could not load subtitles: ${(err instanceof Error ? err.message : String(err))}`, "error", 6000);
-    }
 }

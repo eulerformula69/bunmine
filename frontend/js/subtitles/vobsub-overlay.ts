@@ -58,11 +58,6 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                 }
             };
 
-            refreshText = () => {
-                if (signal.aborted) return;
-                renderer.rematch();
-                draw(true);
-            };
             const restoreText = () => {
                 setBitmapRenderer();
                 renderer.clear();
@@ -74,6 +69,16 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                 if (canvas.hidden) return restoreText();
                 setBitmapRenderer(() => draw(true));
                 draw(true);
+            };
+            refreshText = () => {
+                renderer.rematch();
+                if (!hasText) {
+                    row.hidden = true;
+                    toggle.checked = true;
+                    updateMode();
+                } else {
+                    draw(true);
+                }
             };
             toggle.checked = !hasText || preferBitmap;
             row.hidden = !hasText;
@@ -94,5 +99,9 @@ export function setVobSub(url?: string | null, hasText = false, preferBitmap = t
                 signal.addEventListener("abort", () => video.cancelVideoFrameCallback(id), {once: true});
             }
         }).catch(fail);
-    return () => refreshText?.();
+    return (available = hasText) => {
+        if (signal.aborted) return;
+        hasText = available;
+        refreshText?.();
+    };
 }

@@ -140,9 +140,22 @@ assert.ok(!canvas.hidden && toggle.checked);
 assert.equal(lines().length, 0);
 assert.deepEqual(rendered, decodeVobSub(cue));
 assert.equal(badge.textContent, "");
-setVobSub("/library/file/6");
+const {loadSubtitleTracks} = await import("../dist/esm/subtitles/playback-tracks.js");
+await loadSubtitleTracks({vobSubUrl: "/library/file/6"});
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(!canvas.hidden && row.hidden);
+let finishText;
+const pendingText = new Promise(resolve => { finishText = resolve; });
+globalThis.fetch = url => url.endsWith("/failed.srt") ? pendingText : originalFetch(url);
+const mixed = loadSubtitleTracks({
+    subtitleUrl: "/failed.srt", vobSubUrl: "/library/file/6", preferVobSub: false
+});
+await new Promise(resolve => setImmediate(resolve));
+assert.ok(canvas.hidden && !row.hidden);
+finishText(new Response("", {status: 503}));
+await assert.rejects(mixed, /503/);
+assert.ok(!canvas.hidden && row.hidden);
+globalThis.fetch = originalFetch;
 setVobSub("/library/file/7", true);
 setVobSub();
 await new Promise(resolve => setImmediate(resolve));
