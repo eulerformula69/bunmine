@@ -141,13 +141,17 @@ export function renderMatchedSubtitleOverlay(overlayEl: HTMLElement, text: strin
     }
 }
 
-export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependencies = {
+export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependencies?: Parameters<typeof renderTextOverlay>[1]) {
+    if (refreshBitmap) return refreshBitmap();
+    renderTextOverlay(options, dependencies);
+}
+
+export function renderTextOverlay(options: SubtitleOverlayOptions, dependencies = {
     getPrimarySubtitleIndex, selectPrimarySubtitle, getActiveSubtitles,
     getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
 }) {
     const { getPrimarySubtitleIndex, selectPrimarySubtitle, getActiveSubtitles,
         getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel } = dependencies;
-    if (refreshBitmap) return refreshBitmap();
     const overlay = options.overlay;
     const cueEntries = Array.isArray(options.cues)
         ? options.cues.map((cue, position) => ({

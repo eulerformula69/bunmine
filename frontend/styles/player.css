@@ -184,7 +184,6 @@ body.subtitles-hidden #vobSubText {
   visibility: hidden;
 }
 
-#videoContainer:has(#vobSub:not([hidden])) #subtitleOverlay,
 body.subtitles-hidden #vobSub,
 body.subtitles-hidden #subtitleOverlay,
 body.subtitles-hidden #comprehensionLevelBadge {

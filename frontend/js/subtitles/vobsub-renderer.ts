@@ -1,7 +1,9 @@
+import { overlay } from "../core/dom.js";
+import { areSubtitleAnnotationsVisible } from "./display-text.js";
 import { state } from "../core/state.js";
 import { ankiSubtitleHighlighter } from "../highlighter/anki-highlighter.js";
 import type { SubtitleComprehensionLevel } from "./comprehension-level.js";
-import { analyzeSubtitle, updateSubtitleComprehensionBadge } from "./subtitles.js";
+import { analyzeSubtitle, clearSubtitleOverlay, renderTextOverlay, updateSubtitleComprehensionBadge } from "./subtitles.js";
 import { colorVobSub } from "./vobsub-colors.js";
 import { createVobSubTextLayer, matchVobSubText, type Picture } from "./vobsub-text.js";
 import { decodeVobSub } from "./vobsub.js";
@@ -40,6 +42,9 @@ export function createVobSubRenderer(canvas: HTMLCanvasElement, context: CanvasR
         previous = active;
         context.clearRect(0, 0, canvas.width, canvas.height);
         const visible = new Set<Picture>();
+        // Bitmap glyphs cannot be edited. Keep unmatched pictures even on partially transcribed tracks.
+        const usePlayerText = !areSubtitleAnnotationsVisible();
+        const textIndices: number[] = [];
         let first = true;
         let level: SubtitleComprehensionLevel | null = null;
         let priority = -1;
@@ -47,6 +52,10 @@ export function createVobSubRenderer(canvas: HTMLCanvasElement, context: CanvasR
             const cue = cues[id];
             const index = matches[id];
             const subtitle = state.subtitles[index];
+            if (subtitle && usePlayerText) {
+                textIndices.push(index);
+                continue;
+            }
             if (subtitle) {
                 const analysis = analyzeSubtitle(subtitle.text, ankiSubtitleHighlighter);
                 if (!analysis.display || ankiSubtitleHighlighter.canAnalyze(analysis.display)) {
@@ -68,7 +77,17 @@ export function createVobSubRenderer(canvas: HTMLCanvasElement, context: CanvasR
             first = false;
         }
         text.retain(visible);
-        updateSubtitleComprehensionBadge(level);
+        if (textIndices.length) {
+            renderTextOverlay({
+                overlay,
+                cues: textIndices.map(index => state.subtitles[index]),
+                cueIndices: textIndices,
+                highlighter: ankiSubtitleHighlighter
+            });
+        } else {
+            clearSubtitleOverlay(overlay);
+            updateSubtitleComprehensionBadge(level);
+        }
     }
 
     return {
