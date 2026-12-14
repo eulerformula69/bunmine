@@ -23,7 +23,16 @@ export interface SubtitleCue extends SubtitleLayout {
     metadata?: Readonly<Record<string, unknown>>;
 }
 
+export interface SubtitleReading {
+    offset: number;
+    word: string;
+    width: number;
+    height: number;
+    data: Uint8ClampedArray<ArrayBuffer>;
+}
+
 export interface RuntimeSubtitleCue extends SubtitleLayout {
+    readings?: () => SubtitleReading[];
     start: number;
     end: number;
     text: string;

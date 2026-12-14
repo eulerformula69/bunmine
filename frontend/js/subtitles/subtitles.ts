@@ -1,3 +1,4 @@
+import { attachReadings } from "./readings.js";
 import { RuntimeSubtitleCue } from "./model.js";
 import { SubtitleComprehensionLevel } from "./comprehension-level.js";
 import { AnkiWordStatus } from "../highlighter/word-status-store.js";
@@ -166,6 +167,7 @@ export function renderSubtitleFrame(
         if (cueIndex === primaryIndex) line.classList.add("primary");
         if (cue?.writingMode) line.style.writingMode = cue.writingMode;
         renderSubtitleOverlayLine(line, text, highlighter);
+        if (cue) attachReadings(line, cue, text);
 
         if (cueIndex >= 0) {
             line.addEventListener("click", (event) => {

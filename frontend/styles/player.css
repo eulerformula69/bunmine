@@ -79,6 +79,19 @@ video {
   overflow-wrap: anywhere;
 }
 
+.subtitle-overlay-line rt {
+  font-size: inherit;
+  line-height: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.subtitle-overlay-line rt canvas {
+  block-size: 0.52em;
+  margin-block-end: 0.1em;
+  vertical-align: middle;
+}
+
 .subtitle-overlay-line.subtitle-alignment-1,
 .subtitle-overlay-line.subtitle-alignment-4,
 .subtitle-overlay-line.subtitle-alignment-7 {

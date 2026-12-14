@@ -155,6 +155,27 @@ assert.deepEqual(painted, [[6, 1]]);
 seek(3.8);
 assert.ok(canvas.hidden);
 setVobSub();
+// Two small ink rows, one blank row and six full-height base rows.
+const {extractReadings} = await import("../dist/esm/subtitles/vobsub-readings.js");
+const readingPicture = {...cue, width: 8, height: 9, fields: [0, 5],
+    packet: new DataView(Uint8Array.from([33, 32, 33, 33, 33, 33, 33, 33, 33]).buffer)};
+const spoken = "（名） あ";
+const readings = extractReadings(readingPicture, "名", false);
+assert.deepEqual(readings.map(r => r.word), ["名"]);
+assert.deepEqual(extractReadings(cue, "名", false), []);
+assert.deepEqual(extractReadings({...readingPicture, fields: [100, 200]}, "名", false), []);
+state.subtitles = [{start: 3, end: 4, text: spoken,
+    readings: () => [{...readings[0], offset: 1}]}];
+annotations.checked = true;
+repaint();
+assert.equal(playerText.querySelector("ruby").textContent, "名");
+assert.ok(playerText.querySelector("ruby rt canvas"));
+selection.selectAllChildren(playerText.querySelector(".subtitle-overlay-line"));
+assert.equal(getCleanSelectedText(), spoken);
+annotations.checked = false;
+repaint();
+assert.equal(playerText.textContent, "あ");
+assert.equal(playerText.querySelector("ruby"), null);
 proto.getContext = originalContext;
 
 const {matchBitmapText} = await import("../dist/esm/subtitles/bitmap-playback.js");

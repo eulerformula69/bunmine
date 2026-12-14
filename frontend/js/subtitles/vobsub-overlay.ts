@@ -1,3 +1,4 @@
+import { extractReadings } from "./vobsub-readings.js";
 import { state } from "../core/state.js";
 import { rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
 import { pictureLayout } from "./layout.js";
@@ -50,8 +51,14 @@ export function setVobSub(url?: string | null, hasText = false, usePictureLayout
             const missing: number[] = [];
             track.cues.forEach((picture, id) => {
                 const cue = state.subtitles[matches[id]];
-                if (cue) Object.assign(cue, pictureLayout(picture, track, cue.text));
-                else missing.push(id);
+                if (!cue) {
+                    missing.push(id);
+                    return;
+                }
+                const layout = pictureLayout(picture, track, cue.text);
+                Object.assign(cue, layout);
+                let cached: ReturnType<typeof extractReadings> | undefined;
+                cue.readings = () => cached ??= extractReadings(picture, cue.text, layout.writingMode === "vertical-rl");
             });
             if (available) rerenderCurrentSubtitleWithAnkiHighlighter();
             if (!missing.length) return;

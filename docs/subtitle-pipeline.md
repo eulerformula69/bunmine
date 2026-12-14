@@ -15,6 +15,7 @@ Use one playback path for all subtitle formats. A new format supplies data to th
 - ASS and SSA supply script resolution, static position, alignment and layer. A vertical font marker (`@`) supplies direction without selecting its font for all text.
 - WebVTT supplies direction, alignment and percentage coordinates. A numbered line is not a percentage. Use player defaults for missing layout data, including plain SRT.
 - VobSub contains pixels. Match the Japanese transcription by time in [bitmap-playback.ts](../frontend/js/subtitles/bitmap-playback.ts). Use the picture centre as the anchor and infer vertical writing from the rectangle and line lengths. Keep the transcription timing and index for text playback. Never infer text by stripping pixels. For a selected bitmap track, draw only pictures without a matching transcription. If the text track fails or is empty, draw the whole bitmap track. A selected text track takes precedence over an alternate bitmap track. Text filters require a transcription.
+- Preserve embedded furigana separately from the main bitmap. Attach the reading to its base text only while that text is visible. Keep readings out of copied text, search and Anki fields. Skip ambiguous matches.
 - Keep decoding and pixel painting inside the bitmap adapter. Do not copy the frame clock or add a format switch to the player UI.
 
 ## Verify a change
