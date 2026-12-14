@@ -91,6 +91,7 @@ export function collectSettings(): PlayerSettings {
 		includeImageSubtitle: getSettingsInput("includeImageSubtitle").checked,
         imageSubtitleMode: getSettingsInput("imageSubtitleMode")?.value === "timed" ? "timed" : "all",
 		subtitleHighlightEnabled: getSettingsInput("subtitleHighlightEnabled")?.checked ?? true,
+		originalSubtitleStyle: getSettingsInput("originalSubtitleStyle")?.checked ?? false,
 		subtitleAnnotationsVisible: getSettingsInput("subtitleAnnotationsVisible")?.checked ?? true,
 		highlightColorNew: getSettingsInput("highlightColorNew")?.value || "#ffcc66",
 		highlightColorLearning: getSettingsInput("highlightColorLearning")?.value || "#66ccff",

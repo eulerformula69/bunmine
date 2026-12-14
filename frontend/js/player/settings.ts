@@ -75,7 +75,7 @@ export function loadSettings(): void {
 
     const settings = JSON.parse(saved) as PlayerSettings;
     const originalStyle = getSettingsInput("originalSubtitleStyle");
-    if (originalStyle) originalStyle.checked = settings.originalSubtitleStyle ?? true;
+    if (originalStyle) originalStyle.checked = settings.originalSubtitleStyle ?? false;
     if (settings.language) state.currentLang = settings.language;
 
     initLangSelector();
@@ -268,11 +268,6 @@ export const settingsAutosaveInitializedState = { value: false };
 export function initSettingsAutosave(): void {
     if (settingsAutosaveInitializedState.value) return;
     settingsAutosaveInitializedState.value = true;
-    // Only an explicit choice should override the next episode's default.
-    const originalStyle = getSettingsInput("originalSubtitleStyle");
-    originalStyle?.addEventListener("change", () => {
-        writeMachineSettings({ originalSubtitleStyle: originalStyle.checked });
-    });
     const imageSubtitleMode = document.getElementById("imageSubtitleMode") as HTMLButtonElement | null;
     imageSubtitleMode?.addEventListener("click", () => {
         imageSubtitleMode.value = imageSubtitleMode.value === "timed" ? "all" : "timed";
@@ -297,6 +292,7 @@ export function initSettingsAutosave(): void {
         "wordAudioField",
         "includeImageSubtitle",
         "subtitleHighlightEnabled",
+        "originalSubtitleStyle",
         "subtitleAnnotationsVisible",
         "highlightColorNew",
         "highlightColorLearning",

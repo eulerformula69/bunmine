@@ -38,7 +38,7 @@ export interface SubtitleFrameEntry {
 export function subtitlePresentation() {
     const input = typeof document === "undefined" ? null :
         document.querySelector<HTMLInputElement>("#originalSubtitleStyle");
-    return { original: input?.checked !== false, annotations: areSubtitleAnnotationsVisible() };
+    return { original: input?.checked === true, annotations: areSubtitleAnnotationsVisible() };
 }
 
 export function resolveSubtitleEntry(

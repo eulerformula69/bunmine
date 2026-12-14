@@ -57,6 +57,7 @@ video.currentTime = 3.5;
 const {state} = await import("../dist/esm/core/state.js");
 const {getSubtitleIndexFromSelection} = await import("../dist/esm/player/selection-model.js");
 const {getCleanSelectedText} = await import("../dist/esm/player/ui.js");
+toggle.checked = true;
 const refreshText = setVobSub("/library/file/4", true);
 await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(position, [2, 4]);
@@ -169,11 +170,12 @@ const {loadSubtitleTracks} = await import("../dist/esm/subtitles/playback-tracks
 await loadSubtitleTracks({vobSubUrl: "/library/file/6"});
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(!canvas.hidden && !row.hidden);
+toggle.checked = false;
 let finishText;
 const pendingText = new Promise(resolve => { finishText = resolve; });
 globalThis.fetch = url => url.endsWith("/failed.srt") ? pendingText : originalFetch(url);
 const mixed = loadSubtitleTracks({
-    subtitleUrl: "/failed.srt", vobSubUrl: "/library/file/6", preferVobSub: false
+    subtitleUrl: "/failed.srt", vobSubUrl: "/library/file/6", preferVobSub: true
 });
 await new Promise(resolve => setImmediate(resolve));
 assert.ok(canvas.hidden && !row.hidden);

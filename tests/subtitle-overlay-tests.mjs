@@ -53,6 +53,7 @@ hiddenLevel = null;
 render({ highlighter: { ...highlighter, enabled: false } });
 assert.ok(lines().every((line) => line.children.length === 0));
 
+document.getElementById("originalSubtitleStyle").checked = true;
 render({ cues: [cues[0], { ...cues[1], alignment: 8 }] });
 assert.equal(overlay.children.length, 2);
 assert.match(overlay.children[1].className, /region-top/);
