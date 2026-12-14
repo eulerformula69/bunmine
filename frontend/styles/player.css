@@ -80,16 +80,16 @@ video {
 }
 
 .subtitle-overlay-line rt {
-  font-size: inherit;
-  line-height: 0;
+  font: inherit;
+  font-size: 0.5em;
+  line-height: 1.15;
+  -webkit-text-stroke-width: 0.15em;
   pointer-events: none;
   user-select: none;
 }
 
-.subtitle-overlay-line rt canvas {
-  block-size: 0.52em;
-  margin-block-end: 0.1em;
-  vertical-align: middle;
+.subtitle-overlay-line rt::before {
+  content: attr(data-reading);
 }
 
 .subtitle-overlay-line.subtitle-alignment-1,

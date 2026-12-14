@@ -122,7 +122,10 @@ def analyze(text: str) -> dict:
     spans.extend(_phrase_spans(tokens))
     return {
         "tokens": [
-            {"surface": token["surface"], "start": token["start"], "end": token["end"], "content": _is_content(token)}
+            {
+                "surface": token["surface"], "start": token["start"], "end": token["end"],
+                "reading": token["reading"], "content": _is_content(token),
+            }
             for token in tokens
         ],
         "spans": spans,

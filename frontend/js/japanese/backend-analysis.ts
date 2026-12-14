@@ -3,6 +3,7 @@ import { HighlightSpan } from "../highlighter/word-status-store.js";
 
 interface AnalyzedToken {
     surface: string;
+    reading?: string;
     start: number;
     end: number;
     content: boolean;

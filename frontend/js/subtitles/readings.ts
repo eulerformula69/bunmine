@@ -1,11 +1,20 @@
+import { getJapaneseAnalysisSync } from "../japanese/backend-analysis.js";
+import { katakanaToHiragana } from "../highlighter/word-status-store.js";
+import { splitKanjiStemAndKanaTail } from "../anki/furigana.js";
 import type { RuntimeSubtitleCue } from "./model.js";
 
 // Keep the highlighted base text selectable. Ruby contains no extra text nodes.
 export function attachReadings(line: HTMLElement, cue: RuntimeSubtitleCue, display: string) {
     if (!cue.readings) return;
-    const vertical = cue.writingMode?.startsWith("vertical");
+    const analysis = getJapaneseAnalysisSync(cue.text);
+    if (!analysis) return;
     for (const reading of cue.readings()) {
-        const {word, offset, width, height, data} = reading;
+        const {word, offset} = reading;
+        const tokens = analysis.tokens.filter(t => t.start >= offset && t.start < offset + word.length);
+        const parts = tokens.map(t => splitKanjiStemAndKanaTail(t.surface, katakanaToHiragana(t.reading || "")));
+        if (parts.map(p => p.stem).join("") !== word) continue;
+        const kana = parts.map(p => p.stemReading).join("");
+        if (!/^[ぁ-ゖー]+$/u.test(kana)) continue;
         let start = offset;
         if (display !== cue.text) {
             start = display.indexOf(word);
@@ -25,19 +34,14 @@ export function attachReadings(line: HTMLElement, cue: RuntimeSubtitleCue, displ
             }
             cursor = next;
         }
-        const image = document.createElement("canvas");
-        image.width = width;
-        image.height = height;
-        const context = image.getContext("2d");
-        if (!context) continue;
-        context.putImageData(new ImageData(data, width, height), 0, 0);
-        const length = vertical ? height / width : width / height;
-        image.style.inlineSize = Math.min(Array.from(word).length * 1.15, length * 0.52) + "em";
         const rt = document.createElement("rt");
         rt.setAttribute("aria-hidden", "true");
-        rt.append(image);
+        rt.dataset.reading = kana;
         const ruby = document.createElement("ruby");
-        ruby.append(range.extractContents(), rt);
+        const base = range.extractContents();
+        const color = base.querySelector<HTMLElement>(".subtitle-word")?.style.color;
+        if (color) rt.style.color = color;
+        ruby.append(base, rt);
         range.insertNode(ruby);
     }
 }

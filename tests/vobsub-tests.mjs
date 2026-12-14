@@ -167,9 +167,14 @@ assert.deepEqual(extractReadings({...readingPicture, fields: [100, 200]}, "名",
 state.subtitles = [{start: 3, end: 4, text: spoken,
     readings: () => [{...readings[0], offset: 1}]}];
 annotations.checked = true;
+const {prefetchJapaneseAnalysis} = await import("../dist/esm/japanese/backend-analysis.js");
+globalThis.fetch = async () => Response.json({items: [{text: spoken, spans: [],
+    tokens: [{surface: "名", reading: "ナ", start: 1, end: 2, content: true}]}]});
+await prefetchJapaneseAnalysis([spoken]);
 repaint();
 assert.equal(playerText.querySelector("ruby").textContent, "名");
-assert.ok(playerText.querySelector("ruby rt canvas"));
+assert.equal(playerText.querySelector("ruby rt").dataset.reading, "な");
+assert.equal(playerText.querySelector("canvas"), null);
 selection.selectAllChildren(playerText.querySelector(".subtitle-overlay-line"));
 assert.equal(getCleanSelectedText(), spoken);
 annotations.checked = false;

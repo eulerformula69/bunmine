@@ -29,6 +29,7 @@ def test_japanese_analysis_returns_morphology_and_offsets(client):
         span = max(spans, key=lambda span: span["end"] - span["start"], default=None)
         return utf16_slice(text, span["start"], span["end"]) if span else None
 
+    assert items[texts[0]]["tokens"][0]["reading"] == "タベ"
     assert longest_span(texts[0], "食べる") == "食べてしまった"
     assert longest_span(texts[0], "しまう") == "しまった"
     assert longest_span(texts[1], "下さる") == "ください"

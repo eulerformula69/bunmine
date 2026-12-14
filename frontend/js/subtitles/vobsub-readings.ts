@@ -67,29 +67,6 @@ function readingGroups(band: Band, grid: TextGrid, pixels: Uint8ClampedArray, th
     return groups;
 }
 
-function crop(picture: Picture, pixels: Uint8ClampedArray, band: Band, vertical: boolean) {
-    const left = Math.max(0, band.left - 3);
-    const right = Math.min(vertical ? picture.height : picture.width, band.right + 3);
-    const top = Math.max(0, band.top - 3);
-    const bottom = Math.min(vertical ? picture.width : picture.height, band.bottom + 2);
-    const width = vertical ? bottom - top : right - left;
-    const height = vertical ? right - left : bottom - top;
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let row = 0; row < height; row++) {
-        const y = (vertical ? left : top) + row;
-        const x = vertical ? picture.width - bottom : left;
-        const start = (y * picture.width + x) * 4;
-        data.set(pixels.subarray(start, start + width * 4), row * width * 4);
-    }
-    // Keep the source glyphs, but match the player's white text and black outline.
-    const threshold = inkThreshold(picture);
-    for (let i = 0; i < data.length; i += 4) {
-        const color = data[i] + data[i + 1] + data[i + 2] >= threshold ? 255 : 0;
-        data[i] = data[i + 1] = data[i + 2] = color;
-    }
-    return {width, height, data};
-}
-
 export function extractReadings(picture: Picture, text: string, vertical: boolean): SubtitleReading[] {
     if (!/\p{Script=Han}/u.test(text)) return [];
     const lines = [...text.matchAll(/[^\n]+/g)].filter(m => m[0].trim());
@@ -133,7 +110,7 @@ export function extractReadings(picture: Picture, text: string, vertical: boolea
             if (first < 0 || !covered.slice(first, last + 1).every(Boolean)) continue;
             const offset = lines[i].index! + chars.slice(0, first).join("").length;
             const word = chars.slice(first, last + 1).join("");
-            readings.push({offset, word, ...crop(picture, pixels, group, vertical)});
+            readings.push({offset, word});
         }
     });
     return readings;

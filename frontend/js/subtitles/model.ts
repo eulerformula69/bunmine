@@ -26,9 +26,6 @@ export interface SubtitleCue extends SubtitleLayout {
 export interface SubtitleReading {
     offset: number;
     word: string;
-    width: number;
-    height: number;
-    data: Uint8ClampedArray<ArrayBuffer>;
 }
 
 export interface RuntimeSubtitleCue extends SubtitleLayout {
