@@ -1,16 +1,11 @@
+import { buildLexicalHighlightSpans } from "../highlighter/anki-match-model.js";
 import { apiJson, getApiErrorMessage } from "../core/api.js";
 import { HighlightSpan } from "../highlighter/word-status-store.js";
 
-interface AnalyzedToken {
-    surface: string;
-    reading?: string;
-    start: number;
-    end: number;
-    content: boolean;
-}
+import type { LexicalUnit } from "./lexical-unit.js";
 
-interface JapaneseAnalysis {
-    tokens: AnalyzedToken[];
+export interface JapaneseAnalysis {
+    tokens: LexicalUnit[];
     spans: Array<Pick<HighlightSpan, "start" | "end" | "candidates">>;
 }
 
@@ -28,17 +23,17 @@ export async function prefetchJapaneseAnalysis(texts: string[], isCurrent = () =
         const missing = unique.slice(index, index + 200).filter((text) => !cache.has(text));
         if (!missing.length) continue;
 
-        const { response, data } = await apiJson<{ items?: Array<JapaneseAnalysis & { text: string }> }>("/japanese/analyze", {
+        const { response, data } = await apiJson<{ items?: Array<Omit<JapaneseAnalysis, "spans"> & { text: string; spans?: JapaneseAnalysis["spans"] }> }>("/japanese/analyze", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ texts: missing })
+            body: JSON.stringify({ texts: missing, morphologyOnly: true })
         });
         if (!response.ok || !data.items) {
             throw new Error(getApiErrorMessage(data, "Japanese analysis failed"));
         }
 
         for (const { text, tokens, spans } of data.items) {
-            cache.set(text, { tokens, spans });
+            cache.set(text, { tokens, spans: spans ?? buildLexicalHighlightSpans(tokens) });
         }
         while (cache.size > MAX_CACHED_TEXTS) {
             const oldest = cache.keys().next();

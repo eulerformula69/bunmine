@@ -181,3 +181,26 @@ def test_honorific_suffixes_are_always_filtered():
         "S", cues, {}, set(), {"not_in_anki"},
         include_particles=True, include_auxiliary_forms=True,
     )[1] == []
+
+def test_report_uses_context_for_the_same_verb(monkeypatch, tmp_path, temporary_settings):
+    import backend.services.vocabulary_report_service as service
+
+    subtitle = tmp_path / "context.srt"
+    subtitle.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\nあっ、食べて仕舞った。\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n本を仕舞った。\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(service, "_series_files", lambda _settings, _id: (
+        {"title": "Show"}, [{"episodeId": 1, "episode": "E1", "path": str(subtitle)}]
+    ))
+    monkeypatch.setattr(service, "read_known_anki_data", lambda _settings: {
+        "words": {"仕舞う": {"status": "mature"}, "あっ": {"status": "mature"}}
+    })
+    stream, _ = service.generate_vocabulary_report(
+        temporary_settings, 1, {"statuses": ["mature"], "sheets": {"occurrences": True}}
+    )
+    header, *rows = load_workbook(stream)["Occurrences"].values
+    assert [(row[header.index("Word")], row[header.index("Timestamp Start")]) for row in rows] == [
+        ("仕舞う", 3)
+    ]

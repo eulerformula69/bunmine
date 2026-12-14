@@ -51,3 +51,38 @@ def test_japanese_analysis_rejects_bad_batches(client, payload):
     response = client.post("/japanese/analyze", json=payload)
     assert response.status_code == 400
     assert response.json["error"]["code"] == "INVALID_TEXTS"
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("今日は学校に行ったよ。", [("今日", "今日"), ("学校", "学校"), ("行っ", "行く")]),
+    ("あっ、そうか。", [("そう", "そう")]),
+    ("食べて仕舞った。", [("食べ", "食べる")]),
+    ("本を仕舞った。", [("本", "本"), ("仕舞っ", "仕舞う")]),
+    ("食べてしまった。", [("食べ", "食べる")]),
+    ("そうなの？", [("そう", "そう")]),
+    ("気をつけた。", [("気", "気"), ("つけ", "つける")]),
+    ("足手まとい", [("足手", "足手")]),
+    ("ありがとう", []),
+    ("食べさせられたくなかった", [("食べ", "食べる")]),
+    ("机を並べた", [("机", "机"), ("並べ", "並べる")]),
+    ("学校、学校。", [("学校", "学校"), ("学校", "学校")]),
+    ("😀待ってください", [("待っ", "待つ")]),
+])
+def test_morphology_only_classifies_lexical_occurrences(client, text, expected):
+    result = client.post("/japanese/analyze", json={"texts": [text], "morphologyOnly": True})
+    assert result.status_code == 200
+    item = result.json["items"][0]
+    assert "spans" not in item
+    tokens = item["tokens"]
+    assert [(token["surface"], token["lemma"]) for token in tokens if token["role"] == "lexical"] == expected
+    for token in tokens:
+        assert token["surface"] == utf16_slice(text, token["start"], token["end"])
+        assert token["content"] == (token["role"] == "lexical")
+
+
+def test_functional_roles_distinguish_particles_auxiliaries_and_interjections(client):
+    text = "あっ、食べて仕舞った。"
+    result = client.post("/japanese/analyze", json={"texts": [text], "morphologyOnly": True})
+    assert [(token["surface"], token["role"]) for token in result.json["items"][0]["tokens"]] == [
+        ("あっ", "interjection"), ("、", "nonlexical"), ("食べ", "lexical"),
+        ("て", "particle"), ("仕舞っ", "auxiliary"), ("た", "auxiliary"), ("。", "nonlexical"),
+    ]

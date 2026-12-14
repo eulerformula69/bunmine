@@ -3,6 +3,7 @@ import { createKnownBasicActions } from "./known-basic-actions.js";
 import { getJapaneseTokenizer,tokenizeJapaneseText } from "../japanese/japanese-tokenizer.js";
 
 import { prefetchJapaneseAnalysis } from "../japanese/backend-analysis.js";
+import { getSubtitleDisplayText } from "../subtitles/display-text.js";
 
 import { apiJson } from "../core/api.js";
 
@@ -61,8 +62,10 @@ export const runtimePrefetchController = createRuntimePrefetchController({
     getCurrentSubtitle: () => getCurrentSubtitle?.(),
     loadWordIndexes: () => loadHighlightWordIndexes?.() || Promise.resolve(),
     loadTokenizer: getJapaneseTokenizer,
-    analyzeTexts: prefetchJapaneseAnalysis,
-    collectCandidates: collectSubtitleCandidates,
+    analyzeTexts: (texts, isCurrent) => prefetchJapaneseAnalysis(
+        texts.flatMap((text) => [text, getSubtitleDisplayText(text)]), isCurrent
+    ),
+    collectCandidates: (text) => collectSubtitleCandidates(getSubtitleDisplayText(text)),
     hasStatus: (candidate) => ankiRuntimeWordStatusMap.has(candidate),
     ensureStatuses: ensureStatusesForCandidates,
     rerender: () => rerenderCurrentSubtitleWithAnkiHighlighter?.(),

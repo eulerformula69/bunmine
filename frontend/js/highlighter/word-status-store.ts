@@ -24,6 +24,7 @@ export interface HighlightSpan {
 }
 
 export interface AnkiTextMatch {
+    priority?: number;
     start: number;
     end: number;
     status: AnkiWordStatus;

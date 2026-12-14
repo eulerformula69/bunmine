@@ -174,6 +174,12 @@ def is_non_lexical_token(
     pos_detail = str(token.get("posDetail") or "")
     if not surface or pos in {"記号", "フィラー"}:
         return True
+    if role := token.get("role"):
+        if role == "particle":
+            return not include_particles
+        if role in {"auxiliary", "interjection"}:
+            return not include_auxiliary_forms
+        return role != "lexical"
     if surface in HONORIFIC_SUFFIX_FORMS:
         return True
     if not include_particles and (pos == "助詞" or surface in PARTICLE_LIKE_FORMS):
@@ -208,12 +214,13 @@ def build_report_rows(
                 continue
             seen_positions.add(position_key)
             word, info, match_type = _match(token, known_index, basic_index)
-            if word in HONORIFIC_SUFFIX_FORMS:
-                continue
-            if not include_particles and word in PARTICLE_LIKE_FORMS:
-                continue
-            if not include_auxiliary_forms and word in AUXILIARY_LIKE_FORMS:
-                continue
+            if not token.get("role"):
+                if word in HONORIFIC_SUFFIX_FORMS:
+                    continue
+                if not include_particles and word in PARTICLE_LIKE_FORMS:
+                    continue
+                if not include_auxiliary_forms and word in AUXILIARY_LIKE_FORMS:
+                    continue
             status = str(info.get("status") or "not_in_anki")
             if status not in STATUSES:
                 status = "not_in_anki"

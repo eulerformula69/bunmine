@@ -1,12 +1,10 @@
 import { logger } from "../core/logger.js";
-import { JapaneseToken } from "../types/runtime-types.js";
+import { resolveLexicalMatches, getLexicalAnalysis } from "./lexical-matches.js";
 
-import { AnkiTextMatch,AnkiWordStatus,HighlightSpan,ankiRuntimeWordStatusMap,katakanaToHiragana,normalizeHighlightWord } from "./word-status-store.js";
+import { AnkiTextMatch,AnkiWordStatus,ankiRuntimeWordStatusMap,katakanaToHiragana,normalizeHighlightWord } from "./word-status-store.js";
 
-import { buildJapaneseHighlightSpans,getTokenEnd,getTokenStart,resolveOverlappingAnkiMatches } from "./anki-match-model.js";
+import { resolveOverlappingAnkiMatches } from "./anki-match-model.js";
 
-import { getJapaneseAnalysisSync } from "../japanese/backend-analysis.js";
-import { japaneseTokenizerInstanceState, tokenizeJapaneseTextSync } from "../japanese/japanese-tokenizer.js";
 
 import { loadHighlightWordIndexes } from "./word-index-sync.js";
 
@@ -42,9 +40,7 @@ export function findKnownRawMatchesInText(text: string): AnkiTextMatch[] {
 }
 
 export function collectSubtitleCandidates(text: string): string[] {
-    const analysis = getJapaneseAnalysisSync(text);
-    const tokens = analysis ? null : tokenizeJapaneseTextSync(text);
-    const spans = analysis?.spans ?? (tokens ? buildJapaneseHighlightSpans(tokens) : []);
+    const spans = getLexicalAnalysis(text)?.spans ?? [];
     return [...new Set(spans.flatMap((span) => span.candidates))];
 }
 
@@ -83,28 +79,11 @@ export function rerenderCurrentSubtitleWithAnkiHighlighter() {
     });
 }
 
-function matchSpans(spans: ReadonlyArray<Pick<HighlightSpan, "start" | "end" | "candidates">>): AnkiTextMatch[] {
-    const matches: AnkiTextMatch[] = [];
-    for (const span of spans) {
-        for (const candidate of span.candidates) {
-            const status = ankiRuntimeWordStatusMap.get(candidate)?.status;
-            if (!status || status === "unknown") continue;
-            matches.push({ start: span.start, end: span.end, status });
-            break;
-        }
-    }
-    return resolveOverlappingAnkiMatches(matches);
-}
-
 export function findAnkiMatchesInText(text: string): AnkiTextMatch[] {
-    const source = String(text || "");
-    const analysis = getJapaneseAnalysisSync(source);
-    if (analysis) return matchSpans(analysis.spans);
-
-    const tokens = tokenizeJapaneseTextSync(source);
-    return tokens
-        ? matchSpans(buildJapaneseHighlightSpans(tokens))
-        : resolveOverlappingAnkiMatches(findKnownRawMatchesInText(source));
+    const analysis = getLexicalAnalysis(text);
+    return analysis
+        ? resolveLexicalMatches(text, analysis)
+        : resolveOverlappingAnkiMatches(findKnownRawMatchesInText(text));
 }
 
 export function isLearnedAnkiStatusForComprehension(status: AnkiWordStatus | undefined): boolean {
@@ -116,40 +95,25 @@ export interface UnknownCountOptions {
 }
 
 const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
-const KANA_CONTENT_POS = new Set(["名詞", "動詞", "形容詞", "副詞", "感動詞", "連体詞"]);
-const KANA_SKIP_DETAIL = new Set(["非自立", "接尾", "代名詞", "数"]);
-const KANA_STOP_LEMMAS = new Set(["する", "いる", "ある", "なる", "できる", "いく", "くる", "こと", "もの", "ん", "よう", "ため", "そう"]);
+export function getUnknownKanjiTokenCountForText(
+    text: string, { includeKanaWords = false }: UnknownCountOptions = {}
+): number | null {
+    const analysis = getLexicalAnalysis(text);
+    if (!analysis) return null;
+    if (analysis.tokens.some(({ role, surface }) => role === "uncertain"
+        && (isKanjiContainingToken(surface) || KANA_ONLY.test(surface)))) return null;
+    const matches = resolveLexicalMatches(text, analysis, true);
+    const learned = matches.filter((match) => isLearnedAnkiStatusForComprehension(match.status));
 
-function isCountableKanaToken(token: JapaneseToken): boolean {
-    return KANA_CONTENT_POS.has(token.pos || "")
-        && !KANA_SKIP_DETAIL.has(token.pos_detail_1 || "")
-        && !KANA_STOP_LEMMAS.has(token.basic_form || token.surface_form || "");
-}
-
-export function getUnknownKanjiTokenCountForText(text: string, { includeKanaWords = false }: UnknownCountOptions = {}): number {
-    const source = String(text || "");
-    const analysis = getJapaneseAnalysisSync(source);
-    const fallbackTokens = analysis ? null : tokenizeJapaneseTextSync(source);
-    if (!analysis && !fallbackTokens) return 0;
-
-    const tokens = analysis?.tokens ?? (fallbackTokens ?? []).map((token) => ({
-        surface: token.surface_form || "",
-        start: getTokenStart(token),
-        end: getTokenEnd(token),
-        content: includeKanaWords && isCountableKanaToken(token)
-    }));
-    const spans = analysis?.spans ?? buildJapaneseHighlightSpans(fallbackTokens ?? []);
-    const learnedMatches = matchSpans(spans).filter((match) => isLearnedAnkiStatusForComprehension(match.status));
-
-    return tokens.filter(({ surface, start, end, content }) =>
-        (isKanjiContainingToken(surface) || (includeKanaWords && content && KANA_ONLY.test(surface.normalize("NFKC"))))
-        && !learnedMatches.some((match) => match.start <= start && match.end >= end)
+    return analysis.tokens.filter(({ surface, start, end, content }) =>
+        content && (isKanjiContainingToken(surface) || (includeKanaWords && KANA_ONLY.test(surface.normalize("NFKC"))))
+        && !learned.some((match) => match.start <= start && match.end >= end)
     ).length;
 }
 
 export const ankiSubtitleHighlighter = {
     canAnalyze(text: string) {
-        return Boolean(japaneseTokenizerInstanceState.value || getJapaneseAnalysisSync(text));
+        return Boolean(getLexicalAnalysis(text));
     },
 
     get enabled() {

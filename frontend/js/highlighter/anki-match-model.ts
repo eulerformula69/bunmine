@@ -1,109 +1,95 @@
-import { AnkiTextMatch,HighlightSpan,normalizeHighlightWord } from "./word-status-store.js";
-
-import { JapaneseToken } from "../types/runtime-types.js";
+import type { LexicalUnit } from "../japanese/lexical-unit.js";
+import { AnkiTextMatch, HighlightSpan, normalizeHighlightWord } from "./word-status-store.js";
 
 const CHAIN_PARTICLES = new Set(["て", "で", "たら", "ても", "でも", "ば"]);
-const CHAIN_TAIL_VERBS = new Set(["しまう", "ちゃう", "いる", "ある", "くれる", "もらう", "くださる"]);
 const MAX_PHRASE_TOKENS = 8;
 
 function candidatesFor(...values: unknown[]): string[] {
     return [...new Set(values.map(normalizeHighlightWord).filter((value) => value && value !== "*"))];
 }
 
-export function getTokenStart(token: JapaneseToken): number {
-    return token.start ?? Math.max(0, Number(token.word_position || 1) - 1);
+function isChainTail(unit: LexicalUnit): boolean {
+    return unit.role === "auxiliary"
+        || (unit.role === "particle" && CHAIN_PARTICLES.has(unit.surface))
+        || (unit.role === "suffix" && (unit.pos?.[0] === "動詞" || unit.pos?.[1] === "動詞的"));
 }
 
-export function getTokenEnd(token: JapaneseToken): number {
-    return token.end ?? getTokenStart(token) + (token.surface_form || "").length;
+export function isDiscourseEnding(head: LexicalUnit, tail: LexicalUnit): boolean {
+    return tail.role === "particle" && tail.pos?.[1] === "終助詞"
+        && (head.role === "interjection" || head.pos?.[0] === "副詞");
 }
 
-export function getJapaneseTokenCandidates(token: JapaneseToken): string[] {
-    return candidatesFor(token.surface_form, token.basic_form);
-}
-
-export function isVerbChainTailToken(token: JapaneseToken): boolean {
-    return token.pos === "助動詞"
-        || (token.pos === "助詞" && CHAIN_PARTICLES.has(token.surface_form || ""))
-        || (token.pos === "動詞" && (CHAIN_TAIL_VERBS.has(token.basic_form || "") || token.pos_detail_1 === "接尾"));
-}
-
-function getVerbChainEndIndex(tokens: JapaneseToken[], index: number): number {
-    let end = index;
-    while (end + 1 < tokens.length
-        && getTokenEnd(tokens[end]) === getTokenStart(tokens[end + 1])
-        && isVerbChainTailToken(tokens[end + 1])) {
+function chainEnd(units: LexicalUnit[], start: number): number {
+    let end = start;
+    while (end + 1 < units.length && units[end].end === units[end + 1].start && isChainTail(units[end + 1])) {
         end += 1;
     }
     return end;
 }
 
-function makeSpan(tokens: JapaneseToken[], start: number, end: number, candidates: string[]): HighlightSpan {
+function makeSpan(units: LexicalUnit[], start: number, end: number, candidates: string[]): HighlightSpan {
     return {
-        start: getTokenStart(tokens[start]),
-        end: getTokenEnd(tokens[end]),
-        surface: tokens.slice(start, end + 1).map((token) => token.surface_form || "").join(""),
+        start: units[start].start,
+        end: units[end].end,
+        surface: units.slice(start, end + 1).map((unit) => unit.surface).join(""),
         candidates
     };
 }
 
-export function buildJapaneseHighlightSpans(tokens: JapaneseToken[]): HighlightSpan[] {
+export function buildLexicalHighlightSpans(units: LexicalUnit[]): HighlightSpan[] {
     const spans: HighlightSpan[] = [];
+    const chainEnds = units.map((unit, index) => unit.pos?.[0] === "動詞" ? chainEnd(units, index) : index);
 
-    for (const [index, token] of tokens.entries()) {
-        const surface = token.surface_form || "";
-        if (token.pos !== "助詞" || surface.length > 1) {
-            spans.push(makeSpan(tokens, index, index, getJapaneseTokenCandidates(token)));
-        }
+    for (const [index, unit] of units.entries()) {
+        if (unit.role === "particle" || unit.role === "nonlexical" || unit.role === "suffix") continue;
+        const { surface, lemma, normalized, variant } = unit;
+        spans.push(makeSpan(units, index, index, candidatesFor(surface, lemma, normalized, variant)));
 
-        if (token.pos !== "動詞") continue;
-        const end = getVerbChainEndIndex(tokens, index);
+        const end = chainEnds[index];
         if (end > index) {
-            const span = makeSpan(tokens, index, end, []);
-            span.candidates = candidatesFor(token.surface_form, token.basic_form, span.surface);
+            const span = makeSpan(units, index, end, []);
+            span.candidates = candidatesFor(surface, lemma, span.surface, normalized, variant);
             spans.push(span);
         }
     }
 
-    return spans.concat(buildJapanesePhraseSpans(tokens));
-}
+    for (let start = 0; start < units.length; start += 1) {
+        const head = units[start];
+        if (head.role === "particle" || head.role === "nonlexical" || head.role === "suffix") continue;
 
-export function buildJapanesePhraseSpans(tokens: JapaneseToken[]): HighlightSpan[] {
-    const spans: HighlightSpan[] = [];
+        let prefix = head.surface;
+        for (let end = start + 1; end < Math.min(units.length, start + MAX_PHRASE_TOKENS); end += 1) {
+            const unit = units[end];
+            if (unit.role === "nonlexical" || units[end - 1].end !== unit.start) break;
 
-    for (let start = 0; start < tokens.length; start += 1) {
-        let prefix = "";
-        for (let end = start; end < Math.min(tokens.length, start + MAX_PHRASE_TOKENS); end += 1) {
-            const token = tokens[end];
-            const surface = token.surface_form || "";
-            if (!surface.trim() || (end > start && getTokenEnd(tokens[end - 1]) !== getTokenStart(token))) break;
-
-            if (end > start) {
-                const exact = candidatesFor(prefix + surface);
-                const basic = token.basic_form;
-                const inflected = basic && basic !== "*" && (token.pos === "動詞" || token.pos === "形容詞");
-                const chainEnd = token.pos === "動詞" ? getVerbChainEndIndex(tokens, end) : end;
-
-                if (inflected && chainEnd === end) exact.push(...candidatesFor(prefix + basic));
-                spans.push(makeSpan(tokens, start, end, [...new Set(exact)]));
-                if (inflected && chainEnd > end) {
-                    spans.push(makeSpan(tokens, start, chainEnd, candidatesFor(prefix + basic)));
+            if (unit.role !== "particle" || isDiscourseEnding(head, unit)) {
+                const exact = candidatesFor(prefix + unit.surface);
+                const inflected = unit.pos?.[0] === "動詞" || unit.pos?.[0] === "形容詞"
+                    ? candidatesFor(unit.lemma && prefix + unit.lemma, unit.normalized && prefix + unit.normalized)
+                    : [];
+                if (chainEnds[end] > end && inflected.length) {
+                    spans.push(makeSpan(units, start, chainEnds[end], inflected));
+                } else {
+                    exact.push(...inflected);
                 }
+                spans.push(makeSpan(units, start, end, [...new Set(exact)]));
             }
-            prefix += surface;
+
+            prefix += unit.surface;
         }
     }
+
     return spans;
 }
 
-export const buildJapaneseCompoundSpans = buildJapanesePhraseSpans;
-
-export function resolveOverlappingAnkiMatches(matches: AnkiTextMatch[]): AnkiTextMatch[] {
-    const selected: AnkiTextMatch[] = [];
+export function resolveOverlappingAnkiMatches<T extends AnkiTextMatch>(matches: T[]): T[] {
+    const selected: T[] = [];
 
     for (const match of matches
         .filter((item) => item.end > item.start)
         .sort((a, b) => {
+            const priority = (b.priority ?? 0) - (a.priority ?? 0);
+            if (priority) return priority;
             const lengthDiff = (b.end - b.start) - (a.end - a.start);
             if (lengthDiff !== 0) return lengthDiff;
             return a.start - b.start;

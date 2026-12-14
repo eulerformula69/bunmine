@@ -56,6 +56,7 @@ def _report_token(token: dict) -> dict:
     pos, detail = token["pos"]
     return {
         "surface": token["surface"],
+        "role": token["role"],
         "basic": token["dict"],
         "reading": token["reading"],
         "pos": "記号" if pos in {"補助記号", "空白"} else pos,

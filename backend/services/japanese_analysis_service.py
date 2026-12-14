@@ -8,30 +8,45 @@ from backend.text_processing import normalize_key
 MAX_PHRASE_TOKENS = 8
 ORTHOGRAPHIC_VARIANTS = {"有り難う": "有難う"}
 CHAIN_PARTICLES = {"て", "で", "たら", "ても", "でも", "ば"}
-CHAIN_TAIL_VERBS = {"しまう", "ちゃう", "いる", "ある", "くれる", "もらう", "くださる",
-                    "仕舞う", "居る", "有る", "貰う", "呉れる", "下さる"}
-CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "感動詞", "連体詞"}
-STOP_LEMMAS = {"する", "いる", "ある", "なる", "できる", "いく", "くる", "こと", "もの", "ん", "よう", "ため", "そう"}
+CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞"}
 
 _tokenizer_lock = threading.Lock()
 _tokenizer = None
 
 
+def lexical_role(token: dict, previous: dict | None) -> str:
+    pos, detail = token["pos"]
+    if pos == "助詞":
+        return "particle"
+    if pos == "感動詞":
+        return "interjection"
+    if pos == "助動詞":
+        return "auxiliary"
+    if pos == "接尾辞":
+        return "suffix"
+    if detail == "非自立可能" and previous:
+        previous_pos, previous_detail = previous["pos"]
+        if (previous_pos == "助詞" and previous_detail == "接続助詞"
+                and previous["surface"] in {"て", "で"} and pos == "動詞"):
+            return "auxiliary"
+        if pos == "形容詞" and previous_pos in {"動詞", "形容詞", "助動詞"}:
+            return "auxiliary"
+        if pos == "動詞" and previous["pos_full"][2] == "サ変可能" and token["dict"] == "する":
+            return "auxiliary"
+    if detail in {"数詞", "助数詞", "代名詞"}:
+        return "nominal_function"
+    if pos in CONTENT_POS:
+        return "lexical"
+    return "nonlexical"
+
+
 def _is_tail(token: dict) -> bool:
     pos, detail = token["pos"]
     return (
-        pos == "助動詞"
+        token["role"] == "auxiliary"
         or (pos == "助詞" and token["surface"] in CHAIN_PARTICLES)
-        or (pos == "動詞" and token["dict"] in CHAIN_TAIL_VERBS and detail == "非自立可能")
-        or (pos == "形容詞" and detail == "非自立可能" and token["dict"] == "ない")
         or (pos == "接尾辞" and detail == "動詞的")
     )
-
-
-def _is_content(token: dict) -> bool:
-    pos, detail = token["pos"]
-    return (pos in CONTENT_POS and detail not in {"数詞", "助数詞", "代名詞"}
-            and not _is_tail(token) and token["dict"] not in STOP_LEMMAS)
 
 
 def candidate_keys(*values: str) -> list[str]:
@@ -67,7 +82,12 @@ def tokenize(text: str) -> tuple[dict, ...]:
                 "norm": morpheme.normalized_form(),
                 "reading": morpheme.reading_form(),
                 "pos": morpheme.part_of_speech()[:2],
+                "pos_full": morpheme.part_of_speech(),
             })
+    previous = None
+    for token in tokens:
+        token["role"] = lexical_role(token, previous if previous and previous["end"] == token["start"] else None)
+        previous = token
     return tuple(tokens)
 
 
@@ -107,6 +127,19 @@ def _phrase_spans(tokens: tuple[dict, ...]):
             prefix += surface
 
 
+def analysis_units(text: str) -> list[dict]:
+    return [
+        {
+            "surface": token["surface"], "start": token["start"], "end": token["end"],
+            "reading": token["reading"], "content": token["role"] == "lexical",
+            "lemma": token["dict"], "normalized": token["norm"],
+            "pos": token["pos_full"], "role": token["role"],
+            "variant": ORTHOGRAPHIC_VARIANTS.get(token["norm"]),
+        }
+        for token in tokenize(text)
+    ]
+
+
 @lru_cache(maxsize=2000)
 def analyze(text: str) -> dict:
     tokens = tokenize(text)
@@ -120,13 +153,4 @@ def analyze(text: str) -> dict:
             full = "".join(tail["surface"] for tail in tokens[index:end + 1])
             spans.append(_make_span(tokens, index, end, list(dict.fromkeys(candidates + candidate_keys(full)))))
     spans.extend(_phrase_spans(tokens))
-    return {
-        "tokens": [
-            {
-                "surface": token["surface"], "start": token["start"], "end": token["end"],
-                "reading": token["reading"], "content": _is_content(token),
-            }
-            for token in tokens
-        ],
-        "spans": spans,
-    }
+    return {"tokens": analysis_units(text), "spans": spans}

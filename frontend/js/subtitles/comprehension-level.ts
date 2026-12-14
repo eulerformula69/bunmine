@@ -7,7 +7,7 @@ export const SUBTITLE_COMPREHENSION_LEVELS: readonly SubtitleComprehensionLevel[
 export const DEFAULT_SUBTITLE_COMPREHENSION_MINIMUM: SubtitleComprehensionLevel = "i+1";
 
 export interface SubtitleComprehensionHighlighter {
-    getUnknownKanjiTokenCount?: (text: string) => number;
+    getUnknownKanjiTokenCount?: (text: string) => number | null;
 }
 
 export const KANJI_CONTAINING_TOKEN_RE = /[\p{Script=Han}々〆ヵヶ]/u;
@@ -27,10 +27,10 @@ export function getSubtitleComprehensionLevelFromUnknownCount(count: number): Su
 export function getSubtitleComprehensionLevel(
     text: string,
     highlighter?: SubtitleComprehensionHighlighter | null
-): SubtitleComprehensionLevel {
-    const unknownCount = highlighter?.getUnknownKanjiTokenCount?.(text) ?? 0;
+): SubtitleComprehensionLevel | null {
+    const unknownCount = highlighter?.getUnknownKanjiTokenCount?.(text);
 
-    return getSubtitleComprehensionLevelFromUnknownCount(unknownCount);
+    return unknownCount == null ? null : getSubtitleComprehensionLevelFromUnknownCount(unknownCount);
 }
 
 export function normalizeSubtitleComprehensionMinimum(

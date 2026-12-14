@@ -37,7 +37,7 @@ export interface SubtitleFrameEntry {
 export function resolveSubtitleEntry(
     entry: SubtitleFrameEntry,
     highlighter: SubtitleOverlayHighlighter | null,
-    levelFor: (text: string, highlighter: SubtitleOverlayHighlighter | null) => SubtitleComprehensionLevel,
+    levelFor: (text: string, highlighter: SubtitleOverlayHighlighter | null) => SubtitleComprehensionLevel | null,
     allowed: (level: SubtitleComprehensionLevel) => boolean
 ) {
     const display = getSubtitleDisplayText(entry.text);

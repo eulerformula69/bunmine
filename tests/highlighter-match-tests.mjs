@@ -203,6 +203,40 @@ for (const [input, expected] of [["ﾃﾚﾋﾞ", "てれび"], ["サーバー",
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0);
 }
 
+
+
+{
+    const text = "あっ、食べて仕舞った。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords();
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 1);
+    resetKnownWords("あっ", "食べる");
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0);
+    resetKnownWords("仕舞う");
+    assert.equal(context.getUnknownKanjiTokenCountForText("未解析"), null);
+}
+
+for (const [text, known, expectedMatches, unknown] of [
+    ["今日は学校に行ったよ。", ["今日", "行く", "学校に"], ["今日", "行った"], 1],
+    ["あっ、そうか。", ["あっ", "そう"], ["あっ", "そう"], 0],
+    ["あっ、そうか。", ["そうか"], ["そうか"], 0],
+    ["食べてしまった。", ["食べる", "しまう"], ["食べてしまった"], 0],
+    ["そうなの？", ["の"], [], 1],
+    ["気をつけた。", ["気をつける", "気"], ["気をつけた"], 0],
+    ["足手まとい", ["足手まとい"], ["足手まとい"], 0],
+    ["ありがとう", ["ありがとう", "とう"], ["ありがとう"], 0],
+    ["食べさせられたくなかった", ["食べる"], ["食べさせられたくなかった"], 0],
+    ["机を並べた", ["並ぶ"], [], 2],
+    ["学校、学校。", [], [], 2],
+    ["😀待ってください", ["待つ"], ["待ってください"], 0],
+    ["本を仕舞った。", ["本"], ["本"], 1],
+]) {
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords(...known);
+    assert.deepEqual(matchedTexts(text), expectedMatches, text);
+    assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), unknown, text);
+}
+
 console.log("Highlighter match tests passed");
 
 dom.window.close();
