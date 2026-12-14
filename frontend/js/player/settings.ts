@@ -74,8 +74,6 @@ export function loadSettings(): void {
     }
 
     const settings = JSON.parse(saved) as PlayerSettings;
-    const originalStyle = getSettingsInput("originalSubtitleStyle");
-    if (originalStyle) originalStyle.checked = settings.originalSubtitleStyle ?? false;
     if (settings.language) state.currentLang = settings.language;
 
     initLangSelector();
@@ -292,7 +290,6 @@ export function initSettingsAutosave(): void {
         "wordAudioField",
         "includeImageSubtitle",
         "subtitleHighlightEnabled",
-        "originalSubtitleStyle",
         "subtitleAnnotationsVisible",
         "highlightColorNew",
         "highlightColorLearning",

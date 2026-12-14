@@ -14,7 +14,6 @@ export default {
         "visuals": "表示設定",
         "subtitlesPanelTitle": "字幕",
         "vobSubError": "日本語の画像字幕（VobSub）を表示できませんでした。",
-        "originalSubtitleStyle": "字幕の元の書式を使う",
         "subtitleDisplay": "字幕",
         "subtitlesOff": "オフ",
         "subtitlesOn": "オン",

@@ -152,7 +152,6 @@ export function mapMediaCaptionsCue(
             regionId: cue.region?.id
         }
     };
-    if (cue.style) providerMetadata.style = { ...cue.style };
 
     return {
         id: cue.id || undefined,
@@ -171,11 +170,6 @@ export function mapMediaCaptionsCue(
             playResX: assCue?.playResX,
             playResY: assCue?.playResY
         }),
-        fontName: assCue?.fontName ?? readMediaCaptionsFontName(cue.style),
-        fontSize: assCue?.fontSize ?? readMediaCaptionsFontSize(cue.style),
-        primaryColor: assCue?.primaryColor ?? cue.style?.["--cue-color"],
-        bold: assCue?.bold ?? (cue.style?.["font-weight"] === "bold" || undefined),
-        italic: assCue?.italic ?? (cue.style?.["font-style"] === "italic" || undefined),
         metadata: providerMetadata
     };
 }
@@ -192,15 +186,4 @@ export function cleanMediaCaptionsAssFallbackText(text: string): string {
     return text
         .replace(/\{[^{}\r\n]*\\[^{}\r\n]*}/g, "")
         .replace(/\\i?clip\([^)]*\)/gi, "");
-}
-
-export function readMediaCaptionsFontName(style?: Readonly<Record<string, string>>): string | undefined {
-    return style?.["font-family"] || undefined;
-}
-
-export function readMediaCaptionsFontSize(style?: Readonly<Record<string, string>>): number | undefined {
-    const match = style?.["font-size"]?.match(/calc\(\s*([\d.]+)\s*\//i);
-    if (!match) return undefined;
-    const size = Number(match[1]);
-    return Number.isFinite(size) ? size : undefined;
 }

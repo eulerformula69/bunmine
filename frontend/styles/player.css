@@ -165,36 +165,6 @@ video {
   pointer-events: none;
 }
 
-#vobSubText {
-  position: absolute;
-  transform-origin: top left;
-  pointer-events: none;
-}
-
-#vobSubText .subtitle-overlay-line {
-  position: absolute;
-  display: block;
-  width: max-content;
-  max-width: none;
-  margin: 0;
-  white-space: pre;
-  font-family: "NotoSansJP", sans-serif;
-  color: transparent;
-  transform-origin: top left;
-  pointer-events: auto;
-  user-select: text;
-  cursor: text;
-}
-
-#vobSubText ::selection {
-  color: transparent;
-  background: rgba(57, 138, 255, 0.5);
-}
-
-body.subtitles-hidden #vobSubText {
-  visibility: hidden;
-}
-
 body.subtitles-hidden #vobSub,
 body.subtitles-hidden #subtitleOverlay,
 body.subtitles-hidden #comprehensionLevelBadge {

@@ -10,19 +10,11 @@ export interface MediaCaptionsAssCueMetadata {
     playResX?: number;
     playResY?: number;
     fontName?: string;
-    fontSize?: number;
-    primaryColor?: string;
-    bold?: boolean;
-    italic?: boolean;
 }
 
 export interface MediaCaptionsAssStyle {
     alignment?: number;
     fontName?: string;
-    fontSize?: number;
-    primaryColor?: string;
-    bold?: boolean;
-    italic?: boolean;
 }
 
 export interface MediaCaptionsAssTextResult {
@@ -75,10 +67,6 @@ export function extractMediaCaptionsAssMetadata(
                 styles.set(name, {
                     alignment: parseFiniteAssNumber(value("alignment")),
                     fontName: value("fontname") || undefined,
-                    fontSize: parseFiniteAssNumber(value("fontsize")),
-                    primaryColor: convertAssColorToCss(value("primarycolour")),
-                    bold: value("bold") ? Number(value("bold")) !== 0 : undefined,
-                    italic: value("italic") ? Number(value("italic")) !== 0 : undefined
                 });
             }
             continue;
@@ -113,10 +101,6 @@ export function extractMediaCaptionsAssMetadata(
             playResX,
             playResY,
             fontName: style.fontName,
-            fontSize: style.fontSize,
-            primaryColor: style.primaryColor,
-            bold: style.bold,
-            italic: style.italic
         });
     }
 
@@ -191,12 +175,4 @@ export function parseFiniteAssNumber(value: string | undefined): number | undefi
     if (!value) return undefined;
     const number = Number(value);
     return Number.isFinite(number) ? number : undefined;
-}
-
-export function convertAssColorToCss(value: string): string | undefined {
-    const source = value.trim();
-    if (!source) return undefined;
-    const hex = source.replace(/^&H/i, "").replace(/&$/, "").padStart(8, "0");
-    if (!/^[\dA-F]{8}$/i.test(hex)) return undefined;
-    return `#${hex.slice(-2)}${hex.slice(-4, -2)}${hex.slice(-6, -4)}`;
 }

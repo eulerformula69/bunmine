@@ -1,4 +1,4 @@
-import { areSubtitleAnnotationsVisible, getSubtitleDisplayText } from "./display-text.js";
+import { getSubtitleDisplayText } from "./display-text.js";
 import type { SubtitleOverlayHighlighter } from "./overlay-types.js";
 import type { SubtitleComprehensionLevel } from "./comprehension-level.js";
 import { RuntimeSubtitleCue } from "./model.js";
@@ -32,32 +32,16 @@ export interface SubtitleFrameEntry {
     index: number;
     cue?: RuntimeSubtitleCue;
     text: string;
-    paintBitmap?: () => void;
-}
-
-export function subtitlePresentation() {
-    const input = typeof document === "undefined" ? null :
-        document.querySelector<HTMLInputElement>("#originalSubtitleStyle");
-    return { original: input?.checked === true, annotations: areSubtitleAnnotationsVisible() };
 }
 
 export function resolveSubtitleEntry(
     entry: SubtitleFrameEntry,
-    policy: ReturnType<typeof subtitlePresentation>,
     highlighter: SubtitleOverlayHighlighter | null,
     levelFor: (text: string, highlighter: SubtitleOverlayHighlighter | null) => SubtitleComprehensionLevel,
     allowed: (level: SubtitleComprehensionLevel) => boolean
 ) {
-    // Without a transcription the picture is the only available representation.
-    const pictureOnly = Boolean(entry.paintBitmap && !entry.cue);
-    const display = getSubtitleDisplayText(entry.text, policy.annotations);
+    const display = getSubtitleDisplayText(entry.text);
     const ready = display && highlighter?.canAnalyze?.(display) !== false;
     const level = ready ? levelFor(display, highlighter) : null;
-    const visible = Boolean(pictureOnly || (display && (!level || allowed(level))));
-    const bitmap = pictureOnly || (policy.original && policy.annotations);
-    return {
-        display, level, visible,
-        paintBitmap: bitmap ? entry.paintBitmap : undefined,
-        useSourceStyle: policy.original && !entry.paintBitmap
-    };
+    return { display, level, visible: Boolean(display && (!level || allowed(level))) };
 }

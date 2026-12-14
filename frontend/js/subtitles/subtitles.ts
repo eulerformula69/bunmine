@@ -6,19 +6,9 @@ import { SubtitleOverlayHighlighter, SubtitleOverlayOptions } from "./overlay-ty
 import { getActiveSubtitleEntries,getActiveSubtitles,getPrimarySubtitleIndex,selectPrimarySubtitle } from "./timing.js";
 
 import { getSubtitleComprehensionLevel,shouldShowSubtitleForComprehensionLevel } from "./comprehension-level.js";
-import { resolveSubtitleEntry, subtitlePresentation, type SubtitleFrameEntry } from "./render-model.js";
+import { resolveSubtitleEntry, type SubtitleFrameEntry } from "./render-model.js";
 
 // overlay rendering
-
-let refreshBitmap: (() => void) | undefined;
-
-export function setBitmapRenderer(refresh?: () => void) {
-    refreshBitmap = refresh;
-}
-
-export function isBitmapRendererActive() {
-    return Boolean(refreshBitmap);
-}
 
 export function clearSubtitleOverlay(overlayEl: HTMLElement | null) {
     if (!overlayEl) return;
@@ -140,7 +130,6 @@ const overlayDependencies = {
 };
 
 export function renderSubtitleOverlay(options: SubtitleOverlayOptions, dependencies = overlayDependencies) {
-    if (refreshBitmap) return refreshBitmap();
     const entries = options.cues?.length
         ? options.cues.map((cue, i) => ({cue, index: options.cueIndices?.[i] ?? -1, text: cue.text}))
         : (options.texts ?? [options.text ?? ""]).filter(Boolean).map(text => ({index: -1, text}));
@@ -157,23 +146,18 @@ export function renderSubtitleFrame(
     clearSubtitleOverlay(overlay);
     updateSubtitleComprehensionBadge(null);
     if (!entries.length) return;
-    const policy = subtitlePresentation();
     const regions = new Map<string, HTMLElement>();
     const primaryIndex = getPrimarySubtitleIndex();
 
     for (const [position, entry] of entries.entries()) {
-        const {display: text, level, visible, paintBitmap, useSourceStyle} = resolveSubtitleEntry(
-            entry, policy, highlighter, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
+        const {display: text, level, visible} = resolveSubtitleEntry(
+            entry, highlighter, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
         );
         const { cue, index: cueIndex } = entry;
         if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
             updateSubtitleComprehensionBadge(level);
         }
         if (!visible) continue;
-        if (paintBitmap) {
-            paintBitmap();
-            continue;
-        }
         const alignment = Number(cue?.alignment || 2);
         const line = document.createElement("div");
         line.className = "subtitle-overlay-line";
@@ -181,7 +165,6 @@ export function renderSubtitleFrame(
         if (cueIndex >= 0) line.dataset.subtitleIndex = String(cueIndex);
         if (cueIndex === primaryIndex) line.classList.add("primary");
         if (cue?.writingMode) line.style.writingMode = cue.writingMode;
-        if (useSourceStyle) applySubtitleCueStyle(line, cue);
         renderSubtitleOverlayLine(line, text, highlighter);
 
         if (cueIndex >= 0) {
@@ -220,15 +203,6 @@ export function renderSubtitleFrame(
         }
         region.appendChild(line);
     }
-}
-
-export function applySubtitleCueStyle(line: HTMLElement, cue?: RuntimeSubtitleCue) {
-    if (!cue) return;
-    if (cue.fontName) line.style.fontFamily = `"${cue.fontName}", "NotoSansJP", sans-serif`;
-    if (cue.fontSize) line.style.fontSize = `${Math.max(0.6, Math.min(2.5, cue.fontSize / 40))}em`;
-    if (cue.primaryColor) line.style.color = cue.primaryColor;
-    if (cue.bold) line.style.fontWeight = "700";
-    if (cue.italic) line.style.fontStyle = "italic";
 }
 
 export function getSubtitleRegionKey(cue?: RuntimeSubtitleCue) {

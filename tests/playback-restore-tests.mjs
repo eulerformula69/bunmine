@@ -46,15 +46,6 @@ resolveSubtitle(new Response("1\n00:00:01,000 --> 00:00:03,000\nOld"));
 await loading;
 assert.deepEqual(state.subtitles.map(cue => cue.text), ["New"]);
 
-const style = document.getElementById("originalSubtitleStyle");
-assert.equal(style.checked, false);
-style.checked = true;
-await loadSubtitleTracks({preferVobSub: false});
-assert.equal(style.checked, true);
-style.checked = false;
-await loadSubtitleTracks({preferVobSub: true});
-assert.equal(style.checked, false);
-
 const playerUrl = "/player?serialID=23&episodeId=11&season=2";
 const playback = {
     episodeId: 303,

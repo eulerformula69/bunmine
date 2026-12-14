@@ -92,11 +92,11 @@ assert.equal(ass.cues[0].positionX, 960);
 assert.equal(ass.cues[0].positionY, 100);
 assert.equal(ass.cues[0].playResX, 1920);
 assert.equal(ass.cues[0].playResY, 1080);
-assert.equal(ass.cues[0].fontName, "Arial");
-assert.equal(ass.cues[0].fontSize, 40);
-assert.equal(ass.cues[0].primaryColor, "#FFFFFF");
-assert.equal(ass.cues[0].bold, true);
-assert.equal(ass.cues[0].italic, true);
+assert.equal(ass.cues[0].fontName, undefined);
+assert.equal(ass.cues[0].fontSize, undefined);
+assert.equal(ass.cues[0].primaryColor, undefined);
+assert.equal(ass.cues[0].bold, undefined);
+assert.equal(ass.cues[0].italic, undefined);
 assert.equal(ass.cues[0].layer, 2);
 assert.equal(ass.cues[0].style, "TopDialogue");
 assert.ok(ass.cues[0].startTime <= ass.cues[1].startTime, "provider cue order must be preserved");
@@ -148,7 +148,7 @@ assert.equal((context.normalizeMediaCaptionsAssSource(context.ordinaryAssText)),
 const ssa = await parseFixture("basic.ssa", "ssa");
 assert.equal(ssa.cues.length, 1);
 assert.equal(ssa.cues[0].text, "SSA 日本語");
-assert.equal(ssa.cues[0].fontName, "MS Gothic");
+assert.equal(ssa.cues[0].fontName, undefined);
 assert.equal(ssa.cues[0].playResX, 640);
 
 const overlapping = await parseFixture("overlap.srt", "srt");

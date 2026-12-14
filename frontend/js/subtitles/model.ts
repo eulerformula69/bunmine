@@ -20,11 +20,6 @@ export interface SubtitleCue extends SubtitleLayout {
     rawText?: string;
     layer?: number;
     style?: string;
-    fontName?: string;
-    fontSize?: number;
-    primaryColor?: string;
-    bold?: boolean;
-    italic?: boolean;
     metadata?: Readonly<Record<string, unknown>>;
 }
 
@@ -34,11 +29,6 @@ export interface RuntimeSubtitleCue extends SubtitleLayout {
     text: string;
     layer?: number;
     style?: string;
-    fontName?: string;
-    fontSize?: number;
-    primaryColor?: string;
-    bold?: boolean;
-    italic?: boolean;
     [key: string]: unknown;
 }
 
@@ -55,11 +45,6 @@ export function toRuntimeSubtitleCue(cue: SubtitleCue): RuntimeSubtitleCue {
         positionY: cue.positionY,
         playResX: cue.playResX,
         playResY: cue.playResY,
-        fontName: cue.fontName,
-        fontSize: cue.fontSize,
-        primaryColor: cue.primaryColor,
-        bold: cue.bold,
-        italic: cue.italic
     };
 }
 

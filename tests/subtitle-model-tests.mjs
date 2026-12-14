@@ -106,8 +106,8 @@ assert.equal(assResult.cues[0].alignment, 8);
 assert.equal(assResult.cues[0].positionX, 960);
 assert.equal(assResult.cues[0].positionY, 100);
 assert.equal(assResult.cues[0].playResX, 1920);
-assert.equal(assResult.cues[0].fontName, "Arial");
-assert.equal(assResult.cues[0].primaryColor, "#FFFFFF");
+assert.equal(assResult.cues[0].fontName, undefined);
+assert.equal(assResult.cues[0].primaryColor, undefined);
 
 state.subtitles = (context.toRuntimeSubtitleCues)(assResult.cues);
 assert.equal((context.getPrimarySubtitleIndex()), 1, "bottom dialogue should beat a positioned sign");

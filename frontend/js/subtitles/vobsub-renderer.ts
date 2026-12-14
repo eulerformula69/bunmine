@@ -1,16 +1,14 @@
-import type { SubtitleOverlayHighlighter } from "./overlay-types.js";
-import type { RuntimeSubtitleCue } from "./model.js";
-import { colorVobSub } from "./vobsub-colors.js";
-import { createVobSubTextLayer, type Picture } from "./vobsub-text.js";
-import { decodeVobSub } from "./vobsub.js";
+import { decodeVobSub, type parseVobSub } from "./vobsub.js";
 
-export function createVobSubRenderer(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D,
-    cues: Picture[], signal: AbortSignal) {
-    const text = createVobSubTextLayer(canvas, signal);
-    const visible = new Set<Picture>();
+type Picture = ReturnType<typeof parseVobSub>["cues"][number];
+
+export function createVobSubRenderer(canvas: HTMLCanvasElement, cues: Picture[]) {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas unavailable");
     let buffer: HTMLCanvasElement | undefined;
 
-    function paint(cue: Picture, pixels: ReturnType<typeof decodeVobSub>, first: boolean) {
+    const paint = (cue: Picture, first: boolean) => {
+        const pixels = decodeVobSub(cue);
         const image = new ImageData(pixels, cue.width, cue.height);
         if (first) {
             context.putImageData(image, cue.x, cue.y);
@@ -24,26 +22,11 @@ export function createVobSubRenderer(canvas: HTMLCanvasElement, context: CanvasR
         if (!surface) throw new Error("Canvas unavailable");
         surface.putImageData(image, 0, 0);
         context.drawImage(buffer, cue.x, cue.y);
-    }
+    };
 
-    return {
-        cues,
-        begin() {
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            visible.clear();
-        },
-        paint(id: number, subtitle: RuntimeSubtitleCue | undefined, index: number, first: boolean,
-            highlighter: SubtitleOverlayHighlighter) {
-            const cue = cues[id];
-            const pixels = decodeVobSub(cue);
-            if (subtitle) {
-                visible.add(cue);
-                const rows = text.show(cue, pixels, subtitle, index);
-                colorVobSub(cue, pixels, rows, subtitle.text, highlighter);
-            }
-            paint(cue, pixels, first);
-        },
-        finish: () => text.retain(visible),
-        clear: () => text.clear()
+    return (ids: number[]) => {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        ids.forEach((id, i) => paint(cues[id], i === 0));
+        canvas.hidden = ids.length === 0;
     };
 }

@@ -1,13 +1,7 @@
-import { overlay, video } from "../core/dom.js";
+import { video } from "../core/dom.js";
 import { state } from "../core/state.js";
 import { getAdjustedPlaybackTime } from "../player/playback-loop.js";
-import { ankiSubtitleHighlighter, rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
-import { renderSubtitleFrame, setBitmapRenderer } from "./subtitles.js";
-import { pictureLayout } from "./layout.js";
 import type { RuntimeSubtitleCue } from "./model.js";
-import type { SubtitleFrameEntry } from "./render-model.js";
-
-import type { SubtitleOverlayHighlighter } from "./overlay-types.js";
 
 type BitmapTiming = Pick<RuntimeSubtitleCue, "start" | "end">;
 
@@ -41,59 +35,27 @@ export function matchBitmapText(pictures: BitmapTiming[], subtitles: RuntimeSubt
     });
 }
 
-interface BitmapRenderer {
-    cues: (BitmapTiming & { x: number; y: number; width: number; height: number })[];
-    begin(): void;
-    paint(id: number, subtitle: RuntimeSubtitleCue | undefined, index: number, first: boolean, highlighter: SubtitleOverlayHighlighter): void;
-    finish(): void;
-    clear(): void;
-}
-
-export function bindBitmapTrack(
-    renderer: BitmapRenderer, canvas: HTMLCanvasElement, toggle: HTMLInputElement,
-    hasText: boolean, signal: AbortSignal, fail: (error: unknown) => void, usePictureLayout: boolean
+// Run the frame clock only for pictures without a transcription.
+export function bindBitmapFallback(
+    cues: BitmapTiming[], missing: number[], paint: (ids: number[]) => void,
+    signal: AbortSignal, fail: (error: unknown) => void
 ) {
-    const { cues } = renderer;
-    function matchTrack() {
-        const indices = matchBitmapText(cues, state.subtitles);
-        if (usePictureLayout) {
-            indices.forEach((index, id) => {
-                const cue = state.subtitles[index];
-                if (cue) Object.assign(cue, pictureLayout(cues[id], canvas, cue.text));
-            });
-        }
-        return indices;
-    }
-    let matches = matchTrack();
     let previous: number[] = [];
-
     function drawFrame(time: number, refresh: boolean) {
         const active: number[] = [];
-        for (let i = 0; i < cues.length && cues[i].start <= time; i++) {
-            const end = Number.isFinite(cues[i].end) ? cues[i].end : cues[i + 1]?.start ?? Infinity;
-            if (time < end) active.push(i);
+        for (const id of missing) {
+            if (cues[id].start > time) break;
+            // Even a transcribed picture ends a previous packet with no stop command.
+            const end = Number.isFinite(cues[id].end) ? cues[id].end : cues[id + 1]?.start ?? Infinity;
+            if (time < end) active.push(id);
         }
         if (!refresh && previous.length === active.length && active.every((id, i) => previous[i] === id)) return;
         previous = active;
-        renderer.begin();
-        let first = true;
-        const entries: SubtitleFrameEntry[] = active.map(id => {
-            const index = matches[id] ?? -1;
-            const cue = state.subtitles[index];
-            return {
-                index, cue, text: cue?.text ?? "",
-                paintBitmap() {
-                    renderer.paint(id, cue, index, first, ankiSubtitleHighlighter);
-                    first = false;
-                }
-            };
-        });
-        renderSubtitleFrame(overlay, entries, ankiSubtitleHighlighter);
-        renderer.finish();
+        paint(active);
     }
 
     const draw = (refresh = false) => {
-        if (canvas.hidden || signal.aborted) return;
+        if (signal.aborted) return;
         try {
             drawFrame(getAdjustedPlaybackTime(video, state.globalSubDelay), refresh);
         } catch (error) {
@@ -101,25 +63,12 @@ export function bindBitmapTrack(
         }
     };
 
-    const restoreText = () => {
-        setBitmapRenderer();
-        renderer.clear();
-        rerenderCurrentSubtitleWithAnkiHighlighter();
-    };
-    signal.addEventListener("abort", restoreText, {once: true});
-    const updateMode = () => {
-        canvas.hidden = hasText && !toggle.checked;
-        if (canvas.hidden) return restoreText();
-        setBitmapRenderer(() => draw(true));
-        draw(true);
-    };
-    toggle.addEventListener("change", updateMode, {signal});
     const syncTime = () => draw();
     for (const event of ["seeking", "seeked", "timeupdate"]) {
         video.addEventListener(event, syncTime, {signal});
     }
     document.getElementById("globalSubDelay")?.addEventListener("input", syncTime, {signal});
-    updateMode();
+    draw(true);
     // Short cues can start and end between two timeupdate events.
     if (video.requestVideoFrameCallback && !signal.aborted) {
         const frame = () => {
@@ -129,10 +78,4 @@ export function bindBitmapTrack(
         let id = video.requestVideoFrameCallback(frame);
         signal.addEventListener("abort", () => video.cancelVideoFrameCallback(id), {once: true});
     }
-    return (available: boolean) => {
-        hasText = available;
-        matches = matchTrack();
-        renderer.clear();
-        updateMode();
-    };
 }

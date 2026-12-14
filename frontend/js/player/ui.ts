@@ -133,10 +133,7 @@ export function showAddKnownBasicButtonForSelection(): void {
     const mainRect = main.getBoundingClientRect();
 
     const centerLeft = rect.left - mainRect.left + rect.width / 2;
-    const anchor = range.startContainer;
-    const picture = (anchor instanceof Element ? anchor : anchor.parentElement)?.closest(".vobsub-picture");
-    const top = picture?.getBoundingClientRect().top ?? rect.top;
-    const safeTop = Math.max(12, top - mainRect.top - 42);
+    const safeTop = Math.max(12, rect.top - mainRect.top - 42);
 
     if (addKnownBasicBtn) {
         addKnownBasicBtn.style.left = `${centerLeft}px`;

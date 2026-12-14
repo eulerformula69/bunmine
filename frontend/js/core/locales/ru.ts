@@ -14,7 +14,6 @@ export default {
         "visuals": "Визуализация",
         "subtitlesPanelTitle": "Субтитры",
         "vobSubError": "Не удалось показать японские субтитры VobSub.",
-        "originalSubtitleStyle": "Использовать исходное оформление субтитров",
         "subtitleDisplay": "Субтитры",
         "subtitlesOff": "Выкл.",
         "subtitlesOn": "Вкл.",

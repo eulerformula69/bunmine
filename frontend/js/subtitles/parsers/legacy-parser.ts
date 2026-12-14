@@ -23,11 +23,6 @@ export function fromRuntimeSubtitleCue(
         positionY: cue.positionY,
         playResX: cue.playResX,
         playResY: cue.playResY,
-        fontName: cue.fontName,
-        fontSize: cue.fontSize,
-        primaryColor: cue.primaryColor,
-        bold: cue.bold,
-        italic: cue.italic
     };
 }
 

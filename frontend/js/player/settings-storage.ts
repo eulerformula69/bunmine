@@ -30,7 +30,6 @@ export interface PlayerSettings {
 	includeImageSubtitle?: boolean;
     imageSubtitleMode?: "all" | "timed";
 	subtitleHighlightEnabled?: boolean;
-	originalSubtitleStyle?: boolean;
 	subtitleAnnotationsVisible?: boolean;
 	highlightColorNew?: string;
 	highlightColorLearning?: string;
@@ -91,7 +90,6 @@ export function collectSettings(): PlayerSettings {
 		includeImageSubtitle: getSettingsInput("includeImageSubtitle").checked,
         imageSubtitleMode: getSettingsInput("imageSubtitleMode")?.value === "timed" ? "timed" : "all",
 		subtitleHighlightEnabled: getSettingsInput("subtitleHighlightEnabled")?.checked ?? true,
-		originalSubtitleStyle: getSettingsInput("originalSubtitleStyle")?.checked ?? false,
 		subtitleAnnotationsVisible: getSettingsInput("subtitleAnnotationsVisible")?.checked ?? true,
 		highlightColorNew: getSettingsInput("highlightColorNew")?.value || "#ffcc66",
 		highlightColorLearning: getSettingsInput("highlightColorLearning")?.value || "#66ccff",

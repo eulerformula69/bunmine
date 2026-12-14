@@ -3,7 +3,7 @@ import { overlay,sidebar,timeLabel,video } from "../core/dom.js";
 
 import { getActiveSubtitleEntries,getActiveSubtitles,getCurrentSubtitle } from "../subtitles/timing.js";
 
-import { isBitmapRendererActive, renderSubtitleOverlay } from "../subtitles/subtitles.js";
+import { renderSubtitleOverlay } from "../subtitles/subtitles.js";
 
 import { state } from "../core/state.js";
 
@@ -77,8 +77,7 @@ export function createTimeupdateLoop(options: { getCurrentSubtitle?: typeof getC
 		}
 	}
 
-    // Bitmap playback has its own frame clock. Only explicit refreshes need a repaint.
-    if (!isSelectingSubtitleText && !isBitmapRendererActive()) {
+    if (!isSelectingSubtitleText) {
         render({
             overlay,
             cues: activeSubtitles,

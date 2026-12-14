@@ -1,4 +1,7 @@
-import { bindBitmapTrack } from "./bitmap-playback.js";
+import { state } from "../core/state.js";
+import { rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
+import { pictureLayout } from "./layout.js";
+import { bindBitmapFallback, matchBitmapText } from "./bitmap-playback.js";
 import { buildApiUrl } from "../core/api.js";
 import { logger } from "../core/logger.js";
 import { t } from "../core/translate.js";
@@ -11,8 +14,7 @@ let pending: AbortController | undefined;
 export function setVobSub(url?: string | null, hasText = false, usePictureLayout = true) {
     pending?.abort();
     const canvas = document.querySelector<HTMLCanvasElement>("#vobSub");
-    const toggle = document.querySelector<HTMLInputElement>("#originalSubtitleStyle");
-    if (!canvas || !toggle) return;
+    if (!canvas) return;
     canvas.hidden = true;
     if (!url) return;
 
@@ -34,21 +36,29 @@ export function setVobSub(url?: string | null, hasText = false, usePictureLayout
         return response;
     }
 
-    let refreshText: ((available: boolean) => void) | undefined;
-    Promise.all([read("").then(r => r.text()), read("?part=sub").then(r => r.arrayBuffer())])
-        .then(([index, bytes]) => {
-            if (signal.aborted) return;
+    // Wait for the text result before deciding which pictures are missing.
+    let finishText: (available: boolean) => void;
+    const ready = new Promise<boolean>(resolve => { finishText = resolve; });
+    if (!hasText) finishText!(false);
+    signal.addEventListener("abort", () => finishText(false), {once: true});
+
+    Promise.all([read("").then(r => r.text()), read("?part=sub").then(r => r.arrayBuffer()), ready])
+        .then(([index, bytes, available]) => {
+            if (signal.aborted || (available && !usePictureLayout)) return;
             const track = parseVobSub(index, new Uint8Array(bytes));
-            const context = canvas.getContext("2d");
-            if (!context) throw new Error("Canvas unavailable");
+            const matches = available ? matchBitmapText(track.cues, state.subtitles) : [];
+            const missing: number[] = [];
+            track.cues.forEach((picture, id) => {
+                const cue = state.subtitles[matches[id]];
+                if (cue) Object.assign(cue, pictureLayout(picture, track, cue.text));
+                else missing.push(id);
+            });
+            if (available) rerenderCurrentSubtitleWithAnkiHighlighter();
+            if (!missing.length) return;
             canvas.width = track.width;
             canvas.height = track.height;
-            const renderer = createVobSubRenderer(canvas, context, track.cues, signal);
-            refreshText = bindBitmapTrack(renderer, canvas, toggle, hasText, signal, fail, usePictureLayout);
+            const paint = createVobSubRenderer(canvas, track.cues);
+            bindBitmapFallback(track.cues, missing, paint, signal, fail);
         }).catch(fail);
-    return (available = hasText) => {
-        if (signal.aborted) return;
-        hasText = available;
-        refreshText?.(available);
-    };
+    return finishText!;
 }

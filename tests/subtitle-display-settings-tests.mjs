@@ -36,8 +36,6 @@ assert.equal(element("subtitleComprehensionMinimum").value, "i+3");
 assert.equal(comprehension.shouldShowSubtitleForComprehensionLevel("i+2"), false);
 assert.equal(comprehension.shouldShowSubtitleForComprehensionLevel("i+3"), true);
 
-assert.equal(element("originalSubtitleStyle").checked, false);
-element("originalSubtitleStyle").click();
 element("subtitleAnnotationsVisible").checked = false;
 element("subtitleAnnotationsVisible").dispatchEvent(new Event("change"));
 element("subtitleComprehensionCountKana").click();
@@ -45,13 +43,10 @@ element("subtitleComprehensionCountKana").click();
 await new Promise(resolve => setTimeout(resolve, 300));
 const saved = storedSettings;
 assert.equal(saved.subtitlesVisible, false);
-assert.equal(saved.originalSubtitleStyle, true);
 assert.equal(saved.subtitleAnnotationsVisible, false);
 assert.equal(saved.subtitleComprehensionMinimum, "i+3");
 assert.equal(saved.subtitleComprehensionCountKana, true);
-element("originalSubtitleStyle").checked = false;
 settings.loadSettings();
-assert.equal(element("originalSubtitleStyle").checked, true);
 assert.equal(element("subtitleComprehensionCountKana").checked, true);
 assert.equal("showComprehensionI0" in saved, false);
 

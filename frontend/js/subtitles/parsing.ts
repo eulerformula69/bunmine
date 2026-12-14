@@ -52,16 +52,6 @@ export function parseASS(data: string) {
         return parseInt(parts[0], 10) * 3600 + parseInt(parts[1], 10) * 60 + parseFloat(parts[2]);
     };
 
-    const assColorToCss = (value: unknown) => {
-        const source = String(value || "").trim();
-        if (!source) return "";
-        const hex = source.replace(/^&H/i, "").replace(/&$/, "").padStart(8, "0");
-        const blue = hex.slice(-6, -4);
-        const green = hex.slice(-4, -2);
-        const red = hex.slice(-2);
-        return `#${red}${green}${blue}`;
-    };
-
     lines.forEach((rawLine) => {
         const line = rawLine.trim();
         const sectionMatch = line.match(/^\[(.+)]$/);
@@ -85,10 +75,6 @@ export function parseASS(data: string) {
                 styles.set(name, {
                     alignment: Number(styleValue("alignment")) || 2,
                     fontName: styleValue("fontname"),
-                    fontSize: Number(styleValue("fontsize")) || 0,
-                    primaryColor: assColorToCss(styleValue("primarycolour")),
-                    bold: Number(styleValue("bold")) !== 0,
-                    italic: Number(styleValue("italic")) !== 0
                 });
             }
             return;
@@ -131,11 +117,6 @@ export function parseASS(data: string) {
                 positionY: position ? Number(position[2]) : undefined,
                 playResX,
                 playResY,
-                fontName: String(styleDefinition.fontName || ""),
-                fontSize: Number(styleDefinition.fontSize) || undefined,
-                primaryColor: String(styleDefinition.primaryColor || ""),
-                bold: Boolean(styleDefinition.bold),
-                italic: Boolean(styleDefinition.italic)
             });
         }
     });
