@@ -1,6 +1,7 @@
+import { assWritingMode } from "../layout.js";
 import { SubtitleParseError,SubtitleParseInput,SubtitleParseResult,SubtitleParser } from "../parser-types.js";
 
-import { SubtitleFormat } from "../model.js";
+import { SubtitleFormat, type SubtitleLayout } from "../model.js";
 
 import { MediaCaptionsAssCueMetadata,extractMediaCaptionsAssMetadata,extractMediaCaptionsAssText,matchMediaCaptionsAssMetadata,normalizeMediaCaptionsAssSource } from "./media-captions-ass-metadata.js";
 
@@ -101,6 +102,29 @@ export class MediaCaptionsSubtitleParser implements SubtitleParser {
     }
 }
 
+function webVttLayout(cue: MediaCaptionsLibraryCue): SubtitleLayout {
+    const vertical = cue.vertical === "rl" || cue.vertical === "lr";
+    const start = cue.align === "start" || cue.align === "left";
+    const end = cue.align === "end" || cue.align === "right";
+    const layout: SubtitleLayout = {
+        writingMode: vertical ? (cue.vertical === "rl" ? "vertical-rl" : "vertical-lr") : undefined,
+        alignment: start ? 1 : end ? 3 : 2
+    };
+    // A snapped line is a row number, never a percentage.
+    const line = !cue.snapToLines && typeof cue.line === "number" ? cue.line : undefined;
+    if (line === undefined && typeof cue.position !== "number") return layout;
+    const pos = typeof cue.position === "number" ? cue.position : start ? 0 : end ? 100 : 50;
+    const inline = cue.positionAlign === "line-left" ? 0 : cue.positionAlign === "line-right" ? 2
+        : cue.positionAlign === "center" ? 1 : start ? 0 : end ? 2 : 1;
+    const block = line === undefined || cue.lineAlign === "end" ? 2 : cue.lineAlign === "center" ? 1 : 0;
+    const rl = cue.vertical === "rl";
+    layout.alignment = vertical ? 1 + (rl ? 2 - block : block) + 3 * (2 - inline) : 1 + inline + 3 * (2 - block);
+    layout.positionX = vertical ? (rl ? 100 - (line ?? 96) : line ?? 96) : pos;
+    layout.positionY = vertical ? pos : line ?? 96;
+    layout.playResX = layout.playResY = 100;
+    return layout;
+}
+
 export function mapMediaCaptionsCue(
     cue: MediaCaptionsLibraryCue,
     format: SubtitleFormat,
@@ -139,11 +163,14 @@ export function mapMediaCaptionsCue(
         format,
         layer: assCue?.layer,
         style: assCue?.style,
-        alignment: assCue?.alignment,
-        positionX: assCue?.positionX,
-        positionY: assCue?.positionY,
-        playResX: assCue?.playResX,
-        playResY: assCue?.playResY,
+        ...(format === "vtt" ? webVttLayout(cue) : {
+            writingMode: assCue && assWritingMode(assCue.rawText, assCue.fontName),
+            alignment: assCue?.alignment,
+            positionX: assCue?.positionX,
+            positionY: assCue?.positionY,
+            playResX: assCue?.playResX,
+            playResY: assCue?.playResY
+        }),
         fontName: assCue?.fontName ?? readMediaCaptionsFontName(cue.style),
         fontSize: assCue?.fontSize ?? readMediaCaptionsFontSize(cue.style),
         primaryColor: assCue?.primaryColor ?? cue.style?.["--cue-color"],

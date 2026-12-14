@@ -9,7 +9,7 @@ import { renderSubtitles } from "./sidebar-render.js";
 import { renderSubtitleOverlay } from "./subtitles.js";
 import { setVobSub } from "./vobsub-overlay.js";
 
-type Tracks = Pick<LibraryPlaybackPayload, "subtitleUrl" | "vobSubUrl">;
+type Tracks = Pick<LibraryPlaybackPayload, "subtitleUrl" | "vobSubUrl" | "preferVobSub">;
 type TextSource = File | string;
 
 let active: AbortController | undefined;
@@ -37,7 +37,7 @@ export async function loadSubtitleTracks(input: Tracks | File = {}) {
     const { signal } = active;
     const tracks = "text" in input ? {} : input;
     const text = "text" in input ? input : tracks.subtitleUrl;
-    const refresh = setVobSub(tracks.vobSubUrl, Boolean(text));
+    const refresh = setVobSub(tracks.vobSubUrl, Boolean(text), tracks.preferVobSub);
     replaceCues([]);
     if (!text) return tracks.vobSubUrl ? "bitmap" : "none";
 

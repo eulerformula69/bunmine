@@ -1,6 +1,17 @@
 export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa" | "unknown";
 
-export interface SubtitleCue {
+export type SubtitleWritingMode = "horizontal-tb" | "vertical-rl" | "vertical-lr";
+
+export interface SubtitleLayout {
+    writingMode?: SubtitleWritingMode;
+    alignment?: number;
+    positionX?: number;
+    positionY?: number;
+    playResX?: number;
+    playResY?: number;
+}
+
+export interface SubtitleCue extends SubtitleLayout {
     id: string;
     startTime: number;
     endTime: number;
@@ -9,11 +20,6 @@ export interface SubtitleCue {
     rawText?: string;
     layer?: number;
     style?: string;
-    alignment?: number;
-    positionX?: number;
-    positionY?: number;
-    playResX?: number;
-    playResY?: number;
     fontName?: string;
     fontSize?: number;
     primaryColor?: string;
@@ -22,17 +28,12 @@ export interface SubtitleCue {
     metadata?: Readonly<Record<string, unknown>>;
 }
 
-export interface RuntimeSubtitleCue {
+export interface RuntimeSubtitleCue extends SubtitleLayout {
     start: number;
     end: number;
     text: string;
     layer?: number;
     style?: string;
-    alignment?: number;
-    positionX?: number;
-    positionY?: number;
-    playResX?: number;
-    playResY?: number;
     fontName?: string;
     fontSize?: number;
     primaryColor?: string;
@@ -48,6 +49,7 @@ export function toRuntimeSubtitleCue(cue: SubtitleCue): RuntimeSubtitleCue {
         text: cue.text,
         layer: cue.layer,
         style: cue.style,
+        writingMode: cue.writingMode,
         alignment: cue.alignment,
         positionX: cue.positionX,
         positionY: cue.positionY,

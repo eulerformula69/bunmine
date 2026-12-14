@@ -1,3 +1,4 @@
+import { pictureWritingMode } from "./layout.js";
 import { appendLineText, textGrid, type TextGrid } from "./vobsub-layout.js";
 import type { RuntimeSubtitleCue } from "./model.js";
 import type { parseVobSub } from "./vobsub.js";
@@ -109,8 +110,7 @@ export function createVobSubTextLayer(canvas: HTMLCanvasElement, signal: AbortSi
             element.style.top = picture.y + "px";
             layer.append(element);
             const lines = Array.from(subtitle.text.matchAll(/[^\n]+/g)).filter(match => match[0].trim());
-            const vertical = picture.height > picture.width * 1.25 &&
-                lines.some(match => match[0].trim().length > lines.length);
+            const vertical = pictureWritingMode(picture.width, picture.height, subtitle.text) === "vertical-rl";
             const grid = textGrid(picture.width, picture.height, vertical);
             const threshold = inkThreshold(picture);
             const bounds = lineBounds(grid, pixels, lines.length, threshold);

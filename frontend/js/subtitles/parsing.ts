@@ -1,3 +1,4 @@
+import { assWritingMode } from "./layout.js";
 import { RuntimeSubtitleCue } from "./model.js";
 // parsing
 
@@ -124,6 +125,7 @@ export function parseASS(data: string) {
                 text,
                 layer,
                 style,
+                writingMode: assWritingMode(rawText, String(styleDefinition.fontName || "")),
                 alignment,
                 positionX: position ? Number(position[1]) : undefined,
                 positionY: position ? Number(position[2]) : undefined,

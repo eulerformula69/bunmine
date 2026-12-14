@@ -58,6 +58,6 @@ export function resolveSubtitleEntry(
     return {
         display, level, visible,
         paintBitmap: bitmap ? entry.paintBitmap : undefined,
-        style: policy.original && (!entry.paintBitmap || bitmap) ? entry.cue : undefined
+        useSourceStyle: policy.original && !entry.paintBitmap
     };
 }

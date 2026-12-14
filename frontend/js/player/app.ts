@@ -1,10 +1,11 @@
+import { bindSubtitleViewport } from "../subtitles/layout.js";
 import { bindManualCardUpdate } from "./manual-card-update.js";
 import { ankiMediaController } from "./controllers.js";
 import { t } from "../core/translate.js";
 import { showToast } from "./ui.js";
 import { bindPlayerShell } from "./shell-bindings.js";
 
-import { closeSettingsBtn,controls,dropzone,multiInput,playPause,progress,settingsModal,toggleBtn,video,videoContainer,videoPickerCancelBtn,videoPickerModal,volume } from "../core/dom.js";
+import { overlay,closeSettingsBtn,controls,dropzone,multiInput,playPause,progress,settingsModal,toggleBtn,video,videoContainer,videoPickerCancelBtn,videoPickerModal,volume } from "../core/dom.js";
 
 import { handleFiles } from "../video/video.js";
 
@@ -26,6 +27,8 @@ import { refreshHighlightWords } from "./highlight-refresh.js";
 import { bindPlayerEvents } from "./event-bindings.js";
 
 import { startPlayer } from "./startup.js";
+
+bindSubtitleViewport(video, overlay);
 
 bindPlayerShell({
     video,

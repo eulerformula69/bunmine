@@ -162,10 +162,10 @@ export function renderSubtitleFrame(
     const primaryIndex = getPrimarySubtitleIndex();
 
     for (const [position, entry] of entries.entries()) {
-        const {display: text, level, visible, paintBitmap, style: cue} = resolveSubtitleEntry(
+        const {display: text, level, visible, paintBitmap, useSourceStyle} = resolveSubtitleEntry(
             entry, policy, highlighter, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel
         );
-        const cueIndex = entry.index;
+        const { cue, index: cueIndex } = entry;
         if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
             updateSubtitleComprehensionBadge(level);
         }
@@ -180,7 +180,8 @@ export function renderSubtitleFrame(
         line.classList.add(`subtitle-alignment-${alignment}`);
         if (cueIndex >= 0) line.dataset.subtitleIndex = String(cueIndex);
         if (cueIndex === primaryIndex) line.classList.add("primary");
-        applySubtitleCueStyle(line, cue);
+        if (cue?.writingMode) line.style.writingMode = cue.writingMode;
+        if (useSourceStyle) applySubtitleCueStyle(line, cue);
         renderSubtitleOverlayLine(line, text, highlighter);
 
         if (cueIndex >= 0) {
@@ -200,14 +201,22 @@ export function renderSubtitleFrame(
             });
         }
 
+        const layer = Number(cue?.layer || 0);
         const regionKey = getSubtitleRegionKey(cue);
-        let region = regions.get(regionKey);
+        const positioned = cue?.positionX !== undefined && cue.positionY !== undefined;
+        const key = positioned ? "positioned-" + position : regionKey;
+        let region = regions.get(key);
         if (!region) {
             region = document.createElement("div");
             region.className = `subtitle-overlay-region subtitle-overlay-region-${regionKey}`;
             applyPositionedSubtitleRegion(region, cue);
-            regions.set(regionKey, region);
+            regions.set(key, region);
             overlay.appendChild(region);
+        }
+        if (positioned) region.style.zIndex = String(layer);
+        else {
+            line.style.position = "relative";
+            line.style.zIndex = String(layer);
         }
         region.appendChild(line);
     }
@@ -240,7 +249,10 @@ export function applyPositionedSubtitleRegion(region: HTMLElement, cue?: Runtime
     const alignment = Number(cue.alignment || 2);
     const translateX = alignment % 3 === 1 ? "0%" : (alignment % 3 === 0 ? "-100%" : "-50%");
     const translateY = alignment >= 7 ? "0%" : (alignment >= 4 ? "-50%" : "-100%");
-    region.style.transform = `translate(${translateX}, ${translateY})`;
+    region.style.setProperty("--x", x + "cqw");
+    region.style.setProperty("--y", y + "cqh");
+    region.style.setProperty("--anchor-x", translateX);
+    region.style.setProperty("--anchor-y", translateY);
 }
 
 export function renderSubtitleOverlayLine(overlayEl: HTMLElement, text: string, highlighter: SubtitleOverlayHighlighter | null) {

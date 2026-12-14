@@ -17,6 +17,7 @@ export function fromRuntimeSubtitleCue(
         format,
         layer: cue.layer,
         style: cue.style,
+        writingMode: cue.writingMode,
         alignment: cue.alignment,
         positionX: cue.positionX,
         positionY: cue.positionY,

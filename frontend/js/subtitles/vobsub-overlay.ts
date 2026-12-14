@@ -8,7 +8,7 @@ import { parseVobSub } from "./vobsub.js";
 
 let pending: AbortController | undefined;
 
-export function setVobSub(url?: string | null, hasText = false) {
+export function setVobSub(url?: string | null, hasText = false, usePictureLayout = true) {
     pending?.abort();
     const canvas = document.querySelector<HTMLCanvasElement>("#vobSub");
     const toggle = document.querySelector<HTMLInputElement>("#originalSubtitleStyle");
@@ -44,7 +44,7 @@ export function setVobSub(url?: string | null, hasText = false) {
             canvas.width = track.width;
             canvas.height = track.height;
             const renderer = createVobSubRenderer(canvas, context, track.cues, signal);
-            refreshText = bindBitmapTrack(renderer, canvas, toggle, hasText, signal, fail);
+            refreshText = bindBitmapTrack(renderer, canvas, toggle, hasText, signal, fail, usePictureLayout);
         }).catch(fail);
     return (available = hasText) => {
         if (signal.aborted) return;

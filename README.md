@@ -91,6 +91,7 @@ The TypeScript configuration uses strict mode. The standard type check covers th
 
 ## Documentation
 
+- [Subtitle pipeline](docs/subtitle-pipeline.md)
 - [Backend architecture](docs/backend-architecture.md)
 - [Deferred mining workflow](docs/mining-candidates.md)
 

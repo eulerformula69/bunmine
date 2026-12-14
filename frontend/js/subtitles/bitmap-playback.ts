@@ -3,6 +3,7 @@ import { state } from "../core/state.js";
 import { getAdjustedPlaybackTime } from "../player/playback-loop.js";
 import { ankiSubtitleHighlighter, rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
 import { renderSubtitleFrame, setBitmapRenderer } from "./subtitles.js";
+import { pictureLayout } from "./layout.js";
 import type { RuntimeSubtitleCue } from "./model.js";
 import type { SubtitleFrameEntry } from "./render-model.js";
 
@@ -41,7 +42,7 @@ export function matchBitmapText(pictures: BitmapTiming[], subtitles: RuntimeSubt
 }
 
 interface BitmapRenderer {
-    cues: BitmapTiming[];
+    cues: (BitmapTiming & { x: number; y: number; width: number; height: number })[];
     begin(): void;
     paint(id: number, subtitle: RuntimeSubtitleCue | undefined, index: number, first: boolean, highlighter: SubtitleOverlayHighlighter): void;
     finish(): void;
@@ -50,10 +51,20 @@ interface BitmapRenderer {
 
 export function bindBitmapTrack(
     renderer: BitmapRenderer, canvas: HTMLCanvasElement, toggle: HTMLInputElement,
-    hasText: boolean, signal: AbortSignal, fail: (error: unknown) => void
+    hasText: boolean, signal: AbortSignal, fail: (error: unknown) => void, usePictureLayout: boolean
 ) {
     const { cues } = renderer;
-    let matches = matchBitmapText(cues, state.subtitles);
+    function matchTrack() {
+        const indices = matchBitmapText(cues, state.subtitles);
+        if (usePictureLayout) {
+            indices.forEach((index, id) => {
+                const cue = state.subtitles[index];
+                if (cue) Object.assign(cue, pictureLayout(cues[id], canvas, cue.text));
+            });
+        }
+        return indices;
+    }
+    let matches = matchTrack();
     let previous: number[] = [];
 
     function drawFrame(time: number, refresh: boolean) {
@@ -120,7 +131,7 @@ export function bindBitmapTrack(
     }
     return (available: boolean) => {
         hasText = available;
-        matches = matchBitmapText(cues, state.subtitles);
+        matches = matchTrack();
         renderer.clear();
         updateMode();
     };

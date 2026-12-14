@@ -69,6 +69,9 @@ assert.equal(basicVtt.cues[0].id, "intro-cue");
 assert.equal(basicVtt.cues[0].text, "日本語");
 
 const settingsVtt = await parseFixture("settings.vtt", "vtt");
+assert.equal(settingsVtt.cues[0].positionX, 20);
+assert.equal(settingsVtt.cues[0].positionY, 10);
+assert.equal(settingsVtt.cues[0].alignment, 7);
 assert.equal(settingsVtt.cues[0].id, "positioned-cue");
 assert.equal(settingsVtt.cues[0].text, "設定付き字幕");
 assert.equal(settingsVtt.cues[0].metadata.settings.line, 10);
@@ -78,6 +81,10 @@ assert.equal(settingsVtt.cues[0].metadata.settings.align, "start");
 
 const ass = await parseFixture("styled.ass", "ass");
 assert.equal(ass.cues.length, 2);
+const verticalAss = await context.parseSubtitleSource({
+    format: "ass", source: fixture("styled.ass").replace("Arial", "@Example")
+});
+assert.equal(context.toRuntimeSubtitleCues(verticalAss.cues)[0].writingMode, "vertical-rl");
 assert.equal(ass.cues[0].text, "日本語\n二行目");
 assert.match(ass.cues[0].rawText, /\\N/);
 assert.equal(ass.cues[0].alignment, 8);
