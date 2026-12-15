@@ -28,6 +28,7 @@ const reasonKeys: Record<string, TranslationKey> = {
     particle: "comprehensionParticle", auxiliary: "comprehensionAuxiliary",
     interjection: "comprehensionInterjection", grammar: "comprehensionGrammar",
     suffix: "comprehensionSuffix", nominal_function: "comprehensionNominal",
+    speaker: "comprehensionSpeaker", person_name: "comprehensionPersonName",
     nonlexical: "comprehensionNonlexical", uncertain: "comprehensionUncertain"
 };
 const statusKeys: Record<SubtitleHighlightStatus, TranslationKey> = {
@@ -54,7 +55,7 @@ function renderComprehensionDetails(panel: HTMLElement, diagnosis: VocabularyDia
         const covering: LexicalMatch[] = diagnosis.coverage.filter((candidate: LexicalMatch) => candidate.coveredUnitIndices.includes(unit.index));
         const learned: LexicalMatch | undefined = covering.find(candidate => candidate.status === "mature" || candidate.status === "young");
         const match: LexicalMatch | undefined = learned ?? covering[0] ?? diagnosis.matches.find((candidate: LexicalMatch) => candidate.first <= unit.index && candidate.last >= unit.index);
-        const status: SubtitleHighlightStatus = (unit.role === "particle" || unit.role === "auxiliary") ? "particle" : match?.status ?? "unknown";
+        const status: SubtitleHighlightStatus = (unit.role === "particle" || unit.role === "auxiliary" || unit.countReason === "speaker" || unit.countReason === "person_name") ? "particle" : match?.status ?? "unknown";
         const color = highlighter?.statusSettings?.[status]?.color;
         if (color) word.style.color = color;
         const category = document.createElement("span");

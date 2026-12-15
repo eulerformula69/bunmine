@@ -78,10 +78,16 @@
             <section class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
             <section class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section>
           </div>
+    <section class="tool-group coverage-panel" aria-labelledby="vocabularyCoverageTitle">
+      <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" aria-label="Refresh">↻</button></div>
+      <p class="muted" data-i18n="coverageHint">Young, Mature and Known Basic; lexical units including kana. i+0 is lexical coverage, not guaranteed comprehension.</p>
+      <div id="vocabularyCoverageOutput" aria-live="polite"></div>
+    </section>
         </div>
       </section>
     </div>
   </section>
+
 
   <div id="vocabularyReportModal" class="library-modal hidden">
     <section class="modal-panel vocabulary-report-panel" role="dialog" aria-modal="true" aria-labelledby="vocabularyReportTitle">

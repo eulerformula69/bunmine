@@ -93,7 +93,7 @@ export function fallbackUnits(tokens: JapaneseToken[]): LexicalUnit[] {
         units.push({
             surface, start: getTokenStart(token), end: getTokenEnd(token),
             lemma: token.basic_form && token.basic_form !== "*" ? token.basic_form : surface,
-            pos: [token.pos || "", detail],
+            pos: [token.pos || "", detail, token.pos_detail_2 || "", token.pos_detail_3 || ""],
             role, conjugation: String(token.conjugated_form || "")
         });
     }

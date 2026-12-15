@@ -61,6 +61,7 @@ export function createSeriesController(handlers: SeriesControllerHandlers) {
         seriesDetailCover.replaceChildren(coverImage(safeWebUrl(series.coverUrl || ""), series.title.slice(0, 1)));
         episodeList.replaceChildren(...episodes.map(handlers.renderEpisodeRow));
         handlers.renderFiles();
+        document.dispatchEvent(new Event("coverage-series-changed"));
         if (updateHash) history.pushState({ seriesId: series.id }, "", `#series=${encodeURIComponent(series.id)}`);
         window.scrollTo({ top: 0 });
     }
@@ -71,6 +72,7 @@ export function createSeriesController(handlers: SeriesControllerHandlers) {
         libraryHeader.classList.remove("hidden");
         document.body.classList.remove("series-route");
         currentOpenedSeriesState.value = null;
+        document.dispatchEvent(new Event("coverage-series-changed"));
         currentOpenedEpisodesState.value = [];
         if (updateHash) history.pushState({}, "", location.pathname);
     }

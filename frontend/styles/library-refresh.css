@@ -93,3 +93,43 @@ body {
 }
 @media (hover: none) { .series-card .card-action { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .series-cover { transition: none; } }
+
+.coverage-panel { margin-top: 16px; }
+.coverage-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+.coverage-card { display:flex; flex-direction:column; gap:8px; padding:16px; border:1px solid #ffffff20; border-radius:12px; margin:0; }
+.coverage-card strong { font-size:1.6rem; }
+.coverage-panel details { margin-top:16px; }
+.coverage-panel summary { cursor:pointer; padding:8px 0; }
+.coverage-panel table { width:100%; border-collapse:collapse; }
+.coverage-panel td,.coverage-panel th { padding:8px; text-align:left; border-bottom:1px solid #ffffff15; }
+
+.coverage-panel { padding:20px; min-width:0; }
+.coverage-panel .coverage-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.coverage-panel .coverage-card { background:var(--bm-surface-raised); border:0; padding:16px; }
+.coverage-card strong { font-variant-numeric:tabular-nums; }
+.coverage-purple { color:#b4a1ef; }
+.coverage-green { color:#76c8a4; }
+.coverage-gold { color:#e5bd76; }
+.coverage-card span { color:var(--bm-muted); }
+.coverage-section { margin-top:24px; padding-top:18px; border-top:1px solid var(--bm-border); }
+.coverage-section h3 { margin:0 0 14px; }
+.coverage-section h4 { margin:6px 0; font-size:1.2rem; }
+.coverage-section p { line-height:1.6; margin:10px 0 16px; }
+.coverage-stack { display:flex; height:24px; border-radius:8px; overflow:hidden; gap:2px; background:var(--bm-border); }
+.coverage-segment { flex-basis:0; min-width:0; }
+.coverage-tone-0 { background:#579c7e; }.coverage-tone-1 { background:#c6a05d; }.coverage-tone-2 { background:#c17d56; }.coverage-tone-3 { background:#aa5b68; }
+.coverage-legend { display:flex; flex-wrap:wrap; gap:8px 18px; margin:10px 0; font-size:13px; }
+.coverage-legend-item { display:inline-flex; align-items:center; gap:6px; }
+.coverage-legend-item i { width:9px; height:9px; border-radius:50%; }
+.coverage-scale { display:flex; gap:4px; margin:8px 0; }
+.coverage-scale span { flex:1; height:7px; border-radius:4px; background:var(--bm-border); }
+.coverage-comfort-0 { color:#76c8a4; }
+.coverage-comfort-1 { color:#9acb85; }
+.coverage-comfort-2 { color:#c5c879; }
+.coverage-comfort-3 { color:#e5bd76; }
+.coverage-comfort-4 { color:#e19a70; }
+.coverage-comfort-5 { color:#e17d89; }
+.coverage-scale .coverage-scale-active { background:currentColor; }
+.coverage-muted { color:var(--bm-muted); font-size:13px; }
+.coverage-section svg { display:block; width:100%; max-height:360px; color:var(--bm-muted); }
+@media(max-width:480px){.coverage-panel{padding:12px}.coverage-panel .coverage-card{padding:10px}.coverage-card strong{font-size:1.3rem}}

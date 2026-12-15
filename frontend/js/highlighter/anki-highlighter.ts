@@ -1,10 +1,9 @@
-import type { LexicalUnit } from "../japanese/lexical-unit.js";
 import { logger } from "../core/logger.js";
-import { findLexicalMatches, getLexicalAnalysis, selectLexicalHighlights, selectLexicalCoverage, type LexicalMatch } from "./lexical-matches.js";
+import { findLexicalMatches, getLexicalAnalysis, selectLexicalHighlights, selectLexicalCoverage } from "./lexical-matches.js";
 
-import { AnkiTextMatch,AnkiWordStatus,ankiRuntimeWordStatusMap,katakanaToHiragana,normalizeHighlightWord } from "./word-status-store.js";
+import { AnkiTextMatch,ankiRuntimeWordStatusMap,katakanaToHiragana,normalizeHighlightWord } from "./word-status-store.js";
 
-import { resolveOverlappingAnkiMatches } from "./anki-match-model.js";
+import { resolveOverlappingAnkiMatches, learnedIndices, speakerSpans, isPersonName, countReason, type UnknownCountOptions } from "./anki-match-model.js";
 
 
 import { loadHighlightWordIndexes } from "./word-index-sync.js";
@@ -15,7 +14,7 @@ import { renderSubtitleOverlay } from "../subtitles/subtitles.js";
 
 import { getActiveSubtitleEntries,getActiveSubtitles } from "../subtitles/timing.js";
 
-import { isKanjiContainingToken } from "../subtitles/comprehension-level.js";
+export { isLearnedAnkiStatusForComprehension, type UnknownCountOptions } from "./anki-match-model.js";
 
 import { getSubtitleHighlightSettings } from "./subtitles-highlighter.js";
 
@@ -87,33 +86,6 @@ export function findAnkiMatchesInText(text: string): AnkiTextMatch[] {
         : resolveOverlappingAnkiMatches(findKnownRawMatchesInText(text));
 }
 
-export function isLearnedAnkiStatusForComprehension(status: AnkiWordStatus | undefined): boolean {
-    return status === "young" || status === "mature";
-}
-
-export interface UnknownCountOptions {
-    includeKanaWords?: boolean;
-}
-
-const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
-function learnedIndices(matches: LexicalMatch[]): Set<number> {
-    const indices = new Set<number>();
-    for (const match of selectLexicalCoverage(matches)) {
-        if (!isLearnedAnkiStatusForComprehension(match.status)) continue;
-        for (const index of match.coveredUnitIndices) indices.add(index);
-    }
-    return indices;
-}
-
-function countReason(unit: LexicalUnit, learned: boolean, includeKanaWords: boolean): string {
-    if (unit.role !== "lexical") return unit.role;
-    if (!isKanjiContainingToken(unit.surface)) {
-        if (!KANA_ONLY.test(unit.surface.normalize("NFKC"))) return "outside-japanese-word-policy";
-        if (!includeKanaWords) return "kana-disabled";
-    }
-    return learned ? "learned" : "unknown";
-}
-
 export function getUnknownKanjiTokenCountForText(
     text: string, { includeKanaWords = false }: UnknownCountOptions = {}
 ): number | null {
@@ -121,8 +93,9 @@ export function getUnknownKanjiTokenCountForText(
     if (!analysis?.complete) return null;
 
     const learned = learnedIndices(findLexicalMatches(analysis));
+    const speakers = speakerSpans(text);
     return analysis.tokens.reduce((count, unit, index) =>
-        count + Number(countReason(unit, learned.has(index), includeKanaWords) === "unknown"), 0);
+        count + Number(countReason(unit, learned.has(index), includeKanaWords, speakers) === "unknown"), 0);
 }
 
 export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = false }: UnknownCountOptions = {}) {
@@ -131,8 +104,9 @@ export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = fa
 
     const matches = findLexicalMatches(analysis);
     const learned = learnedIndices(matches);
+    const speakers = speakerSpans(text);
     const units = analysis.tokens.map((unit, index) => ({
-        ...unit, index, countReason: countReason(unit, learned.has(index), includeKanaWords)
+        ...unit, index, countReason: countReason(unit, learned.has(index), includeKanaWords, speakers)
     }));
     const unknownUnits = units.filter((unit) => unit.countReason === "unknown");
     const uncertain = !analysis.complete;
@@ -169,7 +143,12 @@ export const ankiSubtitleHighlighter = {
     },
 
     findParticleSpans(text: string) {
-        return (getLexicalAnalysis(text)?.tokens ?? []).filter(unit => unit.role === "particle" || unit.role === "auxiliary" || unit.role === "nonlexical" && !/[\p{L}\p{N}]/u.test(unit.surface));
+        const speakers = speakerSpans(text);
+        const units = (getLexicalAnalysis(text)?.tokens ?? []).filter(unit =>
+            unit.role === "particle" || unit.role === "auxiliary" || isPersonName(unit)
+            || unit.role === "nonlexical" && !/[\p{L}\p{N}]/u.test(unit.surface));
+        return [...speakers, ...units.filter(unit => !speakers.some(span => unit.start < span.end && unit.end > span.start))]
+            .sort((a, b) => a.start - b.start);
     },
 
     findMatchesInText(text: string) {

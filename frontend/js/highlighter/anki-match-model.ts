@@ -1,5 +1,6 @@
+import { isKanjiContainingToken } from "../subtitles/comprehension-level.js";
 import type { LexicalUnit } from "../japanese/lexical-unit.js";
-import { AnkiTextMatch, normalizeHighlightWord } from "./word-status-store.js";
+import { AnkiTextMatch, AnkiWordStatus, ankiRuntimeWordStatusMap, normalizeHighlightWord } from "./word-status-store.js";
 
 export type FormKind = "exact" | "lemma" | "normalized" | "variant";
 export type MatchBasis = "word" | "conjugation" | "compound" | "verbal-noun" | "case-expression" | "discourse";
@@ -135,4 +136,108 @@ export function resolveOverlappingAnkiMatches<T extends AnkiTextMatch>(
         if (!selected.some((other) => match.start < other.end && match.end > other.start)) selected.push(match);
     }
     return selected.sort((a, b) => a.start - b.start);
+}
+
+export interface LexicalMatch extends AnkiTextMatch {
+    key: string;
+    kind: FormKind;
+    basis: CandidateSpan["basis"];
+    first: number;
+    last: number;
+    coveredUnitIndices: readonly number[];
+}
+
+const FORM_RANK = { exact: 4, lemma: 3, normalized: 2, variant: 1 };
+
+export function findLexicalMatches(analysis: { spans: CandidateSpan[] }, wordStatuses = ankiRuntimeWordStatusMap): LexicalMatch[] {
+    if (!wordStatuses.size) return [];
+    const matches: LexicalMatch[] = [];
+    for (const span of analysis.spans) {
+        for (const { key, kind } of span.forms) {
+            const status = wordStatuses.get(key)?.status;
+            if (!status || status === "unknown") continue;
+            const weakExpression = span.basis === "case-expression" && (kind === "normalized" || kind === "variant");
+            matches.push({ start: span.start, end: span.end, first: span.first, last: span.last,
+                basis: span.basis, status, key, kind, coveredUnitIndices: weakExpression ? [] : span.coveredUnitIndices });
+        }
+    }
+    return matches;
+}
+
+function compareKeys(a: string, b: string): number {
+    return a < b ? -1 : Number(a > b);
+}
+
+function evidence(match: LexicalMatch): number {
+    if (match.basis === "case-expression" || match.basis === "compound" || match.basis === "verbal-noun") {
+        return match.kind === "exact" || match.kind === "lemma" ? 3 : 1;
+    }
+    if (match.basis === "discourse") return 3;
+    return match.coveredUnitIndices.length ? 2 : 0;
+}
+
+function compareEvidence(a: LexicalMatch, b: LexicalMatch): number {
+    return evidence(b) - evidence(a)
+        || FORM_RANK[b.kind] - FORM_RANK[a.kind]
+        || a.start - b.start
+        || b.coveredUnitIndices.length - a.coveredUnitIndices.length
+        || compareKeys(a.key, b.key)
+        || Number(b.basis === "conjugation") - Number(a.basis === "conjugation")
+        || a.end - b.end
+        || compareKeys(a.basis, b.basis);
+}
+
+export function selectLexicalHighlights(matches: LexicalMatch[]): LexicalMatch[] {
+    return resolveOverlappingAnkiMatches(matches, compareEvidence);
+}
+
+export function selectLexicalCoverage(matches: LexicalMatch[]): LexicalMatch[] {
+    const byUnits = new Map<string, LexicalMatch>();
+    for (const match of matches) {
+        if (!match.coveredUnitIndices.length) continue;
+        const key = match.coveredUnitIndices.join(",");
+        const previous = byUnits.get(key);
+        if (!previous || compareEvidence(match, previous) < 0) byUnits.set(key, match);
+    }
+    return [...byUnits.values()];
+}
+
+export function isLearnedAnkiStatusForComprehension(status: AnkiWordStatus | undefined): boolean {
+    return status === "young" || status === "mature";
+}
+
+export interface UnknownCountOptions {
+    includeKanaWords?: boolean;
+}
+
+const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
+export function learnedIndices(matches: LexicalMatch[]): Set<number> {
+    const indices = new Set<number>();
+    for (const match of selectLexicalCoverage(matches)) {
+        if (!isLearnedAnkiStatusForComprehension(match.status)) continue;
+        for (const index of match.coveredUnitIndices) indices.add(index);
+    }
+    return indices;
+}
+
+// A leading parenthesized speaker label is metadata, not spoken vocabulary.
+export function speakerSpans(text: string): { start: number; end: number }[] {
+    return Array.from(text.matchAll(/^[\t \u3000]*[（(]([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・々]{1,16})[）)](?=[\t \u3000]*\S)/gmu), match => ({
+        start: match.index!, end: match.index! + match[0].length
+    }));
+}
+
+export function isPersonName(unit: LexicalUnit): boolean {
+    return !!unit.pos?.includes("固有名詞") && unit.pos.includes("人名");
+}
+
+export function countReason(unit: LexicalUnit, learned: boolean, includeKanaWords: boolean, speakers: { start: number; end: number }[]): string {
+    if (speakers.some(span => unit.start >= span.start && unit.end <= span.end)) return "speaker";
+    if (isPersonName(unit)) return "person_name";
+    if (unit.role !== "lexical") return unit.role;
+    if (!isKanjiContainingToken(unit.surface)) {
+        if (!KANA_ONLY.test(unit.surface.normalize("NFKC"))) return "outside-japanese-word-policy";
+        if (!includeKanaWords) return "kana-disabled";
+    }
+    return learned ? "learned" : "unknown";
 }

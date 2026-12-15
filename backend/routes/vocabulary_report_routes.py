@@ -5,10 +5,36 @@ from flask import Blueprint, jsonify, request, send_file
 
 from backend.api_response import error_response
 from backend.services.job_service import get_job, start_job
-from backend.services.vocabulary_report_service import VocabularyReportError, generate_vocabulary_report
+from backend.services.vocabulary_report_service import (
+    VocabularyReportError,
+    collect_coverage_cues,
+    coverage_revision,
+    generate_vocabulary_report,
+)
 from backend.settings import current_settings
 
 vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
+
+
+@vocabulary_report_bp.get("/library/series/<int:series_id>/vocabulary-coverage/revision")
+def get_coverage_revision(series_id):
+    try:
+        return jsonify(coverage_revision(current_settings(), series_id))
+    except (VocabularyReportError, OSError) as error:
+        return error_response(str(error), 409, "COVERAGE_SOURCE_UNAVAILABLE")
+
+
+@vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-coverage")
+def start_vocabulary_coverage(series_id):
+    settings = current_settings()
+
+    def worker():
+        try:
+            return collect_coverage_cues(settings, series_id)
+        except VocabularyReportError as error:
+            return {"ok": False, "error": str(error)}
+
+    return jsonify({"ok": True, "job": start_job("vocabulary-coverage", worker)}), 202
 
 
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-report")

@@ -53,6 +53,7 @@ function selectSeriesTab(button: HTMLButtonElement) {
         item.setAttribute("aria-selected", String(selected));
         item.tabIndex = selected ? 0 : -1;
     });
+    if (button.dataset.tab === "tools") document.dispatchEvent(new Event("coverage-tools-opened"));
     document.querySelectorAll(".tab-panel").forEach((panel) => {
         panel.classList.toggle("hidden", panel.id !== `${button.dataset.tab}Tab`);
     });

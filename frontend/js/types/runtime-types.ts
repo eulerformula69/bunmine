@@ -60,6 +60,8 @@ export interface JapaneseToken {
     start?: number;
     end?: number;
     pos_detail_1?: string;
+    pos_detail_2?: string;
+    pos_detail_3?: string;
     [key: string]: unknown;
 }
 

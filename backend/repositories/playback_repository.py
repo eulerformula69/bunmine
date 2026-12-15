@@ -34,6 +34,19 @@ def get_series_episode_playback(db_path: Path, series_id: int, episode: str, sea
     )
 
 
+def subtitle_tracks(conn, episode_id: int):
+    tracks = conn.execute(
+        """SELECT id, path, path LIKE '%.idx' AS bitmap FROM library_files
+           WHERE episode_id = ? AND file_type = 'subtitle' AND file_exists = 1
+           ORDER BY is_primary DESC, id""",
+        (episode_id,),
+    ).fetchall()
+    return (
+        next((track for track in tracks if not track["bitmap"]), None),
+        next((track for track in tracks if track["bitmap"]), None),
+    )
+
+
 def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
     with get_db(db_path) as conn:
         row = conn.execute(
@@ -57,14 +70,8 @@ def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
             return {"found": True, "playback": None, "error": "Video file is missing for this episode"}
 
         subtitle_file_id = row["subtitle_file_id"]
-        tracks = conn.execute(
-            """SELECT id, path LIKE '%.idx' AS bitmap FROM library_files
-               WHERE episode_id = ? AND file_type = 'subtitle' AND file_exists = 1
-               ORDER BY is_primary DESC, id""",
-            (row["episode_id"],),
-        ).fetchall()
-        bitmap = next((track for track in tracks if track["bitmap"]), None)
-        text_id = next((track["id"] for track in tracks if not track["bitmap"]), None)
+        text, bitmap = subtitle_tracks(conn, row["episode_id"])
+        text_id = text["id"] if text else None
         return {
             "found": True,
             "playback": {
