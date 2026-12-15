@@ -63,3 +63,11 @@ The response normalizer accepts older service payloads and returns the same erro
 
 The job service limits stored jobs by age and count. Active jobs remain available.
 Browser job polling has a deadline and supports cancellation. Cancellation does not undo accepted server work.
+
+## Derived data caches
+
+Separate expensive source analysis from user-dependent aggregates. Persist morphology across restarts and key it by content, format and analysis version. Anki changes must not invalidate morphology; a changed episode must not invalidate unrelated morphology.
+Validate revisions cheaply before starting jobs. Metadata checks are not content verification. Include source selection, episode membership and algorithm versions in revision keys. Check for source changes during analysis before publishing results.
+Render saved aggregates before validation and skip jobs when revisions match. Use atomic disk writes. Manual refresh may bypass aggregates while retaining morphology. Prevent duplicate work and stale responses; browser cancellation alone does not provide server-wide deduplication.
+
+Coverage currently uses JSON files under coverage-cache and browser localStorage, not SQLite aggregate storage. Validation still fetches the full word snapshot; a changed revision transfers all cues. See [Vocabulary coverage](vocabulary-coverage.md) and [UI guidelines](ui-guidelines.md).

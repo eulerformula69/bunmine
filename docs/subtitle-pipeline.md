@@ -21,3 +21,9 @@ Use one playback path for all subtitle formats. A new format supplies data to th
 ## Verify a change
 
 Run `npm run typecheck`, `npm run test:subtitles`, `node tests/playback-restore-tests.mjs` and `node tests/subtitle-display-settings-tests.mjs`. In the player, check a positioned ASS sign, overlapping layers and horizontal and vertical bitmap captions. Toggle speaker names while paused. Check the anchor, font and selection after resizing the video and switching episodes. Use a copy of the library for playback tests.
+
+## Analytics consumers
+
+Reports must reuse track selection, normalization and lexical eligibility rules rather than introduce format-specific comprehension logic. VobSub pixels are not text: analyze the associated transcription, not the IDX file. Report missing text separately from unknown vocabulary.
+Vocabulary coverage shares playback_repository.subtitle_tracks() with playback but currently parses text using pysubs2. Full parser parity remains a target. Do not claim OCR support or count bitmap-only episodes as analyzed. Analyze each cue once on a morphology cache miss.
+See [Vocabulary coverage](vocabulary-coverage.md).

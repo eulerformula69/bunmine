@@ -15,6 +15,11 @@ and a noun from a grammar marker. For example, 仕舞う is auxiliary in
 食べることにする and lexical in 不思議なこと. The player uses the role
 to decide whether the token is eligible for i+N.
 
+Both adapters must recognize pronouns (代名詞) whether exposed as a primary
+POS or a detail. Pronouns are nominal_function units: eligible for Anki
+highlighting but excluded from i+N. Preserve POS details needed to identify
+person names. Fix category-level rules rather than individual spellings.
+
 ## Candidates and matches
 
 The player generates candidates on token boundaries. It records the lookup
@@ -35,6 +40,20 @@ deterministic greedy selection by span evidence and lookup form, then
 position, lexical coverage and key. For the same dictionary form, a
 conjugation can extend the highlight. Anki status supplies the chosen
 match's color. It does not set the rank.
+
+## Subtitle colors
+
+Keep the Anki status palette consistent across the player and Anki-facing UI.
+Do not redesign status colors solely for subtitle aesthetics. The default
+unknown vocabulary color is white (#FFFFFF); grammar and symbols share a
+configurable neutral gray (#A0A0A0). Particles, auxiliaries, punctuation,
+brackets, arrows, speaker labels and recognized person names use the neutral
+color. Keep particles and auxiliaries linguistically distinct even when they
+share a color. Unknown vocabulary and neutral symbols must not be conflated.
+Known lexical spans retain their Anki status color except at neutral spans.
+
+Morphological roles, visual highlighting and comprehension coverage are
+separate concerns. A color change must not change i+N eligibility.
 
 ## Comprehension
 
@@ -60,6 +79,24 @@ Call `diagnoseSubtitleVocabulary(text, { includeKanaWords: true })` from
 lemmas, candidate matches, status, selected highlights, coverage and the
 reason each unit counts or does not count. The playback path does not build
 the diagnostic result.
+
+Speaker labels are subtitle metadata, not spoken vocabulary. Exclude them
+from i+N and render them neutrally regardless of dictionary recognition.
+Recognize leading parenthesized Japanese names with ASCII or full-width
+parentheses, including after opening quotation brackets, for example
+(祐一), （祐一）, 〈(あゆ) …〉, 《（あゆ）…》 and 「(あゆ) …」.
+Use original UTF-16 offsets for rendering and counting.
+
+Within spoken dialogue, exclude person names identified by proper-noun
+(固有名詞) and person-name (人名) POS details. Do not exclude all proper nouns:
+geographical names follow ordinary vocabulary rules. Users should not need
+Anki cards for every character to reach i+0. The diagnostic should distinguish
+speaker labels and person names from unknown vocabulary.
+
+Speaker-label detection is heuristic: short parenthesized Japanese text at
+the start of a line can be mistaken for a label. Rare or ambiguous names
+inside dialogue may not be recognized. Incomplete analysis must remain
+conservative rather than silently declaring a subtitle i+0.
 
 ## Vocabulary report
 
@@ -87,7 +124,22 @@ needed to separate homonyms. An expression dictionary or richer card fields
 would change what evidence the player can use. Unknown idioms can still count
 as separate lexical occurrences.
 
+Regression coverage should include pronouns (これ, いつ and related forms),
+particles and auxiliary endings, unknown vocabulary versus punctuation,
+speaker labels with nested opening brackets, recognized person names versus
+geographical names, and both morphology engines. Check that neutral spans
+do not change lexical coverage and that speaker metadata alone cannot raise
+i+N. Verify the TypeScript build (npm run build:ts) after changing token
+interfaces or POS fields. These are required checks, not evidence that
+all cases have already been tested.
+
 Run `npm run test:highlighter`, `npm run test:frontend` and the Python suite.
 The Python suite checks that the comparative fixture matches live Sudachi.
 The browser suite feeds those results and live Kuromoji through the player.
 See [Subtitle pipeline](subtitle-pipeline.md) for rendering checks.
+
+## Series vocabulary coverage
+
+The Tools panel is separate from the Excel report above. It uses shared lexical matches, learned indices and countReason with kana enabled. Young, mature and Known Basic count as learned; Known Basic overrides the effective status to mature. Repeated occurrences count separately. Shared rules exclude speaker labels, recognized person names and non-counting grammatical units.
+Exclude incomplete analysis rather than declaring it i+0. Aggregate occurrence and cue counts across episodes instead of averaging percentages. Distinguish lexical coverage from actual comprehension and mining candidates from guaranteed useful cards.
+See [Vocabulary coverage](vocabulary-coverage.md) for formulas, cache implementation, rating thresholds and regression checks.

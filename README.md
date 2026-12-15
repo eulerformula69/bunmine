@@ -94,6 +94,9 @@ The TypeScript configuration uses strict mode. The standard type check covers th
 - [Subtitle pipeline](docs/subtitle-pipeline.md)
 - [Backend architecture](docs/backend-architecture.md)
 - [Deferred mining workflow](docs/mining-candidates.md)
+- [Lexical analysis](docs/lexical-analysis-guidelines.md)
+- [Vocabulary coverage](docs/vocabulary-coverage.md)
+- [UI guidelines](docs/ui-guidelines.md)
 
 Generated assets, local data, `.env`, and the root `repomix-output.xml` stay outside Git.
 
