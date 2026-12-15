@@ -16,7 +16,7 @@
 <div id="main">
 
 <div id="mpToastContainer" class="mp-toast-container"></div>
-
+  <div id="selectionActions" class="selection-actions hidden" role="group">
 <button id="addKnownBasicBtn" class="add-known-basic-btn hidden" type="button" data-i18n="addToKnownBasic">
   Add to known-basic
 </button>
@@ -24,6 +24,8 @@
 <button id="addCardToDeck" class="copy-for-yomitan-btn hidden" type="button" data-i18n="saveCandidate" title="Alt+Q">
   Сохранить кандидата
 </button>
+    <button id="updateSelectionCardBtn" class="copy-for-yomitan-btn" type="button" data-i18n="updateLastCard">Update last card</button>
+  </div>
 
 <div id="settingsModal" class="hidden">
   <div class="settings-window">
@@ -289,6 +291,7 @@
   <div class="controls-row">
     <input type="range" id="progress" class="slider" value="0" min="0" max="100" step="any">
   </div>
+
   
   <div class="controls-row controls-main-row">
     <div class="control-cluster playback-controls">

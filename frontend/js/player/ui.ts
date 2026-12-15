@@ -129,30 +129,22 @@ export function showAddKnownBasicButtonForSelection(): void {
 
     state.selectedKnownBasicWord = word;
 
-    const main = document.getElementById("main")!;
-    const mainRect = main.getBoundingClientRect();
-
-    const centerLeft = rect.left - mainRect.left + rect.width / 2;
-    const safeTop = Math.max(12, rect.top - mainRect.top - 42);
-
-    if (addKnownBasicBtn) {
-        addKnownBasicBtn.style.left = `${centerLeft}px`;
-        addKnownBasicBtn.style.top = `${safeTop}px`;
-		addKnownBasicBtn.style.transform = addCardToDeck
-			? "translateX(-105%)"
-			: "translateX(-50%)";
-        addKnownBasicBtn.classList.remove("hidden");
-    }
-
-    if (addCardToDeck) {
-        addCardToDeck.style.left = `${centerLeft}px`;
-        addCardToDeck.style.top = `${safeTop}px`;
-        addCardToDeck.style.transform = "translateX(5%)";
-        addCardToDeck.classList.remove("hidden");
+    addKnownBasicBtn?.classList.remove("hidden");
+    addCardToDeck?.classList.remove("hidden");
+    const panel = document.getElementById("selectionActions");
+    if (panel) {
+        panel.classList.remove("hidden");
+        const bounds = document.getElementById("main")!.getBoundingClientRect();
+        const width = panel.offsetWidth;
+        const height = panel.offsetHeight;
+        const left = Math.max(4, Math.min(rect.left + rect.width / 2 - bounds.left - width / 2, bounds.width - width - 4));
+        panel.style.left = `${left}px`;
+        panel.style.top = `${Math.max(4, Math.min(rect.bottom - bounds.top + 8, bounds.height - height - 4))}px`;
     }
 }
 
 export function hideAddKnownBasicButton(): void {
+    document.getElementById("selectionActions")?.classList.add("hidden");
     addKnownBasicBtn?.classList.add("hidden");
     addCardToDeck?.classList.add("hidden");
     state.selectedKnownBasicWord = "";

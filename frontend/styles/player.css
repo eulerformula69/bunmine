@@ -1056,10 +1056,21 @@ body[data-subtitle-depth-drag-kind="forward"]
   background: var(--bm-surface-selected, #332644);
 }
 
-.add-known-basic-btn,
-.copy-for-yomitan-btn {
+.selection-actions {
   position: absolute;
   z-index: 999998;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 8px);
+  gap: 6px;
+}
+.selection-actions.hidden { display: none; }
+.selection-actions button[hidden] { display: none; }
+
+.add-known-basic-btn,
+.copy-for-yomitan-btn {
+  position: static;
   padding: 7px 10px;
   border: 1px solid #a97ce6;
   border-radius: 7px;

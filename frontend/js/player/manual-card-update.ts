@@ -1,3 +1,4 @@
+import { bindSelectionButtonAction } from "./selection-button.js";
 import type { AnkiMediaController } from "./anki-actions.js";
 import { fetchNoteIdsByQuery } from "../anki/notes.js";
 import { escapeAnkiSearchValue } from "../highlighter/word-index-sync.js";
@@ -6,6 +7,8 @@ export function updateManualCardButton(): void {
     const button = document.getElementById("updateLastCardBtn");
     const enabled = document.getElementById("manualCardUpdateEnabled") as HTMLInputElement | null;
     if (button) button.hidden = enabled?.checked !== true;
+    const selectionButton = document.getElementById("updateSelectionCardBtn");
+    if (selectionButton) selectionButton.hidden = enabled?.checked !== true;
 }
 
 export function bindManualCardUpdate(
@@ -16,9 +19,13 @@ export function bindManualCardUpdate(
 ): void {
     const button = document.getElementById("updateLastCardBtn") as HTMLButtonElement | null;
     document.getElementById("manualCardUpdateEnabled")?.addEventListener("change", updateManualCardButton);
-    button?.addEventListener("click", async () => {
-        if (button.disabled || button.hidden) return;
+    const selectionButton = document.getElementById("updateSelectionCardBtn") as HTMLButtonElement | null;
+    let updating = false;
+    const update = async () => {
+        if (updating || !button || button.hidden) return;
+        updating = true;
         button.disabled = true;
+        if (selectionButton) selectionButton.disabled = true;
         const pending = toast(translate("manualCardUpdating"), "info", 0);
         try {
             const snapshot = controller.buildSnapshot();
@@ -32,7 +39,11 @@ export function bindManualCardUpdate(
             toast(error instanceof Error ? error.message : String(error), "error");
         } finally {
             pending?.remove();
+            updating = false;
             button.disabled = false;
+            if (selectionButton) selectionButton.disabled = false;
         }
-    });
+    };
+    button?.addEventListener("click", update);
+    bindSelectionButtonAction(selectionButton, update);
 }

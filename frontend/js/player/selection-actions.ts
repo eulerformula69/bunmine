@@ -30,6 +30,7 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("mousedown", (e) => {
     if (
+        document.getElementById("selectionActions")?.contains(e.target as Node) ||
         addKnownBasicBtn?.contains(e.target as Node) ||
         addCardToDeck?.contains(e.target as Node)
     ) {
