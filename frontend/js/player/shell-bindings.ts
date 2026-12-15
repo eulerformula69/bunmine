@@ -91,10 +91,15 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
         controls.style.opacity = isBottom ? "1" : "0";
         controls.style.pointerEvents = isBottom ? "auto" : "none";
     });
-    videoContainer.addEventListener("mouseleave", () => {
+    const leaveVideo = () => {
         pointerOverVideo = false;
         showCursor();
-    });
+        controls.style.opacity = "0";
+        controls.style.pointerEvents = "none";
+    };
+    videoContainer.addEventListener("mouseleave", leaveVideo);
+    document.documentElement.addEventListener("mouseleave", leaveVideo);
+    window.addEventListener("blur", leaveVideo);
     videoContainer.addEventListener("mousedown", showCursor);
     video.addEventListener("play", scheduleCursorHide);
     video.addEventListener("pause", showCursor);
