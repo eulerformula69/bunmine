@@ -222,7 +222,7 @@ export function learnedIndices(matches: LexicalMatch[]): Set<number> {
 
 // A leading parenthesized speaker label is metadata, not spoken vocabulary.
 export function speakerSpans(text: string): { start: number; end: number }[] {
-    return Array.from(text.matchAll(/^[\t \u3000]*[（(]([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・々]{1,16})[）)](?=[\t \u3000]*\S)/gmu), match => ({
+    return Array.from(text.matchAll(/^[\t \u3000]*[〈《＜<「『【]*[\t \u3000]*[（(]([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・々]{1,16})[）)](?=[\t \u3000]*\S)/gmu), match => ({
         start: match.index!, end: match.index! + match[0].length
     }));
 }
