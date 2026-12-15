@@ -212,6 +212,7 @@ def test_jimaku_download_returns_filename_and_preserves_path(tmp_path, temporary
     data = response.get_json()
     subtitle_path = video_path.with_suffix(".srt")
     assert data == {
+        "ok": True,
         "found": True,
         "subtitleFileId": data["subtitleFileId"],
         "subtitleFilename": subtitle_path.name,
