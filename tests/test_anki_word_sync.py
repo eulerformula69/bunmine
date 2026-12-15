@@ -6,6 +6,7 @@ import pytest
 
 from backend.app import create_app
 from backend.http_client import ResponseTooLargeError
+from backend.services import anki_client
 from backend.services import anki_highlight_store as store
 from backend.services import anki_word_model as model
 from backend.services import anki_word_sync_service as sync
@@ -128,6 +129,43 @@ def test_failed_refresh_does_not_advance_success_clock(temporary_settings, monke
             "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"], "autoRun": True,
         }, temporary_settings)
     assert store.read_anki_highlight_settings(temporary_settings)["lastAutoRefreshAt"] == "old"
+
+
+def test_player_stale_check_keeps_cached_words_and_retries_after_connection_reset(
+    temporary_settings, monkeypatch,
+):
+    store.write_anki_highlight_settings({
+        "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"],
+        "lastAutoRefreshAt": "2020-01-01T00:00:00Z",
+    }, temporary_settings)
+    store.write_known_anki_data({"words": {"猫": {"status": "mature", "locked": True}}}, temporary_settings)
+    cached = store.read_known_anki_data(temporary_settings)
+    client = create_app(temporary_settings, initialize=False).test_client()
+
+    def reset(*_args, **_kwargs):
+        raise ConnectionResetError(10054, "Connection reset")
+
+    monkeypatch.setattr(anki_client, "post_json", reset)
+    for _ in range(2):
+        response = client.post("/known-anki-words/stale-check")
+        assert response.status_code == 200
+        assert response.json == {
+            "ok": False, "skipped": True, "reason": "Could not connect to AnkiConnect.",
+            "playerStaleCheck": True,
+        }
+        saved = store.read_anki_highlight_settings(temporary_settings)
+        assert saved["lastAutoRefreshAt"] == "2020-01-01T00:00:00Z"
+        assert saved["lastPlayerStaleCheckResult"]["skipped"]
+        assert "10054" in saved["lastAutoRefreshError"]
+        assert store.read_known_anki_data(temporary_settings) == cached
+
+    monkeypatch.setattr(anki_client, "post_json", lambda *_args, **_kwargs: {"result": []})
+    response = client.post("/known-anki-words/stale-check")
+    assert response.status_code == 200
+    assert response.json["ok"]
+    saved = store.read_anki_highlight_settings(temporary_settings)
+    assert saved["lastAutoRefreshAt"] != "2020-01-01T00:00:00Z"
+    assert saved["lastAutoRefreshError"] is None
 
 
 def test_concurrent_stale_checks_refresh_once_and_keep_both_results(temporary_settings, monkeypatch):

@@ -4,6 +4,10 @@ from backend.http_client import post_json
 from backend.text_processing import split_word_field
 
 
+class AnkiConnectionError(RuntimeError):
+    """The request could not reach AnkiConnect or get a complete response."""
+
+
 def chunked(items: list, size: int) -> Iterator[list]:
     for index in range(0, len(items), size):
         yield items[index : index + size]
@@ -15,14 +19,14 @@ def request(anki_url: str, action: str, params: dict | None = None):
             anki_url, {"action": action, "version": 6, "params": params or {}},
             timeout=60, max_bytes=16 * 1024 * 1024,
         )
-    except urllib.error.URLError as err:
+    except (urllib.error.URLError, ConnectionError) as err:
         reason = getattr(err, "reason", err)
-        raise RuntimeError(
+        raise AnkiConnectionError(
             f"Cannot reach AnkiConnect at {anki_url}. Make sure Anki is open and "
             f"AnkiConnect is installed. Details: {reason}"
         ) from err
     except TimeoutError as err:
-        raise RuntimeError(f"AnkiConnect request timed out while running {action}.") from err
+        raise AnkiConnectionError(f"AnkiConnect request timed out while running {action}.") from err
     if data.get("error"):
         raise RuntimeError(f"AnkiConnect {action} failed: {data['error']}")
     return data.get("result")

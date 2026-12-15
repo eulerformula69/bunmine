@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from backend.http_client import ResponseTooLargeError
 from backend.settings import Settings
 from backend.services.anki_client import (
+    AnkiConnectionError,
     build_deck_query as _build_deck_query,
     chunked as _chunked,
     extract_words_from_note,
@@ -358,7 +359,10 @@ def refresh_known_anki_words_if_stale(context: str = "startup", settings: Settin
         )
         return result
 
-    result = refresh_known_anki_words_auto(settings)
+    try:
+        result = refresh_known_anki_words_auto(settings)
+    except AnkiConnectionError:
+        result = {"ok": False, "skipped": True, "reason": "Could not connect to AnkiConnect."}
     result[f"{context}StaleCheck"] = True
 
     latest_settings = _read_anki_highlight_settings(settings)
