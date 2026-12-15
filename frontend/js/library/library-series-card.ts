@@ -5,7 +5,7 @@ import { lt } from "./library-i18n.js";
 import { LibraryPresentation } from "./library-presentation.js";
 import { LibrarySeriesView } from "./library-types.js";
 
-export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<void>, reportError: (error: unknown) => void) {
+export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<void>, play: () => Promise<void>, reportError: (error: unknown) => void) {
     const card = document.createElement("article");
     card.className = "series-card";
     card.tabIndex = 0;
@@ -18,8 +18,13 @@ export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<vo
     const status = LibraryPresentation.seriesStatus(item);
     card.dataset.status = status;
     const cover = el("div", "series-cover");
-    cover.append(coverImage(safeWebUrl(item.coverUrl || ""), String(item.title || "?").slice(0, 1)),
-        el("span", "card-action", lt(status === "not-started" ? "startWatching" : status === "watching" ? "continueWatching" : "open")));
+    const action = el("button", "card-action", lt(status === "not-started" ? "startWatching" : status === "watching" ? "continueWatching" : "open"));
+    action.type = "button";
+    action.addEventListener("click", (event) => {
+        event.stopPropagation();
+        play().catch(reportError);
+    });
+    cover.append(coverImage(safeWebUrl(item.coverUrl || ""), String(item.title || "?").slice(0, 1)), action);
     const body = el("div", "series-card-body");
     const state = el("p", "series-state", `${lt(status === "not-started" ? "notStarted" : status)} · `);
     const completedCount = el("span", "", completed);
@@ -38,6 +43,7 @@ export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<vo
     card.append(cover, body);
     card.addEventListener("click", () => { open().catch(reportError); });
     card.addEventListener("keydown", (event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         open().catch(reportError);

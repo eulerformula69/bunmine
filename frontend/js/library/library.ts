@@ -63,22 +63,23 @@ export function renderCatalog() {
 
 export function renderSeriesCard(item: LibrarySeriesView) {
     const status = LibraryPresentation.seriesStatus(item);
-    const open = async () => {
-        if (status === "watching") {
+    const open = () => openSeries(item.id);
+    const play = async () => {
+        if (status !== "completed") {
             const { response, data } = await libraryGetSeries(item.id);
             if (!response.ok || data.error || !data.series) throw new Error(String(data.error || lt("couldNotLoadSeries")));
             const episodes = (data.episodes || []).filter((episode) => !episode.isIgnored) as LibraryEpisodeView[];
             const series = { ...item, ...data.series, completedEpisodes: episodes.filter((episode) => episode.completed).length } as LibrarySeriesView;
             const primary = LibraryPresentation.primaryAction(series, episodes);
             const playerUrl = episodes.find((episode) => episode.id === primary.episodeId)?.playerUrl;
-            if (primary.kind === "continue" && playerUrl) {
+            if (primary.kind !== "open" && playerUrl) {
                 location.href = playerUrl;
                 return;
             }
         }
         await openSeries(item.id);
     };
-    return createSeriesCard(item, open, showError);
+    return createSeriesCard(item, open, play, showError);
 }
 
 export async function loadLibrarySeries() {

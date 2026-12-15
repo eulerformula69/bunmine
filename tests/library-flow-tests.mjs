@@ -207,14 +207,13 @@ const nextEpisodeRow = document.querySelectorAll('#episodeList .episode-row')[1]
 assert.equal(nextEpisodeRow.querySelector('a').getAttribute('href'), nextEpisodeUrl);
 nextEpisodeRow.querySelector('h3').click();
 assert.equal(navigation.href, nextEpisodeUrl);
-for (const activation of ['click', 'Enter', ' ']) {
+for (const completedEpisodes of [0, 1]) {
     navigation.href = '';
-    const card = libraryView.renderSeriesCard({id: 24, title: 'Between episodes', episodesCount: 3, completedEpisodes: 1});
-    if (activation === 'click') card.click();
-    else card.dispatchEvent(new window.KeyboardEvent('keydown', {key: activation}));
+    const card = libraryView.renderSeriesCard({id: 24, title: 'Between episodes', episodesCount: 3, completedEpisodes});
+    card.querySelector('.card-action').click();
     for (let attempt = 0; attempt < 20 && !navigation.href; attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, 5));
     }
-    assert.equal(navigation.href, nextEpisodeUrl, 'Continue opens the next episode when its saved time is zero');
+    assert.equal(navigation.href, nextEpisodeUrl, 'The playback button opens the next episode even without saved time');
 }
 dom.window.close();

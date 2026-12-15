@@ -50,7 +50,7 @@ h1,h2,h3,p { margin-top:0; }
 .progress-bar { height:4px; margin-top:10px; overflow:hidden; border-radius:99px; background:var(--line); }
 .progress-bar span { display:block; height:100%; border-radius:inherit; background:var(--accent); }
 .card-action { position:absolute; inset:auto 10px 10px; padding:10px; border-radius:9px; background:#15121ee8; color:#fff; text-align:center; font-size:13px; font-weight:500; opacity:0; transform:translateY(6px); transition:.18s ease; }
-.series-card:hover .card-action,.series-card:focus .card-action { opacity:1; transform:none; }
+.series-card:hover .card-action,.series-card:focus-within .card-action { opacity:1; transform:none; }
 .empty-state { padding:60px 20px; border:1px dashed var(--line); border-radius:var(--radius); text-align:center; color:var(--muted); }
 .series-route .library-page { width:100%; max-width:none; padding-top:24px; }
 .series-view { width:100%; margin:auto; }
