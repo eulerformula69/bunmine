@@ -13,12 +13,21 @@ def chunked(items: list, size: int) -> Iterator[list]:
         yield items[index : index + size]
 
 
+def _post(anki_url: str, action: str, params: dict | None):
+    return post_json(
+        anki_url, {"action": action, "version": 6, "params": params or {}},
+        timeout=60, max_bytes=16 * 1024 * 1024,
+    )
+
+
 def request(anki_url: str, action: str, params: dict | None = None):
     try:
-        data = post_json(
-            anki_url, {"action": action, "version": 6, "params": params or {}},
-            timeout=60, max_bytes=16 * 1024 * 1024,
-        )
+        try:
+            data = _post(anki_url, action, params)
+        except ConnectionResetError:
+            if action not in {"findNotes", "notesInfo", "cardsInfo"}:
+                raise
+            data = _post(anki_url, action, params)
     except (urllib.error.URLError, ConnectionError) as err:
         reason = getattr(err, "reason", err)
         raise AnkiConnectionError(

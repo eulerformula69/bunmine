@@ -1,4 +1,5 @@
 import { state } from "../core/state.js";
+import { logger } from "../core/logger.js";
 import { reportError } from "./toast.js";
 
 import { t } from "../core/translate.js";
@@ -42,9 +43,9 @@ export async function refreshHighlightWords() {
         showToast?.(t("ankiHighlightRefreshStatusRefreshing"), "info", 2500);
         result = await refreshKnownAnkiWordsFromAnki?.();
     } catch (err) {
-        reportError(err, {key: "toastRuntimeHighlighterFailed", duration: 8000,
-            log: "Anki highlight refresh failed:",
-            status: message => setAnkiHighlightRefreshStatus(t("ankiHighlightRefreshStatusFailed", {message}), "error")});
+        logger.error("Anki highlight refresh failed:", err);
+        const message = err instanceof Error ? err.message : String(err);
+        setAnkiHighlightRefreshStatus(t("ankiHighlightRefreshStatusFailed", { message }), "error");
         return;
     } finally {
         if (refreshBtn) {

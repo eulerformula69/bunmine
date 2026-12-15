@@ -1,3 +1,5 @@
+from backend.api_response import error_response
+from backend.services.anki_client import AnkiConnectionError
 from backend.services.anki_word_sync_service import (
     _refresh_known_anki_words_from_anki,
     _refresh_single_known_anki_word_from_anki,
@@ -171,4 +173,10 @@ def refresh_known_anki_words():
 
     payload = _merge_refresh_payload_with_saved_settings(payload)
 
-    return jsonify(_refresh_known_anki_words_from_anki(payload))
+    try:
+        return jsonify(_refresh_known_anki_words_from_anki(payload))
+    except AnkiConnectionError:
+        return error_response(
+            "AnkiConnect did not respond. Make sure Anki is open and try again.",
+            503, "ANKI_CONNECTION_FAILED",
+        )

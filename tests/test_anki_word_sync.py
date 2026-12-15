@@ -168,6 +168,35 @@ def test_player_stale_check_keeps_cached_words_and_retries_after_connection_rese
     assert saved["lastAutoRefreshError"] is None
 
 
+@pytest.mark.parametrize("recovers", [False, True])
+def test_manual_refresh_retries_connection_reset(temporary_settings, monkeypatch, recovers):
+    store.write_known_anki_data({"words": {"猫": {"status": "mature", "locked": True}}}, temporary_settings)
+    cached = store.read_known_anki_data(temporary_settings)
+    attempts = []
+
+    def post(_url, payload, **_kwargs):
+        attempts.append(payload["action"])
+        if len(attempts) == 1 or not recovers:
+            raise ConnectionResetError(10054, "Connection reset")
+        return {"result": []}
+
+    monkeypatch.setattr(anki_client, "post_json", post)
+    client = create_app(temporary_settings, initialize=False).test_client()
+    response = client.post("/known-anki-words/refresh", json={
+        "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"],
+    })
+
+    assert attempts == ["findNotes", "findNotes"]
+    if recovers:
+        assert response.status_code == 200
+        assert response.json["ok"]
+        assert store.read_anki_highlight_settings(temporary_settings)["lastManualRefreshAt"]
+    else:
+        assert response.status_code == 503
+        assert response.json["error"]["code"] == "ANKI_CONNECTION_FAILED"
+        assert store.read_known_anki_data(temporary_settings) == cached
+
+
 def test_concurrent_stale_checks_refresh_once_and_keep_both_results(temporary_settings, monkeypatch):
     store.write_anki_highlight_settings({
         "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"],
