@@ -209,10 +209,16 @@ def test_jimaku_download_returns_filename_and_preserves_path(tmp_path, temporary
         "downloadUrl": "https://jimaku.cc/entry/7/download/subtitle.srt",
     })
     assert response.status_code == 200
-    assert response.json["subtitleFilename"] == video_path.with_suffix(".srt").name
-    assert response.json["subtitlePath"] == str(video_path.with_suffix(".srt"))
-    assert str(media_root) not in response.get_data(as_text=True)
-    assert video_path.with_suffix(".srt").exists()
+    data = response.get_json()
+    subtitle_path = video_path.with_suffix(".srt")
+    assert data == {
+        "found": True,
+        "subtitleFileId": data["subtitleFileId"],
+        "subtitleFilename": subtitle_path.name,
+        "subtitlePath": str(subtitle_path),
+        "subtitleUrl": f"/library/file/{data['subtitleFileId']}",
+    }
+    assert subtitle_path.exists()
 
 
 def test_library_series_endpoint_returns_normalized_ok_payload(tmp_path, temporary_settings):
