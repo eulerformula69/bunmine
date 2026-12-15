@@ -91,6 +91,11 @@ def test_functional_roles_distinguish_particles_auxiliaries_and_interjections(cl
     ]
 
 @pytest.mark.parametrize(("text", "surface", "role"), [
+    ("これが夢だ", "これ", "nominal_function"),
+    ("いつだったろう", "いつ", "nominal_function"),
+    ("それは何だ", "それ", "nominal_function"),
+    ("どこに行く", "どこ", "nominal_function"),
+    ("誰が来る", "誰", "nominal_function"),
     ("そう思う", "そう", "lexical"),
     ("雨が降りそうだ", "そう", "grammar"),
     ("本がない", "ない", "lexical"),

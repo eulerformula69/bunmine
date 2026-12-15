@@ -119,6 +119,10 @@ export function loadSettings(): void {
         "#ffffff"
     ],
     [
+        "highlightColorParticle",
+        "#a0a0a0"
+    ],
+    [
         "highlightDeckNames",
         ""
     ],
@@ -297,6 +301,7 @@ export function initSettingsAutosave(): void {
         "highlightColorMature",
         "highlightColorSuspended",
         "highlightColorUnknown",
+        "highlightColorParticle",
         "highlightDeckNames",
         "highlightWordField",
         "ankiSentenceFields",

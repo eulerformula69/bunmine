@@ -74,7 +74,7 @@ function fallbackRole(token: JapaneseToken, previous: JapaneseToken | undefined,
             && AUXILIARY_AFTER_CONNECTIVE.has(lemma || "")) return "auxiliary";
         if (previous.pos_detail_1 === "サ変接続" && lemma === "する") return "auxiliary";
     }
-    if (NOMINAL_FUNCTION.has(detail || "")) return "nominal_function";
+    if (pos === "代名詞" || NOMINAL_FUNCTION.has(detail || "")) return "nominal_function";
     return CONTENT_POS.has(pos) ? "lexical" : "nonlexical";
 }
 

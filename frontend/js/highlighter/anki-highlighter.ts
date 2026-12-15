@@ -144,6 +144,10 @@ export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = fa
 }
 
 export const ankiSubtitleHighlighter = {
+    diagnoseVocabulary(text: string) {
+        const input = document.getElementById("subtitleComprehensionCountKana") as HTMLInputElement | null;
+        return diagnoseSubtitleVocabulary(text, { includeKanaWords: input?.checked });
+    },
     canAnalyze(text: string) {
         return Boolean(getLexicalAnalysis(text));
     },
@@ -162,6 +166,10 @@ export const ankiSubtitleHighlighter = {
             .replace(/[.,!?;:()[\]'"「」『』。、！？]/g, "");
 
         return ankiRuntimeWordStatusMap.get(normalizeHighlightWord(clean))?.status || "unknown";
+    },
+
+    findParticleSpans(text: string) {
+        return (getLexicalAnalysis(text)?.tokens ?? []).filter(unit => unit.role === "particle" || unit.role === "auxiliary" || unit.role === "nonlexical" && !/[\p{L}\p{N}]/u.test(unit.surface));
     },
 
     findMatchesInText(text: string) {

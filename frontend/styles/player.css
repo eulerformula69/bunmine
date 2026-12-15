@@ -162,7 +162,51 @@ video {
   font-weight: 700;
   line-height: 1;
   text-align: center;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.comprehension-details {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px;
+  background: rgba(22, 24, 28, .96);
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 6px;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.4;
+  overscroll-behavior: contain;
+}
+.comprehension-level-badge:hover .comprehension-details,
+.comprehension-level-badge:focus-within .comprehension-details {
+  display: block;
+}
+.comprehension-details-heading {
+  font-weight: 700;
+  padding-bottom: 8px;
+}
+.comprehension-details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 24px;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid rgba(255,255,255,.1);
+  overflow-wrap: anywhere;
+}
+.comprehension-details-row small {
+  display: block;
+  color: #b4b7bf;
+  font-size: 11px;
+}
+.comprehension-details-row > span:last-child {
+  text-align: right;
 }
 
 .comprehension-level-badge.hidden {

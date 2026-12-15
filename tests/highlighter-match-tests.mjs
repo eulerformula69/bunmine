@@ -114,6 +114,27 @@ const tokenizer = await new Promise((resolve, reject) => {
         .build((error, result) => error ? reject(error) : resolve(result));
 });
 
+{
+    const text = "これが夢だ。いつだったろう。";
+    tokenFixtures.set(text, tokenizer.tokenize(text));
+    resetKnownWords("これ", "いつ", "が");
+    assert.deepEqual(matchedTexts(text), ["これ", "いつ"]);
+    const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
+    const { fallbackUnits } = await import("../dist/esm/japanese/lexical-unit.js");
+    const tokens = fallbackUnits(tokenFixtures.get(text)).map(unit =>
+        ["これ", "いつ"].includes(unit.surface)
+            ? { ...unit, pos: ["代名詞", "*"], role: "nominal_function" }
+            : unit);
+    globalThis.fetch = async () => Response.json({ items: [{ text, tokens }] });
+    await prefetchJapaneseAnalysis([text]);
+    assert.deepEqual(matchedTexts(text), ["これ", "いつ"]);
+    const diagnostic = context.diagnoseSubtitleVocabulary(text, { includeKanaWords: true });
+    assert.equal(diagnostic.source, "sudachi");
+    for (const word of ["これ", "いつ"]) {
+        assert.equal(diagnostic.units.find(unit => unit.surface === word)?.countReason, "nominal_function");
+    }
+}
+
 for (const text of ["ありがとう", "本当にありがとうございます"]) {
     tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("とう");

@@ -1,4 +1,4 @@
-export type SubtitleHighlightStatus = "new" | "learning" | "young" | "mature" | "suspended" | "unknown";
+export type SubtitleHighlightStatus = "new" | "learning" | "young" | "mature" | "suspended" | "unknown" | "particle";
 
 export interface SubtitleHighlightStatusSetting {
     enabled: boolean;
@@ -35,8 +35,12 @@ export function getSubtitleHighlightSettings(): SubtitleHighlightSettings {
                 enabled: true,
                 color: (document.getElementById("highlightColorSuspended") as HTMLInputElement | null)?.value || "#ffde4a"
             },
+            particle: {
+                enabled: true,
+                color: (document.getElementById("highlightColorParticle") as HTMLInputElement | null)?.value || "#a0a0a0"
+            },
             unknown: {
-                enabled: false,
+                enabled: true,
                 color: (document.getElementById("highlightColorUnknown") as HTMLInputElement | null)?.value || "#ffffff"
             }
         }

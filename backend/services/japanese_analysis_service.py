@@ -66,7 +66,9 @@ def lexical_role(token: dict, previous: dict | None, before: dict | None,
             return "auxiliary"
         if pos == "動詞" and previous["pos_full"][2] == "サ変可能" and token["dict"] == "する":
             return "auxiliary"
-    if detail in {"数詞", "助数詞", "代名詞"}:
+    # Sudachi exposes pronouns as a top-level POS, unlike IPADIC.
+    # Keep them eligible for highlighting without changing the i+N policy.
+    if pos == "代名詞" or detail in {"数詞", "助数詞", "代名詞"}:
         return "nominal_function"
     if pos in CONTENT_POS:
         return "lexical"

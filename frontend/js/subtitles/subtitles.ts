@@ -1,8 +1,12 @@
 import { attachReadings } from "./readings.js";
+import { t } from "../core/translate.js";
+import type { TranslationKey } from "../core/i18n.js";
+import type { diagnoseSubtitleVocabulary } from "../highlighter/anki-highlighter.js";
+import type { LexicalMatch } from "../highlighter/lexical-matches.js";
 import { RuntimeSubtitleCue } from "./model.js";
 import { SubtitleComprehensionLevel } from "./comprehension-level.js";
 import { AnkiWordStatus } from "../highlighter/word-status-store.js";
-import { SubtitleHighlightStatusSetting } from "../highlighter/subtitles-highlighter.js";
+import { SubtitleHighlightStatus, SubtitleHighlightStatusSetting } from "../highlighter/subtitles-highlighter.js";
 import { SubtitleOverlayHighlighter, SubtitleOverlayOptions } from "./overlay-types.js";
 import { getActiveSubtitleEntries,getActiveSubtitles,getPrimarySubtitleIndex,selectPrimarySubtitle } from "./timing.js";
 
@@ -16,7 +20,59 @@ export function clearSubtitleOverlay(overlayEl: HTMLElement | null) {
     overlayEl.textContent = "";
 }
 
-export function updateSubtitleComprehensionBadge(level: SubtitleComprehensionLevel | null) {
+type VocabularyDiagnosis = ReturnType<typeof diagnoseSubtitleVocabulary>;
+const reasonKeys: Record<string, TranslationKey> = {
+    learned: "comprehensionLearned", unknown: "comprehensionUnknown",
+    "kana-disabled": "comprehensionKanaExcluded",
+    "outside-japanese-word-policy": "comprehensionOutsidePolicy",
+    particle: "comprehensionParticle", auxiliary: "comprehensionAuxiliary",
+    interjection: "comprehensionInterjection", grammar: "comprehensionGrammar",
+    suffix: "comprehensionSuffix", nominal_function: "comprehensionNominal",
+    nonlexical: "comprehensionNonlexical", uncertain: "comprehensionUncertain"
+};
+const statusKeys: Record<SubtitleHighlightStatus, TranslationKey> = {
+    mature: "highlightStatusMature", young: "highlightStatusYoung",
+    learning: "highlightStatusLearning", new: "highlightStatusNew",
+    suspended: "highlightStatusSuspended", unknown: "highlightStatusUnknown", particle: "highlightStatusParticle"
+};
+function renderComprehensionDetails(panel: HTMLElement, diagnosis: VocabularyDiagnosis, highlighter: SubtitleOverlayHighlighter | null) {
+    panel.textContent = "";
+    if (diagnosis.state !== "complete") return;
+    const heading = document.createElement("div");
+    heading.className = "comprehension-details-heading";
+    heading.textContent = t("comprehensionDetails", { count: diagnosis.unknownCount });
+    panel.appendChild(heading);
+    for (const unit of diagnosis.units) {
+        if (unit.role === "nonlexical" || !/[\p{L}\p{N}]/u.test(unit.surface)) continue;
+        const row = document.createElement("div");
+        row.className = "comprehension-details-row";
+        const word = document.createElement("span");
+        word.textContent = unit.surface;
+        const lemma = document.createElement("small");
+        if (unit.lemma && unit.lemma !== unit.surface) lemma.textContent = unit.lemma;
+        word.appendChild(lemma);
+        const covering: LexicalMatch[] = diagnosis.coverage.filter((candidate: LexicalMatch) => candidate.coveredUnitIndices.includes(unit.index));
+        const learned: LexicalMatch | undefined = covering.find(candidate => candidate.status === "mature" || candidate.status === "young");
+        const match: LexicalMatch | undefined = learned ?? covering[0] ?? diagnosis.matches.find((candidate: LexicalMatch) => candidate.first <= unit.index && candidate.last >= unit.index);
+        const status: SubtitleHighlightStatus = (unit.role === "particle" || unit.role === "auxiliary") ? "particle" : match?.status ?? "unknown";
+        const color = highlighter?.statusSettings?.[status]?.color;
+        if (color) word.style.color = color;
+        const category = document.createElement("span");
+        category.textContent = t(statusKeys[status]);
+        const reason = document.createElement("small");
+        reason.textContent = t(reasonKeys[unit.countReason] ?? "comprehensionUncertain");
+        category.appendChild(reason);
+        const contribution = document.createElement("span");
+        contribution.textContent = unit.countReason === "unknown" ? "+1" : unit.countReason === "learned" ? "0" : "—";
+        row.appendChild(word);
+        row.appendChild(category);
+        row.appendChild(contribution);
+        panel.appendChild(row);
+    }
+}
+
+export function updateSubtitleComprehensionBadge(level: SubtitleComprehensionLevel | null,
+    diagnosis?: VocabularyDiagnosis, highlighter: SubtitleOverlayHighlighter | null = null) {
     const badge = document.getElementById("comprehensionLevelBadge");
 
     if (!badge) return;
@@ -27,11 +83,30 @@ export function updateSubtitleComprehensionBadge(level: SubtitleComprehensionLev
         return;
     }
 
-    badge.textContent = level;
     badge.classList.remove("hidden");
+    if (diagnosis?.state !== "complete") {
+        badge.textContent = level;
+        badge.removeAttribute("tabindex");
+        return;
+    }
+    let label = badge.querySelector<HTMLElement>(".comprehension-details-label");
+    let panel = badge.querySelector<HTMLElement>(".comprehension-details");
+    if (!label || !panel) {
+        badge.textContent = "";
+        label = document.createElement("span");
+        label.className = "comprehension-details-label";
+        panel = document.createElement("div");
+        panel.className = "comprehension-details";
+        panel.addEventListener("click", event => event.stopPropagation());
+        badge.appendChild(label);
+        badge.appendChild(panel);
+    }
+    badge.setAttribute("tabindex", "0");
+    label.textContent = level;
+    renderComprehensionDetails(panel, diagnosis, highlighter);
 }
 
-export function getSubtitleStatusSettings(highlighter: SubtitleOverlayHighlighter | null, status: AnkiWordStatus) {
+export function getSubtitleStatusSettings(highlighter: SubtitleOverlayHighlighter | null, status: SubtitleHighlightStatus) {
     if (!highlighter || !highlighter.statusSettings) return null;
     return highlighter.statusSettings[status] || null;
 }
@@ -40,7 +115,7 @@ export function appendPlainSubtitleText(overlayEl: HTMLElement, text: string) {
     overlayEl.textContent = text || "";
 }
 
-export function appendHighlightedToken(overlayEl: HTMLElement, token: string, status: AnkiWordStatus, settings: SubtitleHighlightStatusSetting | null) {
+export function appendHighlightedToken(overlayEl: HTMLElement, token: string, status: SubtitleHighlightStatus, settings: SubtitleHighlightStatusSetting | null) {
     const span = document.createElement("span");
     span.className = `subtitle-word subtitle-word-${status || "unknown"}`;
     span.textContent = token;
@@ -85,7 +160,28 @@ export function renderHighlightedSubtitleOverlay(overlayEl: HTMLElement, text: s
 }
 
 export function renderMatchedSubtitleOverlay(overlayEl: HTMLElement, text: string, highlighter: SubtitleOverlayHighlighter) {
-    const matches = highlighter.findMatchesInText?.(text) || [];
+    const words = highlighter.findMatchesInText?.(text) || [];
+    const particles = highlighter.findParticleSpans?.(text) || [];
+    // Symbols are neutral even when morphological analysis is unavailable.
+    for (const match of text.matchAll(/[^\p{L}\p{N}\p{M}\s]+/gu)) {
+        const start = match.index!;
+        const end = start + match[0].length;
+        if (!particles.some(span => span.start < end && span.end > start)) particles.push({ start, end });
+    }
+    particles.sort((a, b) => a.start - b.start);
+    // Preserve known expression colors except at actual particle boundaries.
+    const matches: { start: number; end: number; status: SubtitleHighlightStatus }[] = [];
+    for (const word of words) {
+        let start = word.start;
+        for (const particle of particles) {
+            if (particle.end <= start || particle.start >= word.end) continue;
+            if (particle.start > start) matches.push({ ...word, start, end: particle.start });
+            start = Math.max(start, particle.end);
+        }
+        if (start < word.end) matches.push({ ...word, start });
+    }
+    matches.push(...particles.map(({ start, end }) => ({ start, end, status: "particle" as const })));
+    matches.sort((a, b) => a.start - b.start);
 
     if (!matches.length) {
         appendPlainSubtitleText(overlayEl, text);
@@ -145,8 +241,11 @@ export function renderSubtitleFrame(
         getActiveSubtitleEntries, getSubtitleComprehensionLevel, shouldShowSubtitleForComprehensionLevel } = dependencies;
     if (!overlay) return;
     clearSubtitleOverlay(overlay);
-    updateSubtitleComprehensionBadge(null);
-    if (!entries.length) return;
+    if (!entries.length) {
+        updateSubtitleComprehensionBadge(null);
+        return;
+    }
+    let badgeUpdated = false;
     const regions = new Map<string, HTMLElement>();
     const primaryIndex = getPrimarySubtitleIndex();
 
@@ -156,7 +255,8 @@ export function renderSubtitleFrame(
         );
         const { cue, index: cueIndex } = entry;
         if (cueIndex === primaryIndex || (primaryIndex < 0 && position === 0)) {
-            updateSubtitleComprehensionBadge(level);
+            updateSubtitleComprehensionBadge(level, level ? highlighter?.diagnoseVocabulary?.(text) : undefined, highlighter);
+            badgeUpdated = true;
         }
         if (!visible) continue;
         const alignment = Number(cue?.alignment || 2);
@@ -205,6 +305,7 @@ export function renderSubtitleFrame(
         }
         region.appendChild(line);
     }
+    if (!badgeUpdated) updateSubtitleComprehensionBadge(null);
 }
 
 export function getSubtitleRegionKey(cue?: RuntimeSubtitleCue) {

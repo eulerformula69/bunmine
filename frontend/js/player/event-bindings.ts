@@ -35,6 +35,7 @@ deleteVideoBtn.onclick = async () => {
 };
 
 videoContainer.addEventListener("wheel", (e) => {
+    if (e.target instanceof Element && e.target.closest(".comprehension-details")) return;
     e.preventDefault();
 
     const direction = e.deltaY > 0 ? -0.05 : 0.05;
@@ -73,6 +74,7 @@ fontSizeRange.addEventListener("input", (e) => {
     "highlightColorMature",
     "highlightColorSuspended",
     "highlightColorUnknown",
+    "highlightColorParticle",
     "subtitleComprehensionMinimum",
     "subtitleComprehensionCountKana"
 ].forEach((id) => {

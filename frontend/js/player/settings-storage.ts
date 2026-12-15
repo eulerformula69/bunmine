@@ -37,6 +37,7 @@ export interface PlayerSettings {
 	highlightColorMature?: string;
 	highlightColorSuspended?: string;
 	highlightColorUnknown?: string;
+	highlightColorParticle?: string;
 	highlightDeckNames?: string;
 	highlightWordField?: string;
 	ankiSentenceFields?: string;
@@ -97,6 +98,7 @@ export function collectSettings(): PlayerSettings {
 		highlightColorMature: getSettingsInput("highlightColorMature")?.value || "#88ff88",
 		highlightColorSuspended: getSettingsInput("highlightColorSuspended")?.value || "#999999",
 		highlightColorUnknown: getSettingsInput("highlightColorUnknown")?.value || "#ffffff",
+		highlightColorParticle: getSettingsInput("highlightColorParticle")?.value || "#a0a0a0",
 		highlightDeckNames: getSettingsInput("highlightDeckNames")?.value || "",
 		highlightWordField: getSettingsInput("highlightWordField")?.value || "Word",
 		ankiSentenceFields: getSettingsInput("ankiSentenceFields")?.value || "Sentence, Example, ExpressionSentence, Context",
