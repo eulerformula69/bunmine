@@ -41,14 +41,14 @@
 }
 
 .episode-navigation .next-episode-link {
-  background: #ded3ed;
-  color: #100d17;
+  background: var(--bm-accent-hover, #ded3ed);
+  color: var(--bm-bg, #100d17);
 }
 
-.episode-navigation a:hover { background: #332644; }
+.episode-navigation a:hover { background: var(--bm-surface-selected, #332644); }
 .episode-navigation .next-episode-link:hover { background: #fff; }
 .episode-navigation a:active { transform: scale(0.97); }
-.episode-navigation a:focus-visible { outline: 2px solid #b49ade; outline-offset: 2px; }
+.episode-navigation a:focus-visible { outline: 2px solid var(--bm-accent, #b49ade); outline-offset: 2px; }
 .episode-navigation svg { width: 16px; height: 16px; fill: currentColor; }
 
 @media (prefers-reduced-motion: reduce) {

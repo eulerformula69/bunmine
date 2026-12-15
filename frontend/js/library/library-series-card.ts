@@ -1,0 +1,46 @@
+import { el, coverImage } from "../core/elements.js";
+import { formatTime } from "../core/formatters.js";
+import { safeWebUrl } from "../core/safe-url.js";
+import { lt } from "./library-i18n.js";
+import { LibraryPresentation } from "./library-presentation.js";
+import { LibrarySeriesView } from "./library-types.js";
+
+export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<void>, reportError: (error: unknown) => void) {
+    const card = document.createElement("article");
+    card.className = "series-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "link");
+    card.setAttribute("aria-label", String(item.title));
+    card.dataset.seriesId = String(item.id);
+    const total = Number(item.episodesCount || 0);
+    const completed = Number(item.completedEpisodes || 0);
+    const progress = total ? Math.round(completed / total * 100) : 0;
+    const status = LibraryPresentation.seriesStatus(item);
+    card.dataset.status = status;
+    const cover = el("div", "series-cover");
+    cover.append(coverImage(safeWebUrl(item.coverUrl || ""), String(item.title || "?").slice(0, 1)),
+        el("span", "card-action", lt(status === "not-started" ? "startWatching" : status === "watching" ? "continueWatching" : "open")));
+    const body = el("div", "series-card-body");
+    const state = el("p", "series-state", `${lt(status === "not-started" ? "notStarted" : status)} · `);
+    const completedCount = el("span", "", completed);
+    completedCount.dataset.completedEpisodes = "";
+    const totalCount = el("span", "", total);
+    totalCount.dataset.totalEpisodes = "";
+    state.append(completedCount, "/", totalCount);
+    const progressBar = el("div", "progress-bar");
+    const progressFill = el("span");
+    progressFill.style.width = `${progress}%`;
+    progressBar.append(progressFill);
+    body.append(el("h3", "", item.title), state, progressBar);
+    if (Number(item.currentTimeSeconds || 0) > 5 && status === "watching") {
+        body.append(el("p", "continue-note", lt("continueAt", { time: formatTime(item.currentTimeSeconds, "duration") })));
+    }
+    card.append(cover, body);
+    card.addEventListener("click", () => { open().catch(reportError); });
+    card.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        open().catch(reportError);
+    });
+    return card;
+}

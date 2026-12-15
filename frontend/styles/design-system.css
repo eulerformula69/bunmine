@@ -1,0 +1,36 @@
+/* Bunmine UI foundation — shared visual tokens for library and player. */
+:root {
+  color-scheme: dark;
+  --bm-bg: #100d17;
+  --bm-surface: #191422;
+  --bm-surface-raised: #241d30;
+  --bm-surface-hover: #30253f;
+  --bm-border: #352b43;
+  --bm-border-strong: #51415f;
+  --bm-text: #f1edf7;
+  --bm-muted: #b3a8c2;
+  --bm-accent: #b49ade;
+  --bm-accent-soft: rgba(180, 154, 222, .13);
+  --bm-focus: #d9c9ef;
+  --bm-accent-hover: #ded3ed;
+  --bm-accent-text: #e7d8ff;
+  --bm-on-accent: #141322;
+  --bm-surface-selected: #332644;
+  --bm-surface-selected-hover: #432e59;
+  --bm-danger: #ff9aab;
+  --bm-radius-sm: 10px;
+  --bm-radius: 16px;
+  --bm-radius-lg: 22px;
+  --bm-shadow: 0 18px 48px rgba(0, 0, 0, .28);
+  --bm-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--bm-focus);
+  outline-offset: 3px;
+}
+:where(button, a, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
