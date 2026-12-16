@@ -155,6 +155,21 @@ function render(output: HTMLElement, { total, episodes, unique }: ReturnType<typ
     const pair=el("div","coverage-cards");
     card(pair,lt("coverageAtMostOne"),percent(total.bins[0]+total.bins[1],count));
     card(pair,lt("coverageTwoPlus"),percent(count-total.bins[0]-total.bins[1],count)); rec.append(pair);
+    const jitenNote = el("div", "coverage-jiten-note");
+    const jitenStatus = el("p", "coverage-muted", lt("coverageJitenLoading"));
+    jitenNote.append(el("h4", "", "Jiten"), jitenStatus);
+    rec.append(jitenNote);
+    const jitenTitle = currentOpenedSeriesState.value?.title;
+    if (jitenTitle) void apiJson<{ status?: string; difficulty?: number | string; uniqueWords?: number; speechSpeed?: number }>(`/library/jiten?title=${encodeURIComponent(jitenTitle)}`).then(({data}) => {
+        if (data.status !== "ok") { jitenStatus.textContent = lt(data.status === "not_found" ? "coverageJitenNotFound" : "coverageJitenUnavailable"); return; }
+        jitenStatus.textContent = lt("coverageJitenNote");
+        const stats = el("div", "coverage-cards");
+        card(stats, lt("coverageJitenDifficulty"), String(data.difficulty ?? "—"));
+        if (typeof data.uniqueWords === "number") card(stats, lt("coverageJitenWords"), data.uniqueWords.toLocaleString());
+        if (typeof data.speechSpeed === "number") card(stats, lt("coverageJitenSpeed"), data.speechSpeed.toFixed(0));
+        jitenNote.append(stats);
+    }).catch(() => { jitenStatus.textContent = lt("coverageJitenUnavailable"); });
+    else jitenStatus.textContent = lt("coverageJitenNotFound");
     const chart=section(lt("coverageByEpisode"));
     const rows=[...episodes.values()];
     const ns="http://www.w3.org/2000/svg";

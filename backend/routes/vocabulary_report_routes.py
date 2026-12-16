@@ -1,9 +1,12 @@
 import tempfile
 from io import BytesIO
 from pathlib import Path
+from time import monotonic
+from urllib.parse import urlencode
 from flask import Blueprint, jsonify, request, send_file
 
 from backend.api_response import error_response
+from backend.http_client import get_json
 from backend.services.job_service import get_job, start_job
 from backend.services.vocabulary_report_service import (
     VocabularyReportError,
@@ -14,6 +17,81 @@ from backend.services.vocabulary_report_service import (
 from backend.settings import current_settings
 
 vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
+
+
+_JITEN_ANIME = 1
+_JITEN_MEDIA_URL = "https://api.jiten.moe/api/media-deck"
+_jiten_cache = {}
+
+
+def _jiten_titles(deck):
+    aliases = deck.get("aliases")
+    titles = [deck.get(field) for field in ("title", "originalTitle", "romajiTitle", "englishTitle")]
+    if isinstance(aliases, list):
+        titles.extend(aliases)
+    return {title.strip().casefold().replace("’", "'") for title in titles if isinstance(title, str)}
+
+
+def _match_jiten_anime(rows, key):
+    anime = [row for row in rows if isinstance(row, dict) and row.get("mediaType") == _JITEN_ANIME]
+    matches = [deck for deck in anime if key in _jiten_titles(deck)]
+    if matches:
+        return matches[0] if len(matches) == 1 else None
+
+    # An English title before its subtitle can identify the original series.
+    # Prefer it only when every other candidate extends that same full title.
+    subtitled = {}
+    for deck in anime:
+        title = deck.get("englishTitle") or ""
+        if isinstance(title, str):
+            title = title.strip().casefold().replace("’", "'")
+            if ":" in title and title.split(":", 1)[0].strip() == key:
+                subtitled.setdefault(title, []).append(deck)
+    if subtitled:
+        shortest = min(subtitled, key=len)
+        if len(subtitled[shortest]) == 1 and all(
+            title == shortest or title.startswith(shortest + " ") for title in subtitled
+        ):
+            return subtitled[shortest][0]
+    return None
+
+
+@vocabulary_report_bp.get("/library/jiten")
+def jiten_stats():
+    title = request.args.get("title", "").strip()
+    if not title or len(title) > 250:
+        return jsonify({"status": "not_found"})
+    key = title.casefold().replace("’", "'")
+    cached = _jiten_cache.get(key)
+    if cached and monotonic() - cached[0] < 86400:
+        return jsonify(cached[1])
+    try:
+        filters = urlencode({"titleFilter": title, "mediaType": _JITEN_ANIME})
+        payload = get_json(f"{_JITEN_MEDIA_URL}/get-media-decks?{filters}", timeout=8, max_bytes=2000000)
+        rows = payload.get("data", []) if isinstance(payload, dict) else payload
+        if isinstance(rows, dict):
+            rows = rows.get("decks", rows.get("items", []))
+        deck = _match_jiten_anime(rows, key) if isinstance(rows, list) else None
+        result = {"status": "not_found"}
+        if deck is not None:
+            deck_id = deck.get("deckId") or deck.get("id")
+            if isinstance(deck_id, int) and deck_id > 0:
+                detail = get_json(f"{_JITEN_MEDIA_URL}/{deck_id}/detail", timeout=8, max_bytes=2000000)
+                deck = detail.get("data", {}).get("mainDeck", deck)
+            result = {
+                "status": "ok",
+                "difficulty": deck.get("difficulty"),
+                "uniqueWords": deck.get("uniqueWordCount"),
+                "speechSpeed": deck.get("speechSpeed"),
+            }
+            if result["difficulty"] is None:
+                return jsonify({"status": "unavailable"})
+        if len(_jiten_cache) >= 256:
+            _jiten_cache.pop(next(iter(_jiten_cache)))
+        _jiten_cache[key] = (monotonic(), result)
+        return jsonify(result)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return jsonify({"status": "unavailable"})
 
 
 @vocabulary_report_bp.get("/library/series/<int:series_id>/vocabulary-coverage/revision")
