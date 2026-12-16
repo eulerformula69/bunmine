@@ -1,7 +1,9 @@
+import re
 import tempfile
 from io import BytesIO
 from pathlib import Path
 from time import monotonic
+from unicodedata import normalize
 from urllib.parse import urlencode
 from flask import Blueprint, jsonify, request, send_file
 
@@ -21,7 +23,12 @@ vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
 
 _JITEN_ANIME = 1
 _JITEN_MEDIA_URL = "https://api.jiten.moe/api/media-deck"
+_JITEN_TITLE_YEAR = re.compile(r" (?:\((?:19|20)[0-9]{2}\)|\[(?:19|20)[0-9]{2}\])$")
 _jiten_cache = {}
+
+
+def _jiten_title_key(title):
+    return " ".join(normalize("NFKC", title).casefold().replace("’", "'").split())
 
 
 def _jiten_titles(deck):
@@ -29,12 +36,20 @@ def _jiten_titles(deck):
     titles = [deck.get(field) for field in ("title", "originalTitle", "romajiTitle", "englishTitle")]
     if isinstance(aliases, list):
         titles.extend(aliases)
-    return {title.strip().casefold().replace("’", "'") for title in titles if isinstance(title, str)}
+    return {_jiten_title_key(title) for title in titles if isinstance(title, str)}
 
 
 def _match_jiten_anime(rows, key):
     anime = [row for row in rows if isinstance(row, dict) and row.get("mediaType") == _JITEN_ANIME]
     matches = [deck for deck in anime if key in _jiten_titles(deck)]
+    if matches:
+        return matches[0] if len(matches) == 1 else None
+
+    # Some remakes include the year in every title. Keep that qualifier when
+    # the caller provides it, and accept a yearless match only if it is unique.
+    matches = [
+        deck for deck in anime if any(_JITEN_TITLE_YEAR.sub("", title) == key for title in _jiten_titles(deck))
+    ]
     if matches:
         return matches[0] if len(matches) == 1 else None
 
@@ -44,7 +59,7 @@ def _match_jiten_anime(rows, key):
     for deck in anime:
         title = deck.get("englishTitle") or ""
         if isinstance(title, str):
-            title = title.strip().casefold().replace("’", "'")
+            title = _jiten_title_key(title)
             if ":" in title and title.split(":", 1)[0].strip() == key:
                 subtitled.setdefault(title, []).append(deck)
     if subtitled:
@@ -61,7 +76,8 @@ def jiten_stats():
     title = request.args.get("title", "").strip()
     if not title or len(title) > 250:
         return jsonify({"status": "not_found"})
-    key = title.casefold().replace("’", "'")
+    title = " ".join(normalize("NFKC", title).split())
+    key = _jiten_title_key(title)
     cached = _jiten_cache.get(key)
     if cached and monotonic() - cached[0] < 86400:
         return jsonify(cached[1])
