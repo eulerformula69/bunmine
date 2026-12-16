@@ -14,16 +14,16 @@ from backend.routes import vocabulary_report_routes
 
 
 @pytest.mark.parametrize(("title", "has_second_adaptation", "expected"), [
-    ("Kanon", False, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
-    ("Kanon S01", False, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
+    ("Kanon", False, {"status": "ok", "difficulty": 1.24, "uniqueWords": 5000, "speechSpeed": 250}),
+    ("Kanon S01", False, {"status": "ok", "difficulty": 1.24, "uniqueWords": 5000, "speechSpeed": 250}),
     ("Kanon S02", False, {"status": "not_found"}),
     ("Kanon", True, {"status": "not_found"}),
-    ("Kanon (2006)", True, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
+    ("Kanon (2006)", True, {"status": "ok", "difficulty": 1.24, "uniqueWords": 5000, "speechSpeed": 250}),
 ])
 def test_jiten_matches_year_qualified_anime(monkeypatch, title, has_second_adaptation, expected):
     remake = {
         "deckId": 49607, "mediaType": 1, "englishTitle": "Kanon (2006)",
-        "difficulty": 2, "uniqueWordCount": 5000, "speechSpeed": 250,
+        "difficulty": 1, "difficultyRaw": 1.24, "uniqueWordCount": 5000, "speechSpeed": 250,
     }
     rows = [
         {"mediaType": 1, "romajiTitle": "Magical Star Kanon 100%"},

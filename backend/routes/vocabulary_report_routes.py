@@ -101,9 +101,12 @@ def jiten_stats():
             if isinstance(deck_id, int) and deck_id > 0:
                 detail = get_json(f"{_JITEN_MEDIA_URL}/{deck_id}/detail", timeout=8, max_bytes=2000000)
                 deck = detail.get("data", {}).get("mainDeck", deck)
+            difficulty = deck.get("difficultyRaw")
+            if difficulty is None:
+                difficulty = deck.get("difficulty")
             result = {
                 "status": "ok",
-                "difficulty": deck.get("difficulty"),
+                "difficulty": difficulty,
                 "uniqueWords": deck.get("uniqueWordCount"),
                 "speechSpeed": deck.get("speechSpeed"),
             }

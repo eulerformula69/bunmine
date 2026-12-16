@@ -164,7 +164,8 @@ function render(output: HTMLElement, { total, episodes, unique }: ReturnType<typ
         if (data.status !== "ok") { jitenStatus.textContent = lt(data.status === "not_found" ? "coverageJitenNotFound" : "coverageJitenUnavailable"); return; }
         jitenStatus.textContent = lt("coverageJitenNote");
         const stats = el("div", "coverage-cards");
-        card(stats, lt("coverageJitenDifficulty"), String(data.difficulty ?? "—"));
+        const difficulty = typeof data.difficulty === "number" ? data.difficulty.toFixed(1) : data.difficulty;
+        card(stats, lt("coverageJitenDifficulty"), difficulty ?? "—");
         if (typeof data.uniqueWords === "number") card(stats, lt("coverageJitenWords"), data.uniqueWords.toLocaleString());
         if (typeof data.speechSpeed === "number") card(stats, lt("coverageJitenSpeed"), data.speechSpeed.toFixed(0));
         jitenNote.append(stats);
