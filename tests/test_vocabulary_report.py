@@ -1,5 +1,6 @@
 from io import BytesIO
 from datetime import date
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from openpyxl import load_workbook
@@ -14,6 +15,8 @@ from backend.routes import vocabulary_report_routes
 
 @pytest.mark.parametrize(("title", "has_second_adaptation", "expected"), [
     ("Kanon", False, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
+    ("Kanon S01", False, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
+    ("Kanon S02", False, {"status": "not_found"}),
     ("Kanon", True, {"status": "not_found"}),
     ("Kanon (2006)", True, {"status": "ok", "difficulty": 2, "uniqueWords": 5000, "speechSpeed": 250}),
 ])
@@ -32,8 +35,9 @@ def test_jiten_matches_year_qualified_anime(monkeypatch, title, has_second_adapt
 
     def get_json(url, **options):
         if "/get-media-decks?" in url:
-            assert "mediaType=1" in url
-            return {"data": rows}
+            params = parse_qs(urlsplit(url).query)
+            assert params["mediaType"] == ["1"]
+            return {"data": rows if params["titleFilter"][0] in {"Kanon", "Kanon (2006)"} else []}
         assert url.endswith("/49607/detail")
         return {"data": {"mainDeck": remake}}
 

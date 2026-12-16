@@ -24,6 +24,7 @@ vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
 _JITEN_ANIME = 1
 _JITEN_MEDIA_URL = "https://api.jiten.moe/api/media-deck"
 _JITEN_TITLE_YEAR = re.compile(r" (?:\((?:19|20)[0-9]{2}\)|\[(?:19|20)[0-9]{2}\])$")
+_JITEN_FIRST_SEASON = re.compile(r" (?:s0?1|season 0?1)$", re.IGNORECASE)
 _jiten_cache = {}
 
 
@@ -71,6 +72,15 @@ def _match_jiten_anime(rows, key):
     return None
 
 
+def _search_jiten_anime(title):
+    filters = urlencode({"titleFilter": title, "mediaType": _JITEN_ANIME})
+    payload = get_json(f"{_JITEN_MEDIA_URL}/get-media-decks?{filters}", timeout=8, max_bytes=2000000)
+    rows = payload.get("data", []) if isinstance(payload, dict) else payload
+    if isinstance(rows, dict):
+        rows = rows.get("decks", rows.get("items", []))
+    return _match_jiten_anime(rows, _jiten_title_key(title)) if isinstance(rows, list) else None
+
+
 @vocabulary_report_bp.get("/library/jiten")
 def jiten_stats():
     title = request.args.get("title", "").strip()
@@ -82,12 +92,9 @@ def jiten_stats():
     if cached and monotonic() - cached[0] < 86400:
         return jsonify(cached[1])
     try:
-        filters = urlencode({"titleFilter": title, "mediaType": _JITEN_ANIME})
-        payload = get_json(f"{_JITEN_MEDIA_URL}/get-media-decks?{filters}", timeout=8, max_bytes=2000000)
-        rows = payload.get("data", []) if isinstance(payload, dict) else payload
-        if isinstance(rows, dict):
-            rows = rows.get("decks", rows.get("items", []))
-        deck = _match_jiten_anime(rows, key) if isinstance(rows, list) else None
+        deck = _search_jiten_anime(title)
+        if deck is None and (base_title := _JITEN_FIRST_SEASON.sub("", title)) != title:
+            deck = _search_jiten_anime(base_title)
         result = {"status": "not_found"}
         if deck is not None:
             deck_id = deck.get("deckId") or deck.get("id")

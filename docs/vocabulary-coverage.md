@@ -41,7 +41,7 @@ Choose the first row satisfying both thresholds in descending order, using unrou
 
 These are Bunmine heuristics, not validated proficiency thresholds. Each level has distinct localized advice. The six-segment scale fills from one to six segments; all filled segments use the rating color and empty segments remain neutral.
 Mining potential is independent: high at i+1 >= 20%, moderate at >= 10% and below 20%, low below 10%. No mining advice is shown without analyzed cues. Advice is local and deterministic.
-The recommendation panel requests Jiten statistics for anime. It first checks exact titles and aliases. If the library title omits a release year that Jiten lists in parentheses or brackets, a single match is enough. A short English title can match the part before the subtitle if it clearly identifies the original series. The backend caches results in memory for 24 hours. Jiten statistics do not affect Bunmine's calculations.
+The recommendation panel requests Jiten statistics for anime. It first checks exact titles and aliases. If the library title omits a release year that Jiten lists in parentheses or brackets, a single match is enough. A short English title can match the part before the subtitle if it clearly identifies the original series. If the search fails for a title that ends in a first-season label such as `S01`, the backend retries with the base title. The backend caches results in memory for 24 hours. Jiten statistics do not affect Bunmine's calculations.
 The Tools panel shows four primary metrics, a stacked i+0/i+1/i+2/i+3+ distribution, recommendations, episode lines for word coverage and i+0, compact counts and expandable details. See [UI guidelines](ui-guidelines.md).
 
 ## Limits and checks
