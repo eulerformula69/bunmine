@@ -56,9 +56,45 @@ export async function downloadVocabularyReport(seriesId: string | number, root: 
 
 
 type CoverageCue = { episodeId: number; episode: string; sentence: string; tokens: LexicalUnit[] };
-type CoverageTotals = { known: number; total: number; excluded: number; bins: number[] };
-const newTotals = (): CoverageTotals => ({ known: 0, total: 0, excluded: 0, bins: [0, 0, 0, 0, 0, 0] });
+export type CoverageExclusionReason = "noJapaneseText" | "incompleteAnalysis" | "noEligibleUnits";
+export type CoverageExclusionReasons = Record<CoverageExclusionReason, number>;
+type CoverageTotals = { known: number; total: number; excluded: number; excludedReasons: CoverageExclusionReasons; bins: number[] };
+const newExclusionReasons = (): CoverageExclusionReasons => ({ noJapaneseText: 0, incompleteAnalysis: 0, noEligibleUnits: 0 });
+const newTotals = (): CoverageTotals => ({ known: 0, total: 0, excluded: 0, excludedReasons: newExclusionReasons(), bins: [0, 0, 0, 0, 0, 0] });
 const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) + "%" : "—";
+
+const recordExclusion = (reason: CoverageExclusionReason, ...targets: CoverageTotals[]) => {
+    for (const target of targets) {
+        target.excluded++;
+        target.excludedReasons[reason]++;
+    }
+};
+
+export function diagnoseVocabularyCoverageCue(cue: CoverageCue, words: Map<string, AnkiRuntimeWordInfo>): {
+    included: boolean;
+    reason?: CoverageExclusionReason;
+    known: number;
+    unknown: number;
+} {
+    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.sentence)) {
+        return { included: false, reason: "noJapaneseText", known: 0, unknown: 0 };
+    }
+    if (!isCompleteLexicalAnalysis(cue.sentence, cue.tokens)) {
+        return { included: false, reason: "incompleteAnalysis", known: 0, unknown: 0 };
+    }
+    const learned = learnedIndices(findLexicalMatches({ spans: buildLexicalHighlightSpans(cue.tokens) }, words));
+    const speakers = speakerSpans(cue.sentence);
+    let known = 0, unknown = 0;
+    for (const [index, unit] of cue.tokens.entries()) {
+        const reason = countReason(unit, learned.has(index), true, speakers);
+        if (reason === "learned") known++;
+        else if (reason === "unknown") unknown++;
+    }
+    if (!known && !unknown) {
+        return { included: false, reason: "noEligibleUnits", known: 0, unknown: 0 };
+    }
+    return { included: true, known, unknown };
+}
 
 export function calculateVocabularyCoverage(cues: CoverageCue[], words: Map<string, AnkiRuntimeWordInfo>) {
     const total = newTotals();
@@ -70,8 +106,11 @@ export function calculateVocabularyCoverage(cues: CoverageCue[], words: Map<stri
             episode = { ...newTotals(), title: cue.episode };
             episodes.set(cue.episodeId, episode);
         }
-        if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.sentence) || !isCompleteLexicalAnalysis(cue.sentence, cue.tokens)) {
-            total.excluded++; episode.excluded++; continue;
+        if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.sentence)) {
+            recordExclusion("noJapaneseText", total, episode); continue;
+        }
+        if (!isCompleteLexicalAnalysis(cue.sentence, cue.tokens)) {
+            recordExclusion("incompleteAnalysis", total, episode); continue;
         }
         const learned = learnedIndices(findLexicalMatches({ spans: buildLexicalHighlightSpans(cue.tokens) }, words));
         const speakers = speakerSpans(cue.sentence);
@@ -84,7 +123,7 @@ export function calculateVocabularyCoverage(cues: CoverageCue[], words: Map<stri
             if (reason === "learned") { known++; entry.known++; } else { unknown++; entry.unknown++; }
             unique.set(key, entry);
         }
-        if (!known && !unknown) { total.excluded++; episode.excluded++; continue; }
+        if (!known && !unknown) { recordExclusion("noEligibleUnits", total, episode); continue; }
         for (const target of [total, episode]) {
             target.known += known; target.total += known + unknown;
             target.bins[Math.min(5, unknown)]++;
@@ -183,7 +222,11 @@ function render(output: HTMLElement, { total, episodes, unique }: ReturnType<typ
     for(const item of series){let path="",connected=false;rows.forEach((row,i)=>{const v=item.value(row);if(v===null){connected=false;return;}path+=(connected?" L":" M")+x(i)+" "+y(v);connected=true;});draw("path",{d:path,fill:"none",stroke:item.color,"stroke-width":"2.5"});rows.forEach((row,i)=>{const v=item.value(row);if(v===null)return;const dot=draw("circle",{cx:String(x(i)),cy:String(y(v)),r:"3.5",fill:item.color});const title=document.createElementNS(ns,"title");title.textContent=row.title+" · "+v.toFixed(1)+"%";dot.append(title);});}
     rows.forEach((_,i)=>{if(i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/12))===0)draw("text",{x:String(x(i)),y:"242","text-anchor":"middle",fill:"currentColor","font-size":"11"},String(i+1));});
     const chartLegend=el("div","coverage-legend");chartLegend.append(el("span","coverage-purple",lt("coverageTokens")),el("span","coverage-green","i+0"));chart.append(chartLegend,svg);
-    output.append(el("p","coverage-muted",lt("coverageEpisodes")+": "+(meta.subtitleEpisodeCount??"—")+" / "+(meta.episodeCount??"—")+" · "+lt("coverageAnalyzed")+": "+count+" · "+lt("coverageExcluded")+": "+total.excluded));
+    const excludedReasons = total.excludedReasons;
+    const exclusionBreakdown = excludedReasons && total.excluded > 0
+        ? ` (${lt("coverageExcludedNoJapanese")}: ${excludedReasons.noJapaneseText}, ${lt("coverageExcludedIncomplete")}: ${excludedReasons.incompleteAnalysis}, ${lt("coverageExcludedNoEligible")}: ${excludedReasons.noEligibleUnits})`
+        : "";
+    output.append(el("p","coverage-muted",lt("coverageEpisodes")+": "+(meta.subtitleEpisodeCount??"—")+" / "+(meta.episodeCount??"—")+" · "+lt("coverageAnalyzed")+": "+count+" · "+lt("coverageExcluded")+": "+total.excluded+exclusionBreakdown));
             const table = document.createElement("table");
             const row = (cells: string[], header = false) => {
                 const tr = table.insertRow();

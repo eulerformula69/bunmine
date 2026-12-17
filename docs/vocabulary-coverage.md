@@ -10,7 +10,7 @@ Sudachi analysis_units supplies morphology on a cache miss. The frontend library
 
 Young, mature and Known Basic count as learned. Known Basic overrides the effective status to mature. New, learning and suspended alone do not count as learned. Kana-only lexical units are included regardless of the player's kana setting.
 Repeated occurrences count separately. Speaker labels, recognized person names and non-counting grammatical units follow shared eligibility rules.
-Exclude cues without Japanese text, incomplete analysis or eligible units. These reasons share one counter. Non-text and empty source cues are skipped before aggregation.
+Exclude cues without Japanese text, incomplete analysis or eligible units, tracking each exclusion reason separately (`noJapaneseText`, `incompleteAnalysis`, `noEligibleUnits`) alongside the combined excluded total. Non-text and empty source cues are skipped before aggregation.
 Word coverage divides learned eligible occurrences by all eligible occurrences.
 Unique vocabulary divides normalized lemma (or surface fallback) keys with no unknown occurrences by all such keys. Mixed known/unknown keys are not fully covered.
 i+N counts analyzed cues with N unknown occurrences; the final bin is i+5 or more. i+0 and i+1 use analyzed cues as denominator. Their sum means at most one unknown unit. Zero denominators display a dash.
@@ -46,6 +46,6 @@ The Tools panel shows four primary metrics, a stacked i+0/i+1/i+2/i+3+ distribut
 
 ## Limits and checks
 
-Remaining work: unify text parsing with playback, separate exclusion reasons, add comparable historical snapshots and a vocabulary learning simulator. Keep cache version changes explicit when morphology or matching rules change. Server-wide job deduplication, stronger cache validation and shared persistent aggregate storage are not established by the current implementation.
+Remaining work: unify text parsing with playback, add comparable historical snapshots and a vocabulary learning simulator. Keep cache version changes explicit when morphology or matching rules change. Server-wide job deduplication, stronger cache validation and shared persistent aggregate storage are not established by the current implementation.
 Regression checks should cover text and bitmap-only episodes, ignored and missing episodes, kana, names, incomplete analysis, repeated words, mixed-status lemma keys, zero denominators, all rating boundaries and all three locales.
 Check cached reopen and restart, unchanged revision without a POST job, Anki-only changes without retokenization, changed subtitle files, manual refresh, unavailable storage, failed refresh and switching series during a job. Verify npm run build:ts and npm run check; test actual browser layout and a real series separately. These are required checks, not a claim that the suite already covers them.
