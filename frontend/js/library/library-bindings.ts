@@ -1,3 +1,6 @@
+import { bindSettingsModal } from "../core/settings-modal.js";
+import { initializeSettings } from "../core/settings.js";
+import { refreshHighlightSettings } from "../core/highlight-refresh.js";
 import { coverController, subtitleController } from "./library.js";
 import { LibraryBulkModel } from "./library-bulk-model.js";
 import { logger } from "../core/logger.js";
@@ -138,7 +141,13 @@ document.addEventListener("keydown", (event) => {
 
 window.addEventListener("popstate", openSeriesFromHash);
 
-applyLibraryLanguage();
+document.querySelectorAll<HTMLElement>("#settingsModal [data-player-only]").forEach(element => { element.hidden = true; });
+bindSettingsModal();
+initializeSettings({ onLanguageChanged: language => {
+    applyLibraryLanguage(language);
+    renderCatalog();
+} }, { waitForLoad: false });
+document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", () => { void refreshHighlightSettings(); });
 
 bindVocabularyReportController();
 

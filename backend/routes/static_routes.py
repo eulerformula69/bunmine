@@ -5,17 +5,24 @@ from backend.utils_validation import is_within
 static_bp = Blueprint("static", __name__)
 
 
-@static_bp.route("/player")
-def index():
+def render_page(filename):
     frontend_dir = current_app.config["SETTINGS"].frontend_dir
-    return send_from_directory(str(frontend_dir), "player.html")
+    page = (frontend_dir / filename).read_text(encoding="utf-8")
+    settings_modal = (frontend_dir / "settings-modal.html").read_text(encoding="utf-8")
+    return current_app.response_class(page.replace("<!-- settings-modal -->", settings_modal), mimetype="text/html")
+
+
+@static_bp.route("/player")
+@static_bp.route("/player.html")
+def index():
+    return render_page("player.html")
 
 
 @static_bp.route("/")
 @static_bp.route("/library-page")
+@static_bp.route("/library.html")
 def library_page():
-    frontend_dir = current_app.config["SETTINGS"].frontend_dir
-    return send_from_directory(str(frontend_dir), "library.html")
+    return render_page("library.html")
 
 
 @static_bp.route("/libs/kuromoji/dict/<path:filename>")

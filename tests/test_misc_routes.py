@@ -1,4 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -49,3 +51,17 @@ def test_cache_write_failure_uses_shared_handler(temporary_settings, monkeypatch
     assert response.status_code == 500
     assert response.json["error"]["message"] == "Request failed"
     assert "private disk path" not in response.get_data(as_text=True)
+
+
+def test_player_and_library_serve_shared_settings_modal(temporary_settings):
+    frontend = Path(__file__).resolve().parents[1] / "frontend"
+    client = create_app(replace(temporary_settings, frontend_dir=frontend), initialize=False).test_client()
+    modal = (frontend / "settings-modal.html").read_text(encoding="utf-8").strip()
+    for path in ("/", "/library-page", "/player", "/library.html", "/player.html"):
+        response = client.get(path)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert modal in html
+        assert html.count('id="settingsModal"') == 1
+        assert html.count('id="settingsBtn"') == 1
+        assert 'href="styles/settings.css"' in html

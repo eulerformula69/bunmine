@@ -1,5 +1,5 @@
 import { logger } from "../core/logger.js";
-import { deleteVideoBtn,fontSizeRange,fullscreenBtn,overlay,settingsBtn,settingsModal,subtitleOverlay,video,videoContainer,volume } from "../core/dom.js";
+import { deleteVideoBtn,fontSizeRange,fullscreenBtn,overlay,subtitleOverlay,video,videoContainer,volume } from "../core/dom.js";
 
 import { prefetchRuntimeStatusesForAllSubtitles } from "./controllers.js";
 
@@ -49,17 +49,6 @@ videoContainer.addEventListener("wheel", (e) => {
     volume.dispatchEvent(new Event("change", { bubbles: true }));
 
 }, { passive: false });
-
-settingsBtn.onclick = (e) => {
-    e.stopPropagation();
-    settingsModal.classList.remove("hidden");
-};
-
-document.addEventListener("click", (e) => {
-    if (!settingsModal.contains(e.target as Node) && e.target !== settingsBtn) {
-        settingsModal.classList.add("hidden");
-    }
-});
 
 fontSizeRange.addEventListener("input", (e) => {
     subtitleOverlay.style.fontSize = `${(e.target as HTMLInputElement).value}px`;

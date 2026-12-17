@@ -27,8 +27,8 @@ import { pollLibraryJob } from "./job-polling.js";
 import { createLibraryCoverController } from "./library-cover-controller.js";
 import { librarySetEpisodeIgnored } from "./library-api.js";
 
-export function applyLibraryLanguage() {
-    libraryCurrentLangState.value = loadLibraryLanguage();
+export function applyLibraryLanguage(language = loadLibraryLanguage()) {
+    libraryCurrentLangState.value = language;
     document.documentElement.lang = libraryCurrentLangState.value;
     document.title = lt("libraryTitle");
     document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((element) => {

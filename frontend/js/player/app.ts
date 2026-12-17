@@ -5,7 +5,7 @@ import { t } from "../core/translate.js";
 import { showToast } from "./ui.js";
 import { bindPlayerShell } from "./shell-bindings.js";
 
-import { overlay,closeSettingsBtn,controls,dropzone,multiInput,playPause,progress,settingsModal,toggleBtn,video,videoContainer,videoPickerCancelBtn,videoPickerModal,volume } from "../core/dom.js";
+import { overlay,controls,dropzone,multiInput,playPause,progress,toggleBtn,video,videoContainer,videoPickerCancelBtn,videoPickerModal,volume } from "../core/dom.js";
 
 import { handleFiles } from "../video/video.js";
 
@@ -37,8 +37,6 @@ bindPlayerShell({
     videoContainer,
     multiInput,
     playPause,
-    settingsModal,
-    closeSettingsButton: closeSettingsBtn,
     progress,
     controls,
     videoPickerModal,

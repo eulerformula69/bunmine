@@ -1,3 +1,4 @@
+import { bindSettingsModal } from "../core/settings-modal.js";
 import { playMedia } from "../video/media-playback.js";
 import { bindProgressSlider } from "./progress-slider.js";
 
@@ -8,8 +9,6 @@ export interface PlayerShellBindingsOptions {
     videoContainer: HTMLElement;
     multiInput: HTMLInputElement;
     playPause: HTMLElement;
-    settingsModal: HTMLElement;
-    closeSettingsButton: HTMLElement;
     progress: HTMLInputElement;
     controls: HTMLElement;
     videoPickerModal?: HTMLElement | null;
@@ -19,7 +18,7 @@ export interface PlayerShellBindingsOptions {
 
 export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     const { video, volume, dropzone, videoContainer, multiInput, playPause,
-        settingsModal, closeSettingsButton, progress, controls } = options;
+        progress, controls } = options;
 
     video.volume = Number(volume.value);
     volume.addEventListener("input", () => {
@@ -51,24 +50,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
         if (video.paused) void playMedia(video); else video.pause();
     });
 
-    const closeSettings = () => settingsModal.classList.add("hidden");
-    closeSettingsButton.onclick = closeSettings;
-    settingsModal.addEventListener("click", (event) => {
-        if (event.target === settingsModal) closeSettings();
-    });
-    document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") closeSettings();
-    });
-    document.querySelectorAll<HTMLElement>(".settings-tab").forEach((tab) => {
-        tab.addEventListener("click", () => {
-            document.querySelectorAll(".settings-tab").forEach((item) => {
-                item.classList.toggle("active", item === tab);
-            });
-            document.querySelectorAll<HTMLElement>(".settings-page").forEach((page) => {
-                page.classList.toggle("active", page.dataset.settingsPage === tab.dataset.settingsTab);
-            });
-        });
-    });
+    bindSettingsModal();
 
     bindProgressSlider(video, progress);
     let cursorTimer: ReturnType<typeof setTimeout> | undefined;
