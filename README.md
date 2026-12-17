@@ -89,6 +89,19 @@ The build removes stale files from `dist`, compiles modules into `dist/esm`, and
 
 The TypeScript configuration uses strict mode. The standard type check covers the strict rules.
 
+### Development rules
+
+- **Feature scope:** Any new feature must support at least one of three workflows: watching content, selecting good lines, or creating Anki cards faster.
+- **Hygiene:** Check for obsolete code and update related documentation whenever you make changes.
+
+### Manual verification checklist
+
+After significant changes, verify the core workflows in a running browser session alongside `npm run check`:
+
+1. **Library & playback:** Scan or reload the library, open an episode, and verify video playback with subtitle rendering.
+2. **Line selection:** Check word highlighting, lookup, marking words as known, and coverage/candidate views.
+3. **Anki export:** Export a line (sentence, audio, and screenshot) and confirm the card updates cleanly in Anki.
+
 ## Documentation
 
 - [Subtitle pipeline](docs/subtitle-pipeline.md)
