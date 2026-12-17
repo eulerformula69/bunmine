@@ -191,3 +191,26 @@ def test_rescan_detects_removed_subtitles_and_restores_without_duplicates(tmp_pa
         assert get_library_series_detail(db_path, series_id)['episodes'][0]['hasSubtitle'] is True
     with sqlite3.connect(db_path) as conn:
         assert conn.execute('SELECT COUNT(*) FROM library_files').fetchone()[0] == 3
+
+
+def test_scan_library_reports_numeric_progress(tmp_path):
+    media_root = tmp_path / "library"
+    show_dir = media_root / "Test Show"
+    show_dir.mkdir(parents=True)
+    (show_dir / "ep01.mkv").write_text("video", encoding="utf-8")
+    (show_dir / "ep01.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nhello\n", encoding="utf-8")
+    db_path = tmp_path / "library.sqlite3"
+    init_library_db(db_path)
+    progress_updates = []
+
+    summary = scan_library(
+        db_path,
+        media_root,
+        {".mkv"},
+        {".srt"},
+        progress_callback=lambda processed, total: progress_updates.append((processed, total)),
+    )
+
+    assert summary["filesFound"] == 2
+    assert progress_updates[0] == (0, 2)
+    assert progress_updates[-1] == (2, 2)

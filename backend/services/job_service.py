@@ -9,6 +9,7 @@ from collections.abc import Callable
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
 _finished_times: dict[str, float] = {}
+_current_job = threading.local()
 JOB_TTL_SECONDS = 3600
 MAX_JOBS = 200
 
@@ -39,6 +40,7 @@ def start_job(kind: str, worker: Callable[[], dict]) -> dict:
         "createdAt": _now_iso(),
         "startedAt": None,
         "finishedAt": None,
+        "progress": None,
         "result": None,
         "error": None,
     }
@@ -54,6 +56,7 @@ def start_job(kind: str, worker: Callable[[], dict]) -> dict:
             _jobs[job_id]["status"] = "running"
             _jobs[job_id]["startedAt"] = _now_iso()
 
+        _current_job.id = job_id
         try:
             result = worker()
             with _jobs_lock:
@@ -69,10 +72,27 @@ def start_job(kind: str, worker: Callable[[], dict]) -> dict:
                 _jobs[job_id]["error"] = f"Job failed. Reference: {job_id}"
                 _jobs[job_id]["finishedAt"] = _now_iso()
                 _finished_times[job_id] = time.monotonic()
+        finally:
+            _current_job.id = None
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     return get_job(job_id)
+
+
+def report_job_progress(processed: int, total: int | None = None) -> None:
+    """Update progress for the currently executing background job."""
+    job_id = getattr(_current_job, "id", None)
+    if not job_id:
+        return
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job:
+            return
+        job["progress"] = {
+            "processed": max(0, int(processed)),
+            "total": max(0, int(total)) if total is not None else None,
+        }
 
 
 def get_job(job_id: str) -> dict | None:

@@ -21,7 +21,9 @@ scanLibraryBtn.addEventListener("click", async () => {
     scanLibraryBtn.disabled = true;
     scanLibraryBtn.textContent = lt("scanning");
     try {
-        await startAndPollLibraryJob("/library/scan", { method: "POST" });
+        await startAndPollLibraryJob("/library/scan", { method: "POST" }, lt("scanFailed"), ({ processed, total }) => {
+            scanLibraryBtn.textContent = total !== null ? `${lt("scanning")} (${processed} / ${total})` : lt("scanning");
+        });
         await loadLibrarySeries();
         if (currentOpenedSeriesState.value) await openSeries(currentOpenedSeriesState.value.id, false);
     } catch (error) { showError(error); }

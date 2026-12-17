@@ -12,7 +12,7 @@ from backend.repositories.library_repository import (
     get_library_db_status,
     refresh_library_file_existence,
 )
-from backend.services.job_service import get_job, start_job
+from backend.services.job_service import get_job, report_job_progress, start_job
 from backend.settings import current_settings
 from backend.utils_validation import is_within
 
@@ -70,6 +70,7 @@ def library_scan():
             media_root=settings.media_library_dir,
             video_extensions=settings.allowed_video_extensions,
             subtitle_extensions=settings.allowed_subtitle_extensions,
+            progress_callback=report_job_progress,
         ),
     )
     return jsonify({"ok": True, "job": job}), 202
@@ -127,6 +128,7 @@ def library_scan_path():
             library_root=settings.media_library_dir,
             video_extensions=settings.allowed_video_extensions,
             subtitle_extensions=settings.allowed_subtitle_extensions,
+            progress_callback=report_job_progress,
         ),
     )
     return jsonify({"ok": True, "job": job}), 202

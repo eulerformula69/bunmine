@@ -38,11 +38,17 @@ export interface SubtitleEpisodeSelection {
     row: HTMLElement;
 }
 
+export interface LibraryJobProgress {
+    processed?: number;
+    total?: number | null;
+}
+
 export interface LibraryJobData extends ApiPayload {
     job?: {
         id?: string;
         status?: string;
         error?: string;
+        progress?: LibraryJobProgress | null;
         result?: {
             error?: string;
             filesFound?: number;

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import re
 from os import walk
 from pathlib import Path
@@ -203,6 +204,7 @@ def scan_library(
     subtitle_extensions: set[str],
     *,
     library_root: Path | None = None,
+    progress_callback: Callable[[int, int | None], None] | None = None,
 ) -> dict:
     media_root = media_root.resolve()
     if not media_root.exists():
@@ -215,11 +217,14 @@ def scan_library(
         allowed_extensions.add(".idx")
     library_root = library_root.resolve() if library_root else media_root
     found_files = find_library_files(media_root, library_root, allowed_extensions)
+    total_files = len(found_files)
+    if progress_callback is not None:
+        progress_callback(0, total_files)
 
     summary = {
         "ok": True,
         "mediaLibraryDir": str(media_root),
-        "filesFound": len(found_files),
+        "filesFound": total_files,
         "seriesTouched": 0,
         "episodesTouched": 0,
         "videoFiles": 0,
@@ -232,7 +237,7 @@ def scan_library(
     refresh_library_file_existence(db_path, folder=media_root)
 
     with get_db(db_path) as conn:
-        for path in found_files:
+        for index, path in enumerate(found_files, start=1):
             suffix = path.suffix.lower()
             file_type = "video" if suffix in video_extensions else "subtitle"
             if file_type == "video":
@@ -267,6 +272,8 @@ def scan_library(
                         "relativePath": relative_path,
                     }
                 )
+            if progress_callback is not None and (index % 10 == 0 or index == total_files):
+                progress_callback(index, total_files)
 
         missing_row = conn.execute(
             "SELECT COUNT(*) AS count FROM library_files WHERE file_exists = 0 AND file_type IN ('video', 'subtitle')"

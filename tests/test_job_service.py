@@ -19,3 +19,22 @@ def test_capacity_evicts_completed_jobs_first(monkeypatch):
     assert jobs.get_job("old") is None
     assert jobs.get_job("active") is not None
     assert jobs.get_job("recent") is not None
+
+
+def test_job_progress_updates_during_worker(monkeypatch):
+    monkeypatch.setattr(jobs, "_jobs", {})
+    monkeypatch.setattr(jobs, "_finished_times", {})
+
+    def worker():
+        jobs.report_job_progress(2, 5)
+        return {"ok": True}
+
+    job = jobs.start_job("library-scan", worker)
+    current = job
+    for _ in range(100):
+        current = jobs.get_job(job["id"])
+        if current["status"] == "completed":
+            break
+        jobs.time.sleep(0.01)
+    assert current["status"] == "completed"
+    assert current["progress"] == {"processed": 2, "total": 5}

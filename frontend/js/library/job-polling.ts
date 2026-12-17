@@ -8,6 +8,7 @@ export async function pollLibraryJob(jobId: string, options: {
     interval?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
+    onProgress?: (progress: { processed: number; total: number | null }, job: NonNullable<LibraryJobData["job"]>) => void;
 }, dependencies = {request: libraryGetJobStatus, wait: abortableDelay, now: Date.now}) {
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? 600000;
@@ -23,6 +24,10 @@ export async function pollLibraryJob(jobId: string, options: {
             const {response, data} = await dependencies.request(jobId, controller.signal);
             if (!response.ok || data.error) throw new Error(getApiErrorMessage(data, options.failureMessage));
             const job = data.job as LibraryJobData["job"];
+            if (job?.progress && typeof job.progress.processed === "number") {
+                const total = typeof job.progress.total === "number" ? job.progress.total : null;
+                options.onProgress?.({ processed: job.progress.processed, total }, job);
+            }
             if (job?.status === "completed") return job.result;
             if (job?.status === "failed") throw new Error(job.error || job.result?.error || options.failureMessage);
             await dependencies.wait(options.interval ?? 700, controller.signal);

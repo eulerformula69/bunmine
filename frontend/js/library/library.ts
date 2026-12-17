@@ -162,12 +162,17 @@ export async function chooseLocalFolder(initialPath = "") {
     return data.cancelled || !data.path ? null : String(data.path);
 }
 
-export async function startAndPollLibraryJob(requestPath: string, requestOptions: RequestInit = {}, failureMessage = lt("scanFailed")) {
+export async function startAndPollLibraryJob(
+    requestPath: string,
+    requestOptions: RequestInit = {},
+    failureMessage = lt("scanFailed"),
+    onProgress?: (progress: { processed: number; total: number | null }) => void,
+) {
     const { response, data } = await libraryStartJob(requestPath, requestOptions);
     if (!response.ok || data.error) throw new Error(String(data.error || failureMessage));
     const jobId = (data as LibraryJobData).job?.id;
     if (!jobId) return data;
-    return pollLibraryJob(jobId, {failureMessage, signal: requestOptions.signal || undefined});
+    return pollLibraryJob(jobId, {failureMessage, signal: requestOptions.signal || undefined, onProgress});
 }
 
 export async function addAnimeFromPath() {

@@ -4,10 +4,12 @@ const dom = installDom("library");
 const {pollLibraryJob} = await import("../dist/esm/library/job-polling.js");
 let now=0;
 let polls=0;
+const progressEvents=[];
 const deps={now:()=>now,wait:async ms=>{now+=ms;},request:async()=>({
-    response:new Response(""),data:{job:{status:++polls<2?"running":"completed",result:{filesFound:3}}}
+    response:new Response(""),data:{job:{status:++polls<2?"running":"completed",progress:polls<2?{processed:2,total:5}:{processed:5,total:5},result:{filesFound:3}}}
 })};
-assert.deepEqual(await pollLibraryJob("test",{failureMessage:"failed"},deps),{filesFound:3});
+assert.deepEqual(await pollLibraryJob("test",{failureMessage:"failed",onProgress:(progress)=>progressEvents.push(progress)},deps),{filesFound:3});
+assert.deepEqual(progressEvents,[{processed:2,total:5},{processed:5,total:5}]);
 await assert.rejects(pollLibraryJob("test",{failureMessage:"failed",timeoutMs:1000}, {
     ...deps,request:async()=>({response:new Response(""),data:{job:{status:"running"}}})
 }), /timed out/);
