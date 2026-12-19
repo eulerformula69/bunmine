@@ -14,12 +14,10 @@ def _write_build_inputs(project_dir: Path) -> None:
 def _write_dependency_outputs(project_dir: Path) -> None:
     for relative_path in (
         "frontend/libs/media-captions/media-captions.js",
-        "frontend/libs/kuromoji/kuromoji.js",
     ):
         path = project_dir / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("built", encoding="utf-8")
-    (project_dir / "frontend/libs/kuromoji/dict").mkdir(parents=True)
 
 
 def test_dependency_assets_are_reused_until_an_input_changes(tmp_path):

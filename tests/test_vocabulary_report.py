@@ -264,3 +264,18 @@ def test_export_filters_contextual_grammar_and_keeps_standalone_nouns(with_gramm
     header, *rows = load_workbook(stream)["Occurrences"].values
     expected = [("こと", 1), ("する", 1), ("こと", 3)] if with_grammar else [("こと", 3)]
     assert [(row[header.index("Word")], row[header.index("Timestamp Start")]) for row in rows] == expected
+
+
+def test_expression_export_and_known_basic_precedence(tmp_path):
+    from backend.services.vocabulary_report_service import _analyze_subtitles
+
+    path = tmp_path / "example.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n気をつけた。気をつけた。\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    for _ in range(2):
+        summary, rows, totals = build_report_rows(
+            "Show", _analyze_subtitles(files), {"気をつける": {"status": "new"}},
+            {"気をつける"}, {"known_basic", "not_in_anki", "new"},
+        )
+        assert [(row["word"], row["surface"]) for row in rows] == [("気をつける", "気をつけた")] * 2
+        assert totals["known_basic"] == summary[0]["count"] == 2

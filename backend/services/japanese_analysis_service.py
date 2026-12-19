@@ -1,14 +1,28 @@
 import threading
 from functools import lru_cache
+from hashlib import file_digest
+from importlib.metadata import version
+from pathlib import Path
 
+import sudachidict_core
 from sudachipy import Dictionary, SplitMode
 
+from backend.services.lexical_candidates import build_spans
 from backend.text_processing import normalize_key
 
-MAX_PHRASE_TOKENS = 8
+ANALYSIS_VERSION = "sudachi-a-evidence-v4"
 ORTHOGRAPHIC_VARIANTS = {"有り難う": "有難う"}
-CHAIN_PARTICLES = {"て", "で", "たら", "ても", "でも", "ば"}
 CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞"}
+
+SYSTEM_DICT = Path(sudachidict_core.__file__).parent / "resources" / "system.dic"
+
+
+@lru_cache(maxsize=1)
+def dictionary_version() -> str:
+    with SYSTEM_DICT.open("rb") as stream:
+        digest = file_digest(stream, "sha256").hexdigest()
+    return f"{version('sudachidict_core')}:{digest}"
+
 
 _tokenizer_lock = threading.Lock()
 _tokenizer = None
@@ -75,15 +89,6 @@ def lexical_role(token: dict, previous: dict | None, before: dict | None,
     return "nonlexical"
 
 
-def _is_tail(token: dict) -> bool:
-    pos, detail = token["pos"]
-    return (
-        token["role"] == "auxiliary"
-        or (pos == "助詞" and token["surface"] in CHAIN_PARTICLES)
-        or (pos == "接尾辞" and detail == "動詞的")
-    )
-
-
 def candidate_keys(*values: str) -> list[str]:
     return list(dict.fromkeys(key for value in values if (key := normalize_key(value)) and key != "*"))
 
@@ -107,8 +112,12 @@ def tokenize(text: str) -> tuple[dict, ...]:
     tokens = []
     with _tokenizer_lock:
         if _tokenizer is None:
-            _tokenizer = Dictionary().tokenizer()
+            _tokenizer = Dictionary(dict=str(SYSTEM_DICT)).tokenizer()
         for morpheme in _tokenizer.tokenize(text, SplitMode.A):
+            # NFKC can expand one source character into several morphemes.
+            # Only the first has a selectable range in the original subtitle.
+            if morpheme.begin() == morpheme.end():
+                continue
             tokens.append({
                 "surface": morpheme.surface(),
                 "start": offsets[morpheme.begin()],
@@ -127,42 +136,6 @@ def tokenize(text: str) -> tuple[dict, ...]:
     return tuple(tokens)
 
 
-def _chain_end(tokens: tuple[dict, ...], index: int) -> int:
-    end = index
-    while (end + 1 < len(tokens)
-           and tokens[end]["end"] == tokens[end + 1]["start"]
-           and _is_tail(tokens[end + 1])):
-        end += 1
-    return end
-
-
-def _make_span(tokens: tuple[dict, ...], start: int, end: int, candidates: list[str]) -> dict:
-    return {"start": tokens[start]["start"], "end": tokens[end]["end"], "candidates": candidates}
-
-
-def _phrase_spans(tokens: tuple[dict, ...]):
-    for start in range(len(tokens)):
-        prefix = ""
-        for end in range(start, min(len(tokens), start + MAX_PHRASE_TOKENS)):
-            token = tokens[end]
-            pos, surface = token["pos"][0], token["surface"]
-            if not surface.strip() or (end > start and tokens[end - 1]["end"] != token["start"]):
-                break
-            if end > start:
-                exact = candidate_keys(prefix + surface)
-                chain_end = _chain_end(tokens, end) if pos == "動詞" else end
-                inflected = []
-                if pos in {"動詞", "形容詞"}:
-                    inflected = candidate_keys(prefix + token["dict"], prefix + token["norm"])
-                if chain_end > end:
-                    yield _make_span(tokens, start, chain_end, inflected)
-                else:
-                    exact = list(dict.fromkeys(exact + inflected))
-                if exact:
-                    yield _make_span(tokens, start, end, exact)
-            prefix += surface
-
-
 def analysis_units(text: str) -> list[dict]:
     return [
         {
@@ -178,18 +151,10 @@ def analysis_units(text: str) -> list[dict]:
 
 @lru_cache(maxsize=2000)
 def analyze(text: str) -> dict:
-    tokens = tokenize(text)
-    spans = []
-    for index, token in enumerate(tokens):
-        pos, surface = token["pos"][0], token["surface"]
-        candidates = token_candidates(token)
-        if pos != "助詞" or len(surface) > 1:
-            spans.append(_make_span(tokens, index, index, candidates))
-        if pos == "動詞" and (end := _chain_end(tokens, index)) > index:
-            full = "".join(tail["surface"] for tail in tokens[index:end + 1])
-            spans.append(_make_span(tokens, index, end, list(dict.fromkeys(candidates + candidate_keys(full)))))
-    spans.extend(_phrase_spans(tokens))
     units = analysis_units(text)
+    spans = build_spans(units)
+    for span in spans:
+        span["candidates"] = list(dict.fromkeys(form["key"] for form in span["forms"]))
     for unit in units:
         unit["content"] = unit["role"] == "lexical"
     return {"tokens": units, "spans": spans}

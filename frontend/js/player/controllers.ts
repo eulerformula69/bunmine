@@ -1,8 +1,6 @@
 import { createKnownBasicActions } from "./known-basic-actions.js";
-
-import { getJapaneseTokenizer,tokenizeJapaneseText } from "../japanese/japanese-tokenizer.js";
-
-import { prefetchJapaneseAnalysis } from "../japanese/backend-analysis.js";
+import { refreshWordSearch } from "../subtitles/search-controller.js";
+import { getJapaneseAnalysisSync, prefetchJapaneseAnalysis } from "../japanese/backend-analysis.js";
 import { getSubtitleDisplayText } from "../subtitles/display-text.js";
 
 import { apiJson } from "../core/api.js";
@@ -14,11 +12,9 @@ import { addRuntimeKnownBasicWord,ankiRuntimeWordStatusMap } from "../highlighte
 
 import { getCurrentSubtitle,getPrimarySubtitleIndex } from "../subtitles/timing.js";
 
-import { renderSubtitleOverlay } from "../subtitles/subtitles.js";
+import { video } from "../core/dom.js";
 
-import { overlay,video } from "../core/dom.js";
-
-import { ankiSubtitleHighlighter,collectSubtitleCandidates,ensureStatusesForCandidates,ensureStatusesForSubtitleText,rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
+import { collectSubtitleCandidates,ensureStatusesForCandidates,ensureStatusesForSubtitleText,rerenderCurrentSubtitleWithAnkiHighlighter } from "../highlighter/anki-highlighter.js";
 
 import { createRuntimePrefetchController } from "./runtime-prefetch.js";
 
@@ -37,18 +33,18 @@ import { getCurrentVideoPayload } from "../video/media-payload.js";
 import { getValidatedVolume } from "../video/audio-preview.js";
 
 export const knownBasicActions = createKnownBasicActions({
-    tokenize: (text) => tokenizeJapaneseText(text),
+    tokenize: async (text) => {
+        await prefetchJapaneseAnalysis([text]);
+        const analysis = getJapaneseAnalysisSync(text);
+        if (!analysis?.complete) throw new Error("Incomplete Sudachi analysis");
+        return analysis.tokens;
+    },
     request: apiJson,
     translate: t,
     toast: showToast,
     markMature: (word) => {
         addRuntimeKnownBasicWord?.(word);
-        const subtitle = getCurrentSubtitle?.();
-        renderSubtitleOverlay({
-            overlay,
-            text: subtitle ? subtitle.text : "",
-            highlighter: ankiSubtitleHighlighter,
-        });
+        rerenderCurrentSubtitleWithAnkiHighlighter();
     },
     hideButton: hideAddKnownBasicButton,
     clearSelection: () => window.getSelection()?.removeAllRanges(),
@@ -61,14 +57,16 @@ export const runtimePrefetchController = createRuntimePrefetchController({
     getSubtitles: () => state.subtitles,
     getCurrentSubtitle: () => getCurrentSubtitle?.(),
     loadWordIndexes: () => loadHighlightWordIndexes?.() || Promise.resolve(),
-    loadTokenizer: getJapaneseTokenizer,
-    analyzeTexts: (texts, isCurrent) => prefetchJapaneseAnalysis(
-        texts.flatMap((text) => [text, getSubtitleDisplayText(text)]), isCurrent
+    analyzeTexts: (texts, isCurrent, priority) => prefetchJapaneseAnalysis(
+        texts.flatMap((text) => [text, getSubtitleDisplayText(text)]), isCurrent, priority
     ),
     collectCandidates: (text) => collectSubtitleCandidates(getSubtitleDisplayText(text)),
     hasStatus: (candidate) => ankiRuntimeWordStatusMap.has(candidate),
     ensureStatuses: ensureStatusesForCandidates,
-    rerender: () => rerenderCurrentSubtitleWithAnkiHighlighter?.(),
+    rerender: () => {
+        rerenderCurrentSubtitleWithAnkiHighlighter();
+        refreshWordSearch();
+    },
 });
 
 export async function prefetchRuntimeStatusesForAllSubtitles(options = {}) {

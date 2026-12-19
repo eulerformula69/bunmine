@@ -1,57 +1,24 @@
-import { logger } from "../core/logger.js";
-import { JapaneseToken, JapaneseTokenizer } from "../types/runtime-types.js";
+import { type JapaneseAnalysis, getJapaneseAnalysisSync, prefetchJapaneseAnalysis } from "./backend-analysis.js";
+import type { JapaneseToken } from "../types/runtime-types.js";
 
-export const japaneseTokenizerPromiseState = { value: null as Promise<JapaneseTokenizer> | null };
+const adapted = new WeakMap<JapaneseAnalysis, JapaneseToken[]>();
 
-export const japaneseTokenizerInstanceState = { value: null as JapaneseTokenizer | null };
-
-export function getJapaneseTokenizer() {
-    if (japaneseTokenizerPromiseState.value) {
-        return japaneseTokenizerPromiseState.value;
-    }
-
-    japaneseTokenizerPromiseState.value = new Promise<JapaneseTokenizer>((resolve, reject) => {
-        if (!window.kuromoji) {
-            reject(new Error("kuromoji.js is not loaded"));
-            return;
-        }
-
-        window.kuromoji.builder({
-            dicPath: "/libs/kuromoji/dict/"
-        }).build((err, tokenizer) => {
-            if (err) {
-                reject(err);
-                return;
-            }
-
-            japaneseTokenizerInstanceState.value = tokenizer;
-            logger.info("Japanese tokenizer loaded");
-            resolve(tokenizer);
-        });
-    });
-
-    return japaneseTokenizerPromiseState.value;
+export function tokenizeJapaneseTextSync(text: string): JapaneseToken[] | null {
+    const analysis = getJapaneseAnalysisSync(text);
+    if (!analysis?.complete) return null;
+    const cached = adapted.get(analysis);
+    if (cached) return cached;
+    const tokens = analysis.tokens.map(({ surface, lemma, reading, start, end, pos }) => ({
+        surface_form: surface, basic_form: lemma, reading, start, end,
+        word_position: start + 1, pos: pos?.[0]
+    }));
+    adapted.set(analysis, tokens);
+    return tokens;
 }
 
-export function withTokenOffsets(tokens: JapaneseToken[], text: string): JapaneseToken[] {
-    let cursor = 0;
-    return tokens.map((token) => {
-        const surface = token.surface_form || "";
-        const start = text.indexOf(surface, cursor);
-        if (start < 0) return token;
-        cursor = start + surface.length;
-        return { ...token, start, end: cursor };
-    });
-}
-
-export async function tokenizeJapaneseText(text: string) {
-    const source = String(text || "");
-    const tokenizer = await getJapaneseTokenizer();
-    return withTokenOffsets(tokenizer.tokenize(source), source);
-}
-
-export function tokenizeJapaneseTextSync(text: string) {
-    const source = String(text || "");
-    const tokens = japaneseTokenizerInstanceState.value?.tokenize(source);
-    return tokens ? withTokenOffsets(tokens, source) : null;
+export async function tokenizeJapaneseText(text: string): Promise<JapaneseToken[]> {
+    await prefetchJapaneseAnalysis([text]);
+    const tokens = tokenizeJapaneseTextSync(text);
+    if (!tokens) throw new Error("Incomplete Sudachi analysis");
+    return tokens;
 }

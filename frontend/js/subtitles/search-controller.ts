@@ -147,6 +147,17 @@ export function setSearchMatches(matches: SubtitleSearchResult[], index = 0) {
     scrollToSearchMatch(getCurrentSearchMatch());
 }
 
+export function refreshWordSearch() {
+    if (state.subtitleSearchMode !== "word" || !state.subtitleSearchQuery.trim()) return;
+    const current = getCurrentSearchMatch();
+    const matches = findSubtitleTextMatches(state.subtitleSearchQuery);
+    const index = matches.findIndex(match => match.subtitleIndex === current?.subtitleIndex
+        && match.start === current.start);
+    state.subtitleSearchMatches = matches;
+    state.subtitleSearchIndex = matches.length ? Math.max(index, 0) : -1;
+    renderSubtitles();
+}
+
 export function findSubtitleTextMatches(query: string): SubtitleSearchResult[] {
     return findSubtitleTextMatchesInCues(
         state.subtitles,

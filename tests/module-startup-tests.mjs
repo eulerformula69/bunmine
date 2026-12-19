@@ -22,8 +22,6 @@ globalThis.fetch = async (url, options) => {
     return new Response(JSON.stringify(action ? {result: [], error:null} : {series:[],videos:[],candidates:[],words:[]}));
 };
 if (page === "player") {
-    const tokenizer = await import("../dist/esm/japanese/japanese-tokenizer.js");
-    tokenizer.japaneseTokenizerPromiseState.value = Promise.resolve({tokenize:()=>[]});
     await import("../dist/esm/bootstrap.js");
     await new Promise(resolve=>setTimeout(resolve,100));
     assert.ok(calls.some(url=>url.endsWith('/videos')), "Player startup must restore the video list");

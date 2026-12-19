@@ -1,0 +1,68 @@
+from backend.services.anki_readings import merge_reading, vocabulary_index
+from backend.services.japanese_analysis_service import analysis_units
+from backend.services.vocabulary_coverage import calculate_coverage
+from backend.services import vocabulary_report_service as service
+from backend.services.vocabulary_report_model import build_report_rows
+
+
+def cue(text):
+    return {"episodeId": 1, "episode": "One", "sentence": text, "tokens": analysis_units(text)}
+
+
+def test_exclusions_and_occurrence_weighting():
+    cues = [cue("♪"), {**cue("猫"), "tokens": []}, cue("は"), cue("猫"), cue("猫、犬"), cue("（猫）犬")]
+    result = calculate_coverage(cues, {"猫": "mature"}, {})
+    total = result["total"]
+    assert total["excludedReasons"] == {"noJapaneseText": 1, "incompleteAnalysis": 1, "noEligibleUnits": 1}
+    assert total["excluded"] == result["episodes"][0][1]["excluded"] == 3
+    assert (total["known"], total["total"], total["bins"]) == (2, 4, [1, 2, 0, 0, 0, 0])
+    assert dict(result["unique"])["猫"] == {"known": 2, "unknown": 0}
+
+
+def test_reading_specific_status_and_basic_override():
+    for word, primary, other in [("人気", "にんき", "ひとけ"), ("生物", "せいぶつ", "なまもの")]:
+        info = {"status": "mature", "fields": {"WordReading": {"value": f"{word}[{other}]"}}}
+        info.update(merge_reading(info, {"Transliteration": primary}, "new"))
+        words = {word: info}
+        first, second = cue(word), cue(word)
+        second["tokens"][0]["reading"] = other
+        result = calculate_coverage([first, second], *vocabulary_index(words, []))
+        assert result["total"]["bins"][:2] == [1, 1]
+        assert len(result["unique"]) == 2
+        assert calculate_coverage([first, second], *vocabulary_index(words, [word]))["total"]["known"] == 2
+
+
+def test_report_rejects_another_reading(tmp_path):
+    path = tmp_path / "reading.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    words = {"人気": {"status": "mature", "fields": {"Reading": "ひとけ"}}}
+    _, rows, _ = build_report_rows("S", service._analyze_subtitles(files), words, set(), {"not_in_anki"})
+    assert [row["word"] for row in rows] == ["人気"]
+
+
+def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch):
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, {1}, files))
+    words = {"人気": {"status": "mature", "fields": {"Reading": "ひとけ"}}}
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": words})
+    first = service.collect_coverage_cues(temporary_settings, 1)
+    assert first["total"]["known"] == 0
+    assert first == service.collect_coverage_cues(temporary_settings, 1)
+    cache, = (temporary_settings.data_dir / "coverage-cache").glob("*.json")
+    stamp = cache.stat().st_mtime_ns
+    words["人気"]["fields"]["Reading"] = "にんき"
+    second = service.collect_coverage_cues(temporary_settings, 1)
+    assert second["revision"] != first["revision"]
+    assert second["total"]["known"] == 1
+    assert cache.stat().st_mtime_ns == stamp
+    cache.write_text("{", encoding="utf-8")
+    assert service.collect_coverage_cues(temporary_settings, 1) == second
+
+
+def test_ellipsis_does_not_exclude_spoken_words():
+    result = calculate_coverage([cue("猫…犬")], {"猫": "young"}, {})
+    assert result["total"]["excluded"] == 0
+    assert result["total"]["bins"][1] == 1

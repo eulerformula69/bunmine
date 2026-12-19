@@ -230,3 +230,24 @@ def test_concurrent_stale_checks_refresh_once_and_keep_both_results(temporary_se
     assert calls == ["findNotes"]
     assert saved["lastStartupStaleCheckResult"]["ok"]
     assert saved["lastPlayerStaleCheckResult"]["skipped"]
+
+
+def test_sync_keeps_independent_homograph_statuses(temporary_settings, monkeypatch):
+    def anki(_url, action, params):
+        if action == "findNotes":
+            return [1, 2]
+        if action == "notesInfo":
+            return [{"noteId": i, "cards": [i], "fields": {
+                "Word": {"value": "人気"}, "WordReading": {"value": f"人気[{reading}]"},
+            }} for i, reading in [(1, "ひとけ"), (2, "にんき")]]
+        assert action == "cardsInfo"
+        return [{"cardId": i, "type": 2 if i == 1 else 0, "interval": 30} for i in params["cards"]]
+
+    monkeypatch.setattr(sync, "_anki_request", anki)
+    for rebuild in (True, False, False):
+        sync._refresh_known_anki_words_from_anki({
+            "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"],
+            "fullRebuild": rebuild,
+        }, temporary_settings)
+        info = store.read_known_anki_data(temporary_settings)["words"]["人気"]
+        assert info["readingStatuses"] == {"ひとけ": "mature", "にんき": "new"}

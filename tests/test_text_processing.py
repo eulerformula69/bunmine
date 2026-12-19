@@ -5,7 +5,7 @@ from backend.text_processing import normalize_key, split_word_field
 
 
 @pytest.mark.parametrize(("value", "key"), [
-    ("ﾃﾚﾋﾞ", "てれび"), ("サーバー", "さーば"), ("ニンジン", "にんじん"), ("ＡＢＣ", "ABC"),
+    ("ﾃﾚﾋﾞ", "てれび"), ("サーバー", "さーばー"), ("バレー", "ばれー"), ("バレ", "ばれ"), ("ニンジン", "にんじん"), ("ＡＢＣ", "ABC"),
 ])
 def test_highlight_key_normalization(value, key):
     assert normalize_key(value) == key

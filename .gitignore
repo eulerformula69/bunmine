@@ -5,7 +5,6 @@ UploadedVideos/
 data/
 frontend/temp/
 frontend/libs/media-captions/
-frontend/libs/kuromoji/
 anki_highlight/
 frontend/LibraryCovers/
 __pycache__/

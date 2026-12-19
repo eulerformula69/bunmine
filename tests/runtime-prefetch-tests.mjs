@@ -10,14 +10,14 @@ const state = {
     runtimePrefetchWindowEnd: -1,
     runtimeNextPrefetchStart: 0,
 };
+const subtitles = [{ text: "猫" }, { text: "犬" }];
 const requested = [];
 let rerenders = 0;
 const controller = context.createRuntimePrefetchController({
     state,
-    getSubtitles: () => [{ text: "猫" }, { text: "犬" }],
+    getSubtitles: () => subtitles,
     getCurrentSubtitle: () => ({ text: "missing reference" }),
     loadWordIndexes: async () => {},
-    loadTokenizer: async () => {},
     collectCandidates: (text) => [text, "known"],
     hasStatus: (candidate) => candidate === "known",
     ensureStatuses: async (candidates) => requested.push(...candidates),
@@ -35,3 +35,23 @@ assert.equal(state.runtimeHighlightPrefetchReady, true);
 assert.equal(rerenders, 1);
 
 console.log("Runtime prefetch tests passed");
+
+let current = subtitles;
+let resume;
+let paints = 0;
+const switching = context.createRuntimePrefetchController({
+    state, getSubtitles: () => current, getCurrentSubtitle: () => current[0],
+    loadWordIndexes: async () => {},
+    analyzeTexts: async (_, __, priority) => {
+        if (priority === "background") await new Promise(resolve => { resume = resolve; });
+    },
+    collectCandidates: () => [], hasStatus: () => false, ensureStatuses: async () => {},
+    rerender: () => { paints++; },
+});
+await switching.prefetch();
+assert.equal(paints, 1);
+current = [{ text: "別" }];
+state.runtimePrefetchAllRunId++;
+resume();
+await new Promise(resolve => setTimeout(resolve, 0));
+assert.equal(paints, 1, "Late episode analysis cannot repaint the new track");

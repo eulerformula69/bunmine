@@ -21,6 +21,7 @@ export interface KnownWordsPayload extends ApiPayload {
 export interface KnownAnkiRefreshNotePayload extends ApiPayload {
     words?: unknown[];
     status?: AnkiWordStatus;
+    readings?: Record<string, Record<string, AnkiWordStatus>>;
     noteId?: string | number;
     updatedAt?: string;
 }
@@ -74,6 +75,15 @@ export async function loadKnownBasicWords({ force = false } = {}) {
     }
 }
 
+function mergeReadings(previous?: AnkiRuntimeWordInfo["readingStatuses"], next?: AnkiRuntimeWordInfo["readingStatuses"]) {
+    if (!next) return previous;
+    const merged = { ...previous };
+    for (const [reading, status] of Object.entries(next)) {
+        merged[reading] = pickBetterStatus(merged[reading], status);
+    }
+    return Object.keys(merged).length ? merged : undefined;
+}
+
 export async function loadKnownAnkiWords({ force = false } = {}) {
     if (knownAnkiWordsLoadedState.value && !force) return;
 
@@ -101,6 +111,7 @@ export async function loadKnownAnkiWords({ force = false } = {}) {
             ankiRuntimeWordStatusMap.set(word, {
                 ...(prev || {}),
                 ...info,
+                readingStatuses: mergeReadings(prev?.readingStatuses, info.readingStatuses),
                 status: pickBetterStatus(prev?.status, status),
                 source: prev?.source === "known-basic" ? "known-basic" : "known-anki"
             });
@@ -116,8 +127,8 @@ export async function loadKnownAnkiWords({ force = false } = {}) {
 }
 
 export async function loadHighlightWordIndexes({ force = false } = {}) {
-    await loadKnownAnkiWords({ force });
-    await loadKnownBasicWords({ force });
+    // Independent indexes may load concurrently; both must finish before i+N is reliable.
+    await Promise.all([loadKnownAnkiWords({ force }), loadKnownBasicWords({ force })]);
 }
 
 export async function checkKnownAnkiWordsStaleOnPlayerOpen({ silent = true } = {}) {
@@ -202,11 +213,15 @@ export async function refreshKnownAnkiWordFromNote({
         throw new Error(String(data?.error || "Failed to refresh Anki highlight word"));
     }
 
-    updateRuntimeKnownAnkiWords(data.words || [word], data.status, {
-        noteId: data.noteId,
-        lastCheckedAt: data.updatedAt,
-        locked: data.status === "mature"
-    });
+    for (const raw of data.words || [word]) {
+        const previous = ankiRuntimeWordStatusMap.get(normalizeHighlightWord(raw));
+        updateRuntimeKnownAnkiWords([raw], data.status, {
+            noteId: data.noteId,
+            lastCheckedAt: data.updatedAt,
+            locked: data.status === "mature",
+            readingStatuses: mergeReadings(previous?.readingStatuses, data.readings?.[String(raw)])
+        });
+    }
 
     knownAnkiWordsLoadedState.value = false;
     rerenderCurrentSubtitleWithAnkiHighlighter();

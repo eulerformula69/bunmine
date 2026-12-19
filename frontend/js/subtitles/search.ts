@@ -92,6 +92,18 @@ export function getSubtitleTokenReading(token: JapaneseToken): string {
     return String(token.reading || token.pronunciation || "");
 }
 
+const indexedForms = new WeakMap<JapaneseToken, string[]>();
+
+function searchForms(token: JapaneseToken) {
+    const cached = indexedForms.get(token);
+    if (cached) return cached;
+    const kana = katakanaToHiraganaSearchText(getSubtitleTokenReading(token));
+    const forms = [getSubtitleTokenSurface(token), token.basic_form, kana, kanaToRomajiSearchText(kana)]
+        .map(value => value?.toLowerCase() || "").filter(Boolean);
+    indexedForms.set(token, forms);
+    return forms;
+}
+
 export function findSubtitleTextMatchesInCues(
     cues: RuntimeSubtitleCue[],
     query: string,
@@ -107,6 +119,7 @@ export function findSubtitleTextMatchesInCues(
     cues.forEach((sub, subtitleIndex) => {
         const text = getSubtitleDisplayText(sub.text);
         const tokens = tokenize(text) || [];
+        const firstMatch = matches.length;
         let cursor = 0;
 
         tokens.forEach((token) => {
@@ -119,18 +132,7 @@ export function findSubtitleTextMatchesInCues(
             const end = start + surface.length;
             cursor = end;
 
-            const surfaceLower = surface.toLowerCase();
-            const reading = getSubtitleTokenReading(token);
-            const readingHira = katakanaToHiraganaSearchText(reading);
-            const readingRomaji = kanaToRomajiSearchText(readingHira);
-
-            const tokenSearchForms = [
-                surfaceLower,
-                readingHira.toLowerCase(),
-                readingRomaji.toLowerCase()
-            ];
-
-            if (tokenSearchForms.some((form) => form.includes(qRaw) || form.includes(qKanaRomaji))) {
+            if (searchForms(token).some(form => form.includes(qRaw) || (qKanaRomaji && form.includes(qKanaRomaji)))) {
                 matches.push({
                     type: "word",
                     subtitleIndex,
@@ -140,14 +142,21 @@ export function findSubtitleTextMatchesInCues(
                 });
             }
         });
+
+        const raw = text.toLowerCase();
+        for (let start = raw.indexOf(qRaw); start >= 0; start = raw.indexOf(qRaw, start + qRaw.length)) {
+            const end = start + qRaw.length;
+            if (matches.slice(firstMatch).some(match => match.start <= start && match.end >= end)) continue;
+            matches.push({ type: "word", subtitleIndex, start, end, query: cleanQuery });
+        }
     });
 
-    return matches;
+    return matches.sort((a, b) => a.subtitleIndex - b.subtitleIndex || a.start - b.start);
 }
 
 export function getSubtitleSearchHaystackForText(text: string, tokenize: SubtitleTokenizer): string {
     const raw = String(text || "").toLowerCase();
-    const tokens = tokenize(raw) || [];
+    const tokens = tokenize(text) || [];
     const readings = tokens
         .map((token) => token.reading || token.pronunciation || "")
         .filter(Boolean)
@@ -155,7 +164,8 @@ export function getSubtitleSearchHaystackForText(text: string, tokenize: Subtitl
     const kana = katakanaToHiraganaSearchText(String(readings));
     const romaji = kanaToRomajiSearchText(kana);
 
-    return `${raw} ${kana} ${romaji}`.toLowerCase();
+    const lemmas = tokens.map(token => token.basic_form).filter(Boolean).join(" ");
+    return `${raw} ${kana} ${romaji} ${lemmas}`.trimEnd().toLowerCase();
 }
 
 export function parseSubtitleSearchTime(value: string): number | null {

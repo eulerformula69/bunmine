@@ -1,7 +1,4 @@
 import { lt } from "./library-i18n.js";
-import { buildLexicalHighlightSpans, findLexicalMatches, learnedIndices, speakerSpans, countReason } from "../highlighter/anki-match-model.js";
-import { normalizeHighlightWord, pickBetterStatus, type AnkiRuntimeWordInfo } from "../highlighter/word-status-store.js";
-import { isCompleteLexicalAnalysis, type LexicalUnit } from "../japanese/lexical-unit.js";
 import { apiJson } from "../core/api.js";
 
 
@@ -55,102 +52,18 @@ export async function downloadVocabularyReport(seriesId: string | number, root: 
 }
 
 
-type CoverageCue = { episodeId: number; episode: string; sentence: string; tokens: LexicalUnit[] };
 export type CoverageExclusionReason = "noJapaneseText" | "incompleteAnalysis" | "noEligibleUnits";
 export type CoverageExclusionReasons = Record<CoverageExclusionReason, number>;
 type CoverageTotals = { known: number; total: number; excluded: number; excludedReasons: CoverageExclusionReasons; bins: number[] };
-const newExclusionReasons = (): CoverageExclusionReasons => ({ noJapaneseText: 0, incompleteAnalysis: 0, noEligibleUnits: 0 });
-const newTotals = (): CoverageTotals => ({ known: 0, total: 0, excluded: 0, excludedReasons: newExclusionReasons(), bins: [0, 0, 0, 0, 0, 0] });
 const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) + "%" : "—";
 
-const recordExclusion = (reason: CoverageExclusionReason, ...targets: CoverageTotals[]) => {
-    for (const target of targets) {
-        target.excluded++;
-        target.excludedReasons[reason]++;
-    }
+type CoverageSummary = {
+    total: CoverageTotals;
+    episodes: Map<number, CoverageTotals & { title: string }>;
+    unique: Map<string, { known: number; unknown: number }>;
 };
 
-export function diagnoseVocabularyCoverageCue(cue: CoverageCue, words: Map<string, AnkiRuntimeWordInfo>): {
-    included: boolean;
-    reason?: CoverageExclusionReason;
-    known: number;
-    unknown: number;
-} {
-    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.sentence)) {
-        return { included: false, reason: "noJapaneseText", known: 0, unknown: 0 };
-    }
-    if (!isCompleteLexicalAnalysis(cue.sentence, cue.tokens)) {
-        return { included: false, reason: "incompleteAnalysis", known: 0, unknown: 0 };
-    }
-    const learned = learnedIndices(findLexicalMatches({ spans: buildLexicalHighlightSpans(cue.tokens) }, words));
-    const speakers = speakerSpans(cue.sentence);
-    let known = 0, unknown = 0;
-    for (const [index, unit] of cue.tokens.entries()) {
-        const reason = countReason(unit, learned.has(index), true, speakers);
-        if (reason === "learned") known++;
-        else if (reason === "unknown") unknown++;
-    }
-    if (!known && !unknown) {
-        return { included: false, reason: "noEligibleUnits", known: 0, unknown: 0 };
-    }
-    return { included: true, known, unknown };
-}
-
-export function calculateVocabularyCoverage(cues: CoverageCue[], words: Map<string, AnkiRuntimeWordInfo>) {
-    const total = newTotals();
-    const episodes = new Map<number, CoverageTotals & { title: string }>();
-    const unique = new Map<string, { known: number; unknown: number }>();
-    for (const cue of cues) {
-        let episode = episodes.get(cue.episodeId);
-        if (!episode) {
-            episode = { ...newTotals(), title: cue.episode };
-            episodes.set(cue.episodeId, episode);
-        }
-        if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cue.sentence)) {
-            recordExclusion("noJapaneseText", total, episode); continue;
-        }
-        if (!isCompleteLexicalAnalysis(cue.sentence, cue.tokens)) {
-            recordExclusion("incompleteAnalysis", total, episode); continue;
-        }
-        const learned = learnedIndices(findLexicalMatches({ spans: buildLexicalHighlightSpans(cue.tokens) }, words));
-        const speakers = speakerSpans(cue.sentence);
-        let known = 0, unknown = 0;
-        for (const [index, unit] of cue.tokens.entries()) {
-            const reason = countReason(unit, learned.has(index), true, speakers);
-            if (reason !== "learned" && reason !== "unknown") continue;
-            const key = normalizeHighlightWord(unit.lemma || unit.surface);
-            const entry = unique.get(key) ?? { known: 0, unknown: 0 };
-            if (reason === "learned") { known++; entry.known++; } else { unknown++; entry.unknown++; }
-            unique.set(key, entry);
-        }
-        if (!known && !unknown) { recordExclusion("noEligibleUnits", total, episode); continue; }
-        for (const target of [total, episode]) {
-            target.known += known; target.total += known + unknown;
-            target.bins[Math.min(5, unknown)]++;
-        }
-    }
-    return { total, episodes, unique };
-}
-
-async function coverageWords(signal: AbortSignal) {
-    const [anki, basic] = await Promise.all([
-        apiJson<{ data?: { words?: Record<string, AnkiRuntimeWordInfo> } }>("/known-anki-words", { signal }),
-        apiJson<{ words?: unknown[] }>("/known-basic-words", { signal })
-    ]);
-    if (!anki.response.ok || !basic.response.ok || !anki.data.data?.words || !Array.isArray(basic.data.words)) throw new Error(lt("reportFailed"));
-    const words = new Map<string, AnkiRuntimeWordInfo>();
-    for (const [raw, info] of Object.entries(anki.data.data.words)) {
-        const key = normalizeHighlightWord(raw);
-        if (key) words.set(key, { status: pickBetterStatus(words.get(key)?.status, info?.status || "unknown") });
-    }
-    for (const raw of basic.data.words) {
-        const key = normalizeHighlightWord(raw);
-        if (key) words.set(key, { status: "mature" });
-    }
-    return words;
-}
-
-function render(output: HTMLElement, { total, episodes, unique }: ReturnType<typeof calculateVocabularyCoverage>, meta: { subtitleEpisodeCount?: number; episodeCount?: number }) {
+function render(output: HTMLElement, { total, episodes, unique }: CoverageSummary, meta: { subtitleEpisodeCount?: number; episodeCount?: number }) {
     output.replaceChildren();
     const lines = (t: CoverageTotals) => t.bins.reduce((a,b) => a+b,0);
     const count = lines(total);
@@ -260,7 +173,7 @@ function bindCoverage() {
         active = controller;
         const signal = controller.signal;
         if (output.dataset.seriesId !== id) { output.replaceChildren(); output.dataset.seriesId = id; }
-        const cacheKey = "bunmine.coverage.v1." + id;
+        const cacheKey = "bunmine.coverage.v2." + id;
         let saved: any;
         try { saved = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch { /* unavailable */ }
         if (saved && !output.childElementCount) {
@@ -268,29 +181,24 @@ function bindCoverage() {
         }
         if (!output.childElementCount) output.textContent = lt("preparingReport");
         try {
-            const [words, source] = await Promise.all([
-                coverageWords(signal),
-                apiJson<{ revision?: string }>(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage/revision`, { signal })
-            ]);
+            const source = await apiJson<{ revision?: string }>(
+                `/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage/revision`, { signal }
+            );
             if (!source.response.ok || !source.data.revision) throw new Error(lt("reportFailed"));
-            const signature = JSON.stringify([...words].map(([key, info]) => [key, info.status]).sort((a,b) => String(a[0]).localeCompare(String(b[0]))));
-            const hash = crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(signature))), x => x.toString(16).padStart(2,"0")).join("") : signature;
             if (signal.aborted) return;
-            if (!force && saved?.revision === source.data.revision + ":" + hash && output.childElementCount) return;
+            if (!force && saved?.revision === source.data.revision && output.childElementCount) return;
             const started = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage`, { method: "POST", signal });
             const job = started.data.job as LibraryJobData["job"];
             if (!started.response.ok || !job?.id) throw new Error(lt("reportFailed"));
             const result = await pollLibraryJob(job.id, { failureMessage: lt("reportFailed"), signal });
             if (signal.aborted) return;
-            if (!result || !Array.isArray(result.cues)) throw new Error(result?.error || lt("reportFailed"));
-            const revision = result.revision + ":" + hash;
-            let calculated: ReturnType<typeof calculateVocabularyCoverage> | undefined;
-            try {
-                const saved = JSON.parse(localStorage.getItem(cacheKey) || "null");
-                if (!force && saved?.revision === revision) calculated = { total: saved.total, episodes: new Map(saved.episodes), unique: new Map(saved.unique) };
-            } catch { /* cache is optional */ }
-            const { total, episodes, unique } = calculated ?? calculateVocabularyCoverage(result.cues as CoverageCue[], words);
-            if (signal.aborted) return;
+            if (!result?.total || !Array.isArray(result.episodes) || !Array.isArray(result.unique)) {
+                throw new Error(result?.error || lt("reportFailed"));
+            }
+            const revision = result.revision;
+            const total = result.total as CoverageTotals;
+            const episodes = new Map<number, CoverageTotals & { title: string }>(result.episodes);
+            const unique = new Map<string, { known: number; unknown: number }>(result.unique);
             try { localStorage.setItem(cacheKey, JSON.stringify({ revision, total, episodes: [...episodes], unique: [...unique], subtitleEpisodeCount: result.subtitleEpisodeCount, episodeCount: result.episodeCount })); } catch { /* quota */ }
             render(output, { total, episodes, unique }, {
                 subtitleEpisodeCount: typeof result.subtitleEpisodeCount === "number" ? result.subtitleEpisodeCount : undefined,

@@ -10,6 +10,7 @@ from backend.services.anki_client import (
     note_card_ids as _note_card_ids,
     request as _anki_request,
 )
+from backend.services.anki_readings import merge_reading, note_reading, reading_statuses
 from backend.services.anki_highlight_store import (
     serialized_store_update,
     normalize_highlight_settings,
@@ -94,7 +95,9 @@ def _fetch_notes(request: RefreshRequest, previous_words: dict, next_words: dict
             if not needs_status_check:
                 for word in words:
                     old_info = previous_words.get(word) if isinstance(previous_words.get(word), dict) else {}
-                    if old_info.get("locked") is True and old_info.get("status") == "mature":
+                    reading = note_reading(fields)
+                    locked = old_info.get("locked") is True and old_info.get("status") == "mature"
+                    if locked and (not reading or reading_statuses(old_info).get(reading) == "mature"):
                         next_words[word] = _enrich_cached_word_metadata(old_info, card_ids, fields)
                         preserved_locked_words += 1
                     else:
@@ -167,7 +170,8 @@ def _merge_words(notes: dict[str, RefreshNote], previous_words: dict, next_words
         status = note.status
         for word in words:
             old_info = previous_words.get(word) if isinstance(previous_words.get(word), dict) else {}
-            if old_info.get("locked") is True and old_info.get("status") == "mature" and not full_rebuild:
+            if (old_info.get("locked") and old_info.get("status") == "mature"
+                    and not full_rebuild and not note_reading(note.fields)):
                 next_words[word] = _enrich_cached_word_metadata(
                     old_info,
                     note.card_ids,
@@ -185,6 +189,7 @@ def _merge_words(notes: dict[str, RefreshNote], previous_words: dict, next_words
 
             next_words[word] = {
                 **old_next_info,
+                **merge_reading(old_next_info, note.fields, status),
                 "status": best_status,
                 "noteId": normalized_note_id,
                 "cardIds": note.card_ids,
@@ -438,6 +443,7 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
         best_status = _pick_better_status(old_info.get("status"), status)
         known_words[word] = {
             **old_info,
+            **merge_reading(old_info, (note_info or {}).get("fields"), status),
             "status": best_status,
             "noteId": note_id,
             "lastCheckedAt": checked_at,
@@ -463,6 +469,7 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
         "count": len(data.get("words", {})),
         "noteId": note_id,
         "words": updated_words,
+        "readings": {word: reading_statuses(known_words[word]) for word in updated_words},
         "status": status,
         "cardsChecked": cards_checked,
     }

@@ -3,26 +3,26 @@
 ## Playback
 
 Sudachi supplies morphology through `/japanese/analyze` with
-`morphologyOnly: true`. Each token has UTF-16 offsets, a surface form, a lemma,
+`includeEvidence: true`. Each token has UTF-16 offsets, a surface form, a lemma,
 a reading, part of speech and a contextual role. The default response still
 includes the original candidate spans and derives its old `content` field
 from the role for API compatibility.
 
-Kuromoji maps its morphology to the same roles. The adapters use context
+The Sudachi adapter uses context
 to distinguish an independent verb from an auxiliary after a connective,
 and a noun from a grammar marker. For example, 仕舞う is auxiliary in
 食べて仕舞う and lexical in 服を仕舞う. こと is grammatical in
 食べることにする and lexical in 不思議なこと. The player uses the role
 to decide whether the token is eligible for i+N.
 
-Both adapters must recognize pronouns (代名詞) whether exposed as a primary
+The adapter must recognize pronouns (代名詞) whether exposed as a primary
 POS or a detail. Pronouns are nominal_function units: eligible for Anki
 highlighting but excluded from i+N. Preserve POS details needed to identify
 person names. Fix category-level rules rather than individual spellings.
 
 ## Candidates and matches
 
-The player generates candidates on token boundaries. It records the lookup
+The server generates candidates on token boundaries. It records the lookup
 form separately from the evidence for the span. Lookup forms are exact,
 lemma, normalized and explicit orthographic variant. Span evidence is a word,
 a conjugation, a nominal compound, a verbal noun, a case expression or a
@@ -101,33 +101,35 @@ conservative rather than silently declaring a subtitle i+0.
 ## Vocabulary report
 
 The report uses Sudachi roles and the same normalization as the player.
-It tries surface, lemma, normalized form and variant in that order. When
-Anki and known-basic both have the same key, the report shows the Anki
-status. The player can treat that key as learned through known-basic.
-The report groups individual tokens and keeps its worksheet status filters.
+It resolves overlaps before grouping occurrences. A matched expression uses
+one row per occurrence. Known Basic takes priority over Anki for the same key.
+The report retains the worksheet status filters.
 An optional auxiliary category also includes grammar forms and interjections.
 An optional particle category includes particles. Old report inputs without
 roles retain the earlier filters for compatibility.
 
 ## Limits and checks
 
-Sudachi and Kuromoji can split compounds differently or choose a different
-lemma. For example, Kuromoji can choose 降りる in 雨が降りそうだ,
-where Sudachi chooses 降る. The player uses the Sudachi result when it
-arrives. The shared corpus tests that transition and compares the lexical
-result for both engines.
+Sudachi chooses 降る in 雨が降りそうだ. The browser tests exercise live
+Sudachi and a frozen comparison corpus. Normalization preserves ー, so
+バレー and バレ have distinct keys. Sudachi supplies the normalized form
+サーバー for サーバ.
 
 A case pattern and a matching card show that a span is a possible expression.
 They cannot distinguish an idiom from every literal object and verb pair.
-The Anki snapshot groups normalized spellings and lacks the sense information
-needed to separate homonyms. An expression dictionary or richer card fields
-would change what evidence the player can use. Unknown idioms can still count
-as separate lexical occurrences.
+For exact noun spellings, the player, series report and Excel export compare
+the Sudachi reading to kana from WordReading, Transliteration, Reading, 読み方
+or 読み. The importer supports plain kana and forms such as 人気[ひとけ].
+The snapshot stores a status per reading. If an older snapshot collapsed
+several notes into one entry, a full Anki refresh is required to recover all
+readings. Cards without a usable reading retain spelling-based matching.
+Known Basic applies to the spelling. Sudachi can select the wrong contextual
+reading, and identical readings cannot distinguish senses.
 
 Regression coverage should include pronouns (これ, いつ and related forms),
 particles and auxiliary endings, unknown vocabulary versus punctuation,
 speaker labels with nested opening brackets, recognized person names versus
-geographical names, and both morphology engines. Check that neutral spans
+geographical names, and incomplete analyses. Check that neutral spans
 do not change lexical coverage and that speaker metadata alone cannot raise
 i+N. Verify the TypeScript build (npm run build:ts) after changing token
 interfaces or POS fields. These are required checks, not evidence that
@@ -135,7 +137,7 @@ all cases have already been tested.
 
 Run `npm run test:highlighter`, `npm run test:frontend` and the Python suite.
 The Python suite checks that the comparative fixture matches live Sudachi.
-The browser suite feeds those results and live Kuromoji through the player.
+The browser suite feeds those results and live Sudachi through the player.
 See [Subtitle pipeline](subtitle-pipeline.md) for rendering checks.
 
 ## Series vocabulary coverage

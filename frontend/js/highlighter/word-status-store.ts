@@ -2,6 +2,7 @@ export type AnkiWordStatus = "mature" | "young" | "learning" | "new" | "suspende
 
 export interface AnkiRuntimeWordInfo {
     status?: AnkiWordStatus;
+    readingStatuses?: Record<string, AnkiWordStatus>;
     source?: "known-basic" | "known-anki";
     noteId?: string | number;
     lastCheckedAt?: string;
@@ -22,7 +23,26 @@ export interface AnkiTextMatch {
     status: AnkiWordStatus;
 }
 
-export const ankiRuntimeWordStatusMap = new Map<string, AnkiRuntimeWordInfo>();
+class RuntimeStatusMap extends Map<string, AnkiRuntimeWordInfo> {
+    revision = 0;
+
+    override set(key: string, value: AnkiRuntimeWordInfo) {
+        this.revision++;
+        return super.set(key, value);
+    }
+
+    override clear() {
+        this.revision++;
+        super.clear();
+    }
+
+    override delete(key: string) {
+        this.revision++;
+        return super.delete(key);
+    }
+}
+
+export const ankiRuntimeWordStatusMap = new RuntimeStatusMap();
 
 export const knownBasicWordsLoadedState = { value: false };
 
@@ -83,12 +103,11 @@ export function katakanaToHiragana(value: string): string {
 }
 
 export function normalizeHighlightWord(value: unknown): string {
-    let text = String(value || "")
+    const text = String(value || "")
         .normalize("NFKC")
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-    if (text.length > 2 && /^[ァ-ヺー]+$/.test(text)) text = text.replace(/ー$/, "");
     return katakanaToHiragana(text);
 }
 

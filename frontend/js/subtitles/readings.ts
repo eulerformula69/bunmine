@@ -7,7 +7,7 @@ import type { RuntimeSubtitleCue } from "./model.js";
 export function attachReadings(line: HTMLElement, cue: RuntimeSubtitleCue, display: string) {
     if (!cue.readings) return;
     const analysis = getJapaneseAnalysisSync(cue.text);
-    if (!analysis) return;
+    if (!analysis?.complete) return;
     for (const reading of cue.readings()) {
         const {word, offset} = reading;
         const tokens = analysis.tokens.filter(t => t.start >= offset && t.start < offset + word.length);

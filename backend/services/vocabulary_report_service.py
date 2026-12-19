@@ -3,6 +3,7 @@ import json
 import re
 from datetime import date
 from itertools import chain
+from importlib.metadata import version
 from pathlib import Path
 
 import pysubs2
@@ -17,7 +18,11 @@ from backend.services.anki_highlight_store import (
     known_basic_words_path,
     write_json_atomic,
 )
-from backend.services.japanese_analysis_service import analysis_units, tokenize, token_candidates
+from backend.services.japanese_analysis_service import (
+    ANALYSIS_VERSION, analysis_units, dictionary_version, tokenize, token_candidates,
+)
+from backend.services.anki_readings import vocabulary_index
+from backend.services.vocabulary_coverage import calculate_coverage
 from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
 from backend.services.vocabulary_report_workbook import create_workbook
 from backend.settings import Settings
@@ -86,6 +91,7 @@ def _analyze_subtitles(files: list[dict], *, coverage=False):
             if sentence:
                 start = max(0, cue.start) / 1000
                 yield {
+                    **({} if coverage else {"units": analysis_units(sentence)}),
                     "episodeId": item["episodeId"], "episode": item["episode"],
                     "start": start, "end": max(start, cue.end / 1000), "sentence": sentence,
                     "tokens": (
@@ -118,7 +124,16 @@ def _coverage_sources(settings: Settings, series_id: int):
     return series, eligible, files
 
 
-def _coverage_revision(eligible, files):
+def _analysis_revision():
+    return f"{ANALYSIS_VERSION}:{dictionary_version()}:{version('SudachiPy')}"
+
+
+def _coverage_words(settings):
+    return vocabulary_index(read_known_anki_data(settings).get("words", {}),
+                            read_words_file(known_basic_words_path(settings)))
+
+
+def _coverage_revision(eligible, files, words):
     fingerprints = []
     for item in files:
         path = Path(item["path"])
@@ -126,23 +141,35 @@ def _coverage_revision(eligible, files):
         fingerprints.append([
             item["episodeId"], item["episode"], str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
         ])
-    payload = json.dumps(["coverage-v2", sorted(eligible), fingerprints], ensure_ascii=False)
+    payload = json.dumps(["coverage-v4", _analysis_revision(), sorted(eligible), fingerprints, words],
+                         ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def coverage_revision(settings: Settings, series_id: int) -> dict:
     _, eligible, files = _coverage_sources(settings, series_id)
-    return {"ok": True, "revision": _coverage_revision(eligible, files)}
+    return {"ok": True, "revision": _coverage_revision(eligible, files, _coverage_words(settings))}
 
 
 def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     series, eligible, files = _coverage_sources(settings, series_id)
-    revision = _coverage_revision(eligible, files)
-    cues = []
+    words = _coverage_words(settings)
+    revision = _coverage_revision(eligible, files, words)
+    summary = calculate_coverage(_cached_cues(settings, files), *words)
+    if revision != coverage_revision(settings, series_id)["revision"]:
+        raise VocabularyReportError("Subtitles or vocabulary changed during analysis; please refresh")
+    return {
+        "ok": True, "seriesId": series_id, "title": series["title"],
+        "episodeCount": len(eligible), "subtitleEpisodeCount": len(files),
+        **summary, "revision": revision,
+    }
+
+
+def _cached_cues(settings, files):
     for item in files:
         path = Path(item["path"])
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        key = hashlib.sha256(f"coverage-v1:{digest}:{path.suffix.lower()}".encode()).hexdigest()
+        key = hashlib.sha256(f"coverage-v2:{_analysis_revision()}:{digest}:{path.suffix.lower()}".encode()).hexdigest()
         cache = settings.data_dir / "coverage-cache" / f"{key}.json"
         try:
             rows = json.loads(cache.read_text(encoding="utf-8"))
@@ -151,14 +178,8 @@ def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
         except (OSError, ValueError):
             rows = list(_analyze_subtitles([item], coverage=True))
             write_json_atomic(cache, rows)
-        cues.extend({**row, "episodeId": item["episodeId"], "episode": item["episode"]} for row in rows)
-    if revision != coverage_revision(settings, series_id)["revision"]:
-        raise VocabularyReportError("Subtitles changed during analysis; please refresh")
-    return {
-        "ok": True, "seriesId": series_id, "title": series["title"],
-        "episodeCount": len(eligible), "subtitleEpisodeCount": len(files),
-        "cues": cues, "revision": revision,
-    }
+        for row in rows:
+            yield {**row, "episodeId": item["episodeId"], "episode": item["episode"]}
 
 
 def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict):

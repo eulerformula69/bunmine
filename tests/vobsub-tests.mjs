@@ -172,6 +172,13 @@ globalThis.fetch = async () => Response.json({items: [{text: spoken, spans: [],
     tokens: [{surface: "名", reading: "ナ", start: 1, end: 2, content: true}]}]});
 await prefetchJapaneseAnalysis([spoken]);
 repaint();
+assert.equal(playerText.querySelector("ruby"), null, "Incomplete morphology must hide readings");
+globalThis.fetch = async () => Response.json({items: [{text: spoken, tokens: [
+    {surface: "名", reading: "ナ", start: 1, end: 2, role: "lexical"},
+    {surface: "あ", reading: "ア", start: 4, end: 5, role: "interjection"}
+]}]});
+await prefetchJapaneseAnalysis([spoken]);
+repaint();
 assert.equal(playerText.querySelector("ruby").textContent, "名");
 assert.equal(playerText.querySelector("ruby rt").dataset.reading, "な");
 assert.equal(playerText.querySelector("canvas"), null);
@@ -181,6 +188,18 @@ annotations.checked = false;
 repaint();
 assert.equal(playerText.textContent, "あ");
 assert.equal(playerText.querySelector("ruby"), null);
+const { attachReadings } = await import("../dist/esm/subtitles/readings.js");
+const repeated = "😀食べた 食べた";
+globalThis.fetch = async () => Response.json({ items: [{ text: repeated, tokens: [2, 6].flatMap(start => [
+    { surface: "食べ", reading: "タベ", start, end: start + 2, role: "lexical" },
+    { surface: "た", reading: "タ", start: start + 2, end: start + 3, role: "auxiliary" }
+]) }] });
+await prefetchJapaneseAnalysis([repeated]);
+const line = document.createElement("div");
+line.textContent = repeated;
+attachReadings(line, { text: repeated, readings: () => [2, 6].map(offset => ({ word: "食", offset })) }, repeated);
+assert.equal(line.textContent, repeated);
+assert.deepEqual([...line.querySelectorAll("rt")].map(rt => rt.dataset.reading), ["た", "た"]);
 proto.getContext = originalContext;
 
 const {matchBitmapText} = await import("../dist/esm/subtitles/bitmap-playback.js");

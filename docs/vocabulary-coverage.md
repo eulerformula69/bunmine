@@ -4,7 +4,7 @@
 
 The series Tools tab shows personal lexical coverage automatically, separately from the Excel report and its worksheet filters.
 The backend services/vocabulary_report_service.py selects available text tracks for non-ignored episodes through playback_repository.subtitle_tracks(). VobSub needs a text transcription. Bitmap-only episodes are not analyzed. Text parsing currently uses pysubs2 rather than the playback parser registry.
-Sudachi analysis_units supplies morphology on a cache miss. The frontend library/vocabulary-report-controller.ts uses shared lexical matches, learned indices, speaker spans and countReason. See [Lexical analysis](lexical-analysis-guidelines.md) and [Subtitle pipeline](subtitle-pipeline.md).
+Sudachi analysis_units supplies morphology on a cache miss. The server streams one episode at a time into vocabulary_coverage.calculate_coverage. It uses the same candidate and match functions as the workbook. The browser renders the totals. See [Lexical analysis](lexical-analysis-guidelines.md) and [Subtitle pipeline](subtitle-pipeline.md).
 
 ## Metrics
 
@@ -12,19 +12,18 @@ Young, mature and Known Basic count as learned. Known Basic overrides the effect
 Repeated occurrences count separately. Speaker labels, recognized person names and non-counting grammatical units follow shared eligibility rules.
 Exclude cues without Japanese text, incomplete analysis or eligible units, tracking each exclusion reason separately (`noJapaneseText`, `incompleteAnalysis`, `noEligibleUnits`) alongside the combined excluded total. Non-text and empty source cues are skipped before aggregation.
 Word coverage divides learned eligible occurrences by all eligible occurrences.
-Unique vocabulary divides normalized lemma (or surface fallback) keys with no unknown occurrences by all such keys. Mixed known/unknown keys are not fully covered.
+Unique vocabulary divides normalized lemma (or surface fallback) keys with no unknown occurrences by all such keys. Mixed known/unknown keys are not fully covered. For nouns with reading-specific Anki statuses, the unique key includes the normalized reading. Known Basic applies to all readings.
 i+N counts analyzed cues with N unknown occurrences; the final bin is i+5 or more. i+0 and i+1 use analyzed cues as denominator. Their sum means at most one unknown unit. Zero denominators display a dash.
 Episode counts refer to eligible episodes and available text tracks. Aggregate counts rather than averaging episode percentages. The unknown list ranks up to 100 keys by unknown occurrence count.
 Lexical coverage does not guarantee listening, grammar or story comprehension. i+1 identifies potential mining material, not guaranteed useful cards.
 
 ## Cache and refresh
 
-The morphology cache under the configured data directory in coverage-cache uses JSON filenames keyed by SHA-256 of the coverage-v1 version, file content digest and extension. Writes use the shared atomic JSON writer. Cached cue metadata is reassigned to the current episode.
-GET /library/series/{id}/vocabulary-coverage/revision hashes coverage-v2, eligible episode IDs and ordered source metadata (episode ID/title, path, size, mtime and ctime). It does not read subtitle contents. Metadata checks are not content verification.
-The POST coverage job reads files, reuses morphology by content hash, returns cues and revision, and checks the source revision again before returning.
-The browser stores aggregates, episode and unique-key maps, episode counts and revision in localStorage under bunmine.coverage.v1.{id}. The revision combines the source revision and a fingerprint of sorted normalized effective word statuses (SHA-256 when available, otherwise the serialized signature).
-Render saved aggregates before fetching word snapshots and source revision. Skip the job when revisions match. Manual refresh bypasses aggregates but retains morphology reuse. Preserve displayed results on failure. Suppress concurrent loads for the same view and abort the browser request when switching series.
-Browser storage is origin/profile-specific and can be unavailable. It is not a shared server-side report database. Validation still fetches the full word snapshot; a changed revision transfers all cues.
+The server stores per-file morphology in coverage-cache. The key combines the coverage-v2 schema, analysis and tokenizer versions, dictionary fingerprint, subtitle content digest and extension. Writes are atomic. A malformed JSON file is regenerated on the next request.
+
+GET /library/series/{id}/vocabulary-coverage/revision computes a coverage-v4 revision from eligible episode IDs, source metadata, analyzer identity and effective vocabulary, including readings. It does not read subtitle contents. The POST job checks the revision again before publishing the result. A vocabulary change reuses the cached morphology.
+
+The completed job returns total, episodes and unique, with the episode counts and revision. The two maps use arrays of key-value pairs. The browser stores these aggregates in localStorage under bunmine.coverage.v2.{id}. It can render a saved result immediately, then check the revision without transferring the full vocabulary or subtitle corpus. Manual refresh bypasses saved totals. A series change aborts the browser request.
 
 ## Viewing recommendations
 

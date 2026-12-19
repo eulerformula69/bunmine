@@ -83,7 +83,7 @@ npm run build
 npm run check
 ```
 
-The build removes stale files from `dist`, compiles modules into `dist/esm`, and creates `dist/js/player.js` and `dist/js/library.js`. Kuromoji and media-captions remain separate vendor assets. Startup reuses a build when its inputs and outputs match.
+The build removes stale files from `dist`, compiles modules into `dist/esm`, and creates `dist/js/player.js` and `dist/js/library.js`. The browser loads media-captions separately and requests [Sudachi analysis](docs/morphology-refactoring.md) from Flask. Startup reuses a build when its inputs and outputs match.
 
 `npm run check` runs Ruff, TypeScript, frontend tests, and Python tests. Frontend tests import modules directly and use the page HTML through jsdom. They do not test browser layout or real Anki connections.
 

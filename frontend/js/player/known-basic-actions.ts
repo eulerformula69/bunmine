@@ -1,9 +1,10 @@
+import type { LexicalUnit } from "../japanese/lexical-unit.js";
 import { TranslationKey } from "../core/i18n.js";
 import { logger } from "../core/logger.js";
 import { ApiPayload } from "../types/api.js";
 
 export interface KnownBasicActionsOptions {
-    tokenize: (text: string) => Promise<Array<Record<string, unknown>>>;
+    tokenize: (text: string) => Promise<LexicalUnit[]>;
     request: (path: string, options: RequestInit) => Promise<{ response: Response; data: ApiPayload }>;
     translate: (key: TranslationKey, params?: Record<string, unknown>) => string;
     toast: (message: string, kind?: string, duration?: number) => void;
@@ -19,28 +20,37 @@ export function createKnownBasicActions(options: KnownBasicActionsOptions) {
 
         try {
             const tokens = await options.tokenize(selected);
-            if (!Array.isArray(tokens) || !tokens.length) return selected;
+            if (!tokens.length) throw new Error("Missing Sudachi tokens");
 
             const meaningful = tokens.filter((token) => {
-                const surface = String(token.surface_form || "").trim();
-                const partOfSpeech = String(token.pos || "");
-                return surface && !["記号", "助詞", "助動詞"].includes(partOfSpeech);
+                const surface = String(token.surface || "").trim();
+                const grammatical = ["particle", "auxiliary", "nonlexical", "grammar"].includes(token.role);
+                return surface && !grammatical;
             });
-            if (meaningful.length !== 1 || String(meaningful[0].pos || "") !== "動詞") {
+            if (meaningful.length !== 1 || meaningful[0].pos?.[0] !== "動詞") {
                 return selected;
             }
 
-            const basic = String(meaningful[0].basic_form || "").trim();
-            return basic && basic !== "*" ? basic : selected;
+            const basic = String(meaningful[0].lemma || "").trim();
+            if (!basic || basic === "*") throw new Error("Missing Sudachi verb lemma");
+            return basic;
         } catch (error) {
             logger.warn("Known-basic dictionary form lookup failed:", error);
-            return selected;
+            throw error;
         }
     }
 
     async function addWord(word: unknown): Promise<void> {
         const originalWord = String(word || "").trim();
-        const cleanWord = await dictionaryForm(originalWord);
+        let cleanWord: string;
+        try {
+            cleanWord = await dictionaryForm(originalWord);
+        } catch (error) {
+            options.toast(options.translate("toastKnownBasicAddFailed", {
+                message: error instanceof Error ? error.message : String(error),
+            }), "error", 6000);
+            return;
+        }
         if (!cleanWord) {
             options.toast(options.translate("toastNoWordSelected"), "error", 3000);
             return;

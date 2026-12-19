@@ -138,3 +138,36 @@ def test_comparison_fixture_matches_live_sudachi(client):
     })
     assert response.status_code == 200
     assert response.json["items"] == fixture
+
+
+def test_analysis_versions_are_consistent_across_batch_modes(client):
+    from importlib.metadata import version
+
+    single = client.post("/japanese/analyze", json={"texts": ["😀叱られた"], "morphologyOnly": True})
+    batch = client.post("/japanese/analyze", json={"texts": ["😀叱られた", "雨が降りそうだ"]})
+    assert single.status_code == batch.status_code == 200
+    assert single.json["analysisVersion"] == batch.json["analysisVersion"]
+    assert single.json["dictionaryVersion"] == batch.json["dictionaryVersion"]
+    package, digest = single.json["dictionaryVersion"].split(":")
+    assert package == version("sudachidict_core")
+    assert len(bytes.fromhex(digest)) == 32
+    assert single.json["tokenizerVersion"] == batch.json["tokenizerVersion"] == version("SudachiPy")
+
+
+def test_versioned_expression_evidence(client):
+    response = client.post("/japanese/analyze", json={"texts": ["😀気をつけた"], "includeEvidence": True})
+    item = response.json["items"][0]
+    expression = next(span for span in item["evidence"] if span["basis"] == "case-expression")
+    assert utf16_slice(item["text"], expression["start"], expression["end"]) == "気をつけた"
+    assert [item["tokens"][i]["surface"] for i in expression["coveredUnitIndices"]] == ["気", "つけ"]
+    assert {"key": "気をつける", "kind": "lemma"} in expression["forms"]
+
+
+def test_normalization_expansion_preserves_original_offsets(client):
+    texts = ["😀猫…犬", "‼", "㍿", "猫‥"]
+    response = client.post("/japanese/analyze", json={"texts": texts, "includeEvidence": True})
+    for item in response.json["items"]:
+        assert "".join(token["surface"] for token in item["tokens"]) == item["text"]
+        for token in item["tokens"]:
+            assert token["end"] > token["start"]
+            assert utf16_slice(item["text"], token["start"], token["end"]) == token["surface"]

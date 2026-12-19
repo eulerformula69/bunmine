@@ -1,6 +1,6 @@
 import { isKanjiContainingToken } from "../subtitles/comprehension-level.js";
 import type { LexicalUnit } from "../japanese/lexical-unit.js";
-import { AnkiTextMatch, AnkiWordStatus, ankiRuntimeWordStatusMap, normalizeHighlightWord } from "./word-status-store.js";
+import { AnkiRuntimeWordInfo, AnkiTextMatch, AnkiWordStatus, ankiRuntimeWordStatusMap, normalizeHighlightWord } from "./word-status-store.js";
 
 export type FormKind = "exact" | "lemma" | "normalized" | "variant";
 export type MatchBasis = "word" | "conjugation" | "compound" | "verbal-noun" | "case-expression" | "discourse";
@@ -149,17 +149,32 @@ export interface LexicalMatch extends AnkiTextMatch {
 
 const FORM_RANK = { exact: 4, lemma: 3, normalized: 2, variant: 1 };
 
-export function findLexicalMatches(analysis: { spans: CandidateSpan[] }, wordStatuses = ankiRuntimeWordStatusMap): LexicalMatch[] {
+const runtimeMatches = new WeakMap<CandidateSpan[], { revision: number; matches: LexicalMatch[] }>();
+
+export function findLexicalMatches(analysis: { spans: CandidateSpan[]; tokens?: LexicalUnit[] },
+    wordStatuses: ReadonlyMap<string, AnkiRuntimeWordInfo> = ankiRuntimeWordStatusMap): LexicalMatch[] {
+    const cached = runtimeMatches.get(analysis.spans);
+    if (wordStatuses === ankiRuntimeWordStatusMap && cached?.revision === ankiRuntimeWordStatusMap.revision) {
+        return cached.matches;
+    }
     if (!wordStatuses.size) return [];
     const matches: LexicalMatch[] = [];
     for (const span of analysis.spans) {
         for (const { key, kind } of span.forms) {
-            const status = wordStatuses.get(key)?.status;
+            const info = wordStatuses.get(key);
+            const unit = analysis.tokens?.[span.first];
+            const byReading = info?.source !== "known-basic" && info?.readingStatuses
+                && span.basis === "word" && unit?.pos?.[0] === "名詞" && unit.reading
+                && normalizeHighlightWord(unit.surface) === key;
+            const status = byReading ? info.readingStatuses?.[normalizeHighlightWord(unit?.reading)] : info?.status;
             if (!status || status === "unknown") continue;
             const weakExpression = span.basis === "case-expression" && (kind === "normalized" || kind === "variant");
             matches.push({ start: span.start, end: span.end, first: span.first, last: span.last,
                 basis: span.basis, status, key, kind, coveredUnitIndices: weakExpression ? [] : span.coveredUnitIndices });
         }
+    }
+    if (wordStatuses === ankiRuntimeWordStatusMap) {
+        runtimeMatches.set(analysis.spans, { revision: ankiRuntimeWordStatusMap.revision, matches });
     }
     return matches;
 }

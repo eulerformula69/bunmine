@@ -75,6 +75,25 @@ render({ cues: [] });
 assert.equal(overlay.children.length, 0);
 assert.equal(badge.textContent, "");
 
+// Unknown comprehension must not flash on screen before Sudachi finishes.
+const unresolved = { ...highlighter, canAnalyze: () => false,
+    getUnknownKanjiTokenCount: () => null };
+hiddenLevel = "i+0";
+render({ cues: [cues[0]], highlighter: unresolved });
+assert.equal(lines().length, 0, "Pending analysis must not bypass i+N threshold");
+hiddenLevel = null;
+render({ cues: [cues[0]], highlighter: unresolved });
+assert.equal(lines().length, 1, "With i+0 minimum, pending subtitles remain visible");
+const resolvedZero = { ...highlighter, canAnalyze: () => true,
+    getUnknownKanjiTokenCount: () => 0 };
+// The injected comprehension level returns i+0 for this cue; hide it at i+1.
+hiddenLevel = "i+0";
+render({ cues: [cues[0]], highlighter: resolvedZero });
+assert.equal(lines().length, 0);
+hiddenLevel = null;
+render({ cues: [cues[1]], highlighter: resolvedZero });
+assert.equal(lines().length, 1, "Known allowed i+1 must show");
+
 assert.equal(removeSubtitleAnnotations("（太郎） 行くぞ【ドアが閉まる】"), "行くぞ");
 assert.equal(removeSubtitleAnnotations("[whispers]\nHello (quietly)"), "Hello");
 assert.equal(removeSubtitleAnnotations("（（小声）太郎）話す"), "話す");

@@ -5,6 +5,9 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 from backend.services.japanese_analysis_service import candidate_keys
+from backend.services.anki_readings import vocabulary_index, resolve_status, note_reading
+from backend.services.anki_word_model import STATUS_PRIORITY
+from backend.services.lexical_matching import match_units
 from backend.text_processing import normalize_key, strip_html
 
 STATUSES = {"not_in_anki", "new", "learning", "young", "mature", "suspended", "known_basic"}
@@ -130,28 +133,25 @@ def pick_sentence(fields: dict, names: list[str]) -> str:
     return ""
 
 
-_STATUS_RANK = {"mature": 5, "young": 4, "learning": 3, "new": 2, "suspended": 1}
-
-
 def _known_index(known: dict) -> dict:
     index = {}
     for word, info in known.items():
         key = normalize_key(word)
         if not key or not isinstance(info, dict):
             continue
-        rank = _STATUS_RANK.get(info.get("status"), 0)
-        if rank and (key not in index or rank > _STATUS_RANK[index[key][1]["status"]]):
+        rank = STATUS_PRIORITY.get(info.get("status"), 0)
+        if rank and (key not in index or rank > STATUS_PRIORITY[index[key][1]["status"]]):
             index[key] = (word, info)
     return index
 
 
 def _match(token: dict, known: dict, known_basic: dict) -> tuple[str, dict, str]:
     surface, basic = str(token.get("surface") or ""), str(token.get("basic") or "")
-    candidates = candidate_keys(*(token.get("candidates") or [surface, basic]))
+    candidates = candidate_keys(*token.get("candidates", [surface, basic]))
     surface_key, basic_key = normalize_key(surface), normalize_key(basic)
 
     for candidate in candidates:
-        if candidate in known:
+        if candidate in known and candidate not in known_basic:
             word, info = known[candidate]
             match_type = "basic_form" if candidate == basic_key else "inflected"
             if candidate == surface_key:
@@ -190,6 +190,30 @@ def is_non_lexical_token(
     return all(unicodedata.category(character)[0] in {"P", "S", "Z", "C"} for character in surface)
 
 
+def _report_tokens(cue, statuses, readings):
+    tokens = cue.get("tokens", [])
+    if not cue.get("units"):
+        yield from tokens
+        return
+    matches = match_units(cue["units"], statuses, readings)
+    by_start = {m["first"]: m for m in matches["highlights"] if m["coveredUnitIndices"]}
+    consumed = set()
+    for i, token in enumerate(tokens):
+        if i in consumed:
+            continue
+        match = by_start.get(i)
+        if not match:
+            unit = cue["units"][i]
+            keys = [key for key in token["candidates"] if resolve_status(unit, key, statuses, readings)]
+            yield {**token, "candidates": keys}
+            continue
+        parts = tokens[i:match["last"] + 1]
+        consumed.update(match["coveredUnitIndices"])
+        yield {**token, "role": "lexical", "candidates": [match["key"]],
+               "surface": "".join(part["surface"] for part in parts),
+               "reading": "".join(part["reading"] for part in parts)}
+
+
 def build_report_rows(
     series: str,
     cues: Iterable[dict],
@@ -201,10 +225,11 @@ def build_report_rows(
 ):
     known_index = _known_index(known)
     basic_index = {normalize_key(word): word for word in sorted(known_basic)}
+    effective, readings = vocabulary_index(known, known_basic)
     occurrences, all_statuses, unique_statuses = [], Counter(), {}
     for cue in cues:
         seen_positions = set()
-        for token in cue.get("tokens", []):
+        for token in _report_tokens(cue, effective, readings):
             surface = str(token.get("surface") or "").strip()
             if is_non_lexical_token(token, include_particles, include_auxiliary_forms):
                 continue
@@ -213,6 +238,13 @@ def build_report_rows(
                 continue
             seen_positions.add(position_key)
             word, info, match_type = _match(token, known_index, basic_index)
+            if token.get("role") and (specific := readings.get(normalize_key(word))) and token.get("pos") == "名詞":
+                status = specific.get(normalize_key(token.get("reading")))
+                if status and info:
+                    if note_reading(info.get("fields")) != normalize_key(token["reading"]):
+                        info = {"status": status}
+                    else:
+                        info = {**info, "status": status}
             if not token.get("role"):
                 if word in HONORIFIC_SUFFIX_FORMS:
                     continue

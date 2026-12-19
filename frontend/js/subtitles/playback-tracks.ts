@@ -1,3 +1,5 @@
+import { setAnalysisTrack } from "../japanese/backend-analysis.js";
+import { getSubtitleDisplayText } from "./display-text.js";
 import { buildApiUrl } from "../core/api.js";
 import { overlay } from "../core/dom.js";
 import { state } from "../core/state.js";
@@ -23,6 +25,7 @@ async function readText(input: TextSource, signal: AbortSignal) {
 
 function replaceCues(cues: typeof state.subtitles) {
     state.subtitles = cues;
+    setAnalysisTrack(cues.flatMap(({ text }) => [text, getSubtitleDisplayText(text)]));
     state.lastRuntimeSubtitleText = "";
     state.runtimePrefetchAllRunId += 1;
     state.runtimeHighlightPrefetchReady = false;

@@ -5,7 +5,6 @@ import { initSubtitleSidebar } from "../subtitles/subtitles-sidebar.js";
 
 import { loadLibraryEpisodeFromUrl,restoreCurrentVideoFromServer } from "../video/playback-restore.js";
 
-import { getJapaneseTokenizer } from "../japanese/japanese-tokenizer.js";
 
 import { checkKnownAnkiWordsStaleOnPlayerOpen,loadHighlightWordIndexes } from "../highlighter/word-index-sync.js";
 
@@ -28,8 +27,7 @@ export function startPlayer() {
 			}
 		});
 
-    getJapaneseTokenizer?.()
-        .then(() => checkKnownAnkiWordsStaleOnPlayerOpen?.({ silent: false }))
+    checkKnownAnkiWordsStaleOnPlayerOpen({ silent: false })
         .then(() => loadHighlightWordIndexes?.({ force: true }))
         .then(() => {
             const sub = getCurrentSubtitle?.();
@@ -48,6 +46,6 @@ export function startPlayer() {
             }
         })
         .catch((err) => {
-            logger.warn("Japanese tokenizer/known words load failed:", err);
+            logger.warn("Known words load failed:", err);
         });
 }

@@ -1,7 +1,7 @@
 import { tokenizeJapaneseText } from "../japanese/japanese-tokenizer.js";
 
 export function hasKanji(text: string): boolean {
-    return /[\u3400-\u9fff]/.test(String(text || ""));
+    return /\p{Script=Han}/u.test(String(text || ""));
 }
 
 export function normalizeAnkiFuriganaWhitespace(text: string): string {

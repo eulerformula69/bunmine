@@ -21,14 +21,11 @@ _JS_WHITESPACE = re.compile(r"[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u202
 _FIELD_SPLIT = re.compile(r"[;；、，,\r\n/／|｜]+")
 _FIELD_ANNOTATIONS = re.compile(r"\[[^\]]*\]|\([^)]*\)|（[^）]*）")
 _KATAKANA = re.compile(r"[ァ-ヶ]")
-_LONG_KATAKANA = re.compile(r"[ァ-ヺー]{3,}")
 
 
 def normalize_key(value) -> str:
     text = unicodedata.normalize("NFKC", str(value or ""))
     text = _JS_WHITESPACE.sub(" ", re.sub(r"<[^>]*>", " ", text)).strip(" ")
-    if text.endswith("ー") and _LONG_KATAKANA.fullmatch(text):
-        text = text[:-1]
     return _KATAKANA.sub(lambda match: chr(ord(match[0]) - 0x60), text)
 
 

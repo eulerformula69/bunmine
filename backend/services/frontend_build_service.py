@@ -10,7 +10,6 @@ _DEPENDENCY_BUILD_INPUTS = (
     "package.json",
     "package-lock.json",
     "tools/build-media-captions.mjs",
-    "tools/build-kuromoji.mjs",
 )
 _DEPENDENCY_BUILD_STAMP = "dist/.frontend-dependencies.sha256"
 _TYPESCRIPT_BUILD_CONFIG_INPUTS = (
@@ -52,7 +51,6 @@ def _frontend_dependencies_installed(project_dir: Path) -> bool:
             (node_modules / ".bin" / executable_name).exists(),
             (node_modules / ".bin" / esbuild_name).exists(),
             (node_modules / "media-captions" / "package.json").exists(),
-            (node_modules / "kuromoji" / "package.json").exists(),
         )
     )
 
@@ -72,8 +70,6 @@ def _dependency_build_fingerprint(project_dir: Path) -> str:
 def _dependency_assets_are_current(project_dir: Path, fingerprint: str) -> bool:
     required_outputs = (
         project_dir / "frontend/libs/media-captions/media-captions.js",
-        project_dir / "frontend/libs/kuromoji/kuromoji.js",
-        project_dir / "frontend/libs/kuromoji/dict",
     )
     stamp_path = project_dir / _DEPENDENCY_BUILD_STAMP
     if not all(path.exists() for path in required_outputs) or not stamp_path.exists():

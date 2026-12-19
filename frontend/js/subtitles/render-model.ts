@@ -43,5 +43,9 @@ export function resolveSubtitleEntry(
     const display = getSubtitleDisplayText(entry.text);
     const ready = display && highlighter?.canAnalyze?.(display) !== false;
     const level = ready ? levelFor(display, highlighter) : null;
-    return { display, level, visible: Boolean(display && (!level || allowed(level))) };
+    // Unknown analysis must not bypass an active comprehension threshold.
+    // When no highlighter/count provider is configured, preserve plain subtitle rendering.
+    const hasComprehensionFilter = typeof highlighter?.getUnknownKanjiTokenCount === "function";
+    const visible = Boolean(display && (level ? allowed(level) : !hasComprehensionFilter || allowed("i+0")));
+    return { display, level, visible };
 }

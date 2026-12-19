@@ -1,17 +1,104 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { installDom } from "./dom-environment.mjs";
 const dom = installDom();
 
-import kuromoji from "kuromoji";
+import { execFileSync } from "node:child_process";
 
-const tokenFixtures = new Map();
+const corpus = [
+    "南極まで来て　足手まといは嫌でしょ",
+    "足手まとい",
+    "買わなかった",
+    "これは見るし学校で勉強する",
+    "頑丈なものですね",
+    "これが夢だ。いつだったろう。",
+    "これ",
+    "ありがとう",
+    "ありがとう！とう",
+    "とう",
+    "食べてしまった。",
+    "しまった",
+    "食べてしまった",
+    "読めば分かる。",
+    "読めば",
+    "机を並べた。",
+    "ひもが切れた。",
+    "ねこがいる。",
+    "ねこ",
+    "ニンジンが嫌いだ。",
+    "ニンジン",
+    "サーバが落ちた。",
+    "サーバ",
+    "ﾃﾚﾋﾞを見る。",
+    "気をつけた。",
+    "気をつけた",
+    "お疲れ様でした。",
+    "お疲れ様",
+    "𠮟られた。😀叱られた。",
+    "叱られた",
+    "コンピューターのプログラミングはチンプンカンプンだ。",
+    "サーバー",
+    "あっ、食べて仕舞った。",
+    "今日は学校に行ったよ。",
+    "今日",
+    "あっ、そうか。",
+    "あっ",
+    "そうか",
+    "食べる",
+    "そうなの？",
+    "気をつける",
+    "食べさせられたくなかった",
+    "机を並べた",
+    "並ぶ",
+    "学校、学校。",
+    "😀待ってください",
+    "待つ",
+    "待ってください",
+    "本を仕舞った。",
+    "猫が来た。",
+    "料理した。",
+    "料理した",
+    "料理する",
+    "人気", "生物", "東京都立", "食べて寝る", "食べさせられた", "雨が降りそうだ", "食べた",
+    "本当にありがとうございます"
+];
+const items = JSON.parse(execFileSync(process.execPath, ["tools/run-python.mjs", "tests/analyze_corpus.py"], {
+    input: JSON.stringify(corpus), encoding: "utf8"
+}));
+globalThis.fetch = async () => Response.json({ items });
+const client = await import("../dist/esm/japanese/backend-analysis.js");
+await client.prefetchJapaneseAnalysis(corpus);
+
 const context = Object.assign({}, ...await Promise.all([
     "highlighter/anki-highlighter", "highlighter/word-status-store", "highlighter/anki-match-model", "subtitles/comprehension-level"
 ].map(name => import('../dist/esm/' + name + '.js'))));
-const { japaneseTokenizerInstanceState, tokenizeJapaneseTextSync } = await import("../dist/esm/japanese/japanese-tokenizer.js");
-japaneseTokenizerInstanceState.value = { tokenize: text => tokenFixtures.get(text) ?? null };
+// A complete Sudachi result is not sufficient until both status indexes are loaded.
+const readinessText = "買わなかった";
+assert.equal(context.ankiSubtitleHighlighter.canAnalyze(readinessText), false);
+context.knownAnkiWordsLoadedState.value = true;
+assert.equal(context.ankiSubtitleHighlighter.canAnalyze(readinessText), false);
+context.knownBasicWordsLoadedState.value = true;
+assert.equal(context.ankiSubtitleHighlighter.canAnalyze(readinessText), true);
+context.knownAnkiWordsLoadedState.value = false;
+context.knownBasicWordsLoadedState.value = false;
+
+const { tokenizeJapaneseTextSync } = await import("../dist/esm/japanese/japanese-tokenizer.js");
+for (const { text, tokens, spans, statuses, result } of items) {
+    const reference = context.buildLexicalHighlightSpans(tokens.map(unit => ({ ...unit, conjugation: unit.pos[5] })));
+    assert.deepEqual(spans.map(({ candidates, ...span }) => span), reference, text);
+    const words = new Map(Object.entries(statuses).map(([key, status]) => [key, { status }]));
+    const matches = context.findLexicalMatches({ spans: reference }, words);
+    assert.deepEqual(result.highlights, context.selectLexicalHighlights(matches), text);
+    assert.deepEqual(result.learned, [...context.learnedIndices(matches)].sort((a, b) => a - b), text);
+}
+
+const { createKnownBasicActions } = await import("../dist/esm/player/known-basic-actions.js");
+const known = createKnownBasicActions({ tokenize: async text => client.getJapaneseAnalysisSync(text).tokens });
+for (const [text, expected] of [
+    ["食べた", "食べる"], ["買わなかった", "買う"], ["食べてしまった", "食べる"],
+    ["食べさせられた", "食べる"], ["雨が降りそうだ", "雨が降りそうだ"], ["気をつけた", "気をつけた"]
+]) assert.equal(await known.dictionaryForm(text), expected, text);
+
 function resetKnownWords(...words) {
     context.clearRuntimeWordStatuses();
 
@@ -31,11 +118,6 @@ function matchedTexts(text) {
 
 {
     const text = "南極まで来て　足手まといは嫌でしょ";
-    tokenFixtures.set(text, [
-        { surface_form: "南極まで来て　", word_position: 1 },
-        { surface_form: "足手まとい", word_position: 8 },
-        { surface_form: "は嫌でしょ", word_position: 13 }
-    ]);
     resetKnownWords("足手まとい");
 
     assert.deepEqual(matchedTexts(text), ["足手まとい"]);
@@ -43,11 +125,6 @@ function matchedTexts(text) {
 
 {
     const text = "買わなかった";
-    tokenFixtures.set(text, [
-        { surface_form: "買わ", basic_form: "買う", pos: "動詞", word_position: 1 },
-        { surface_form: "なかっ", basic_form: "ない", pos: "助動詞", word_position: 3 },
-        { surface_form: "た", basic_form: "た", pos: "助動詞", word_position: 6 }
-    ]);
     resetKnownWords("買う");
 
     assert.deepEqual(matchedTexts(text), ["買わなかった"]);
@@ -69,16 +146,6 @@ function matchedTexts(text) {
 
 {
     const text = "\u3053\u308c\u306f\u898b\u308b\u3057\u5b66\u6821\u3067\u52c9\u5f37\u3059\u308b";
-    tokenFixtures.set(text, [
-        { surface_form: "\u3053\u308c", basic_form: "\u3053\u308c", pos: "\u540d\u8a5e", word_position: 1 },
-        { surface_form: "\u306f", basic_form: "\u306f", pos: "\u52a9\u8a5e", word_position: 3 },
-        { surface_form: "\u898b\u308b", basic_form: "\u898b\u308b", pos: "\u52d5\u8a5e", word_position: 4 },
-        { surface_form: "\u3057", basic_form: "\u3057", pos: "\u52a9\u8a5e", word_position: 6 },
-        { surface_form: "\u5b66\u6821", basic_form: "\u5b66\u6821", pos: "\u540d\u8a5e", word_position: 7 },
-        { surface_form: "\u3067", basic_form: "\u3067", pos: "\u52a9\u8a5e", word_position: 9 },
-        { surface_form: "\u52c9\u5f37", basic_form: "\u52c9\u5f37", pos: "\u540d\u8a5e", word_position: 10 },
-        { surface_form: "\u3059\u308b", basic_form: "\u3059\u308b", pos: "\u52d5\u8a5e", word_position: 12 }
-    ]);
     resetKnownWords("\u898b\u308b");
 
     assert.equal(context.getUnknownKanjiTokenCountForText(text), 2);
@@ -89,13 +156,6 @@ function matchedTexts(text) {
 
 {
     const text = "\u9811\u4e08\u306a\u3082\u306e\u3067\u3059\u306d";
-    tokenFixtures.set(text, [
-        { surface_form: "\u9811\u4e08", basic_form: "\u9811\u4e08", pos: "\u540d\u8a5e", word_position: 1 },
-        { surface_form: "\u306a", basic_form: "\u306a", pos: "\u52a9\u8a5e", word_position: 3 },
-        { surface_form: "\u3082\u306e", basic_form: "\u3082\u306e", pos: "\u540d\u8a5e", word_position: 4 },
-        { surface_form: "\u3067\u3059", basic_form: "\u3067\u3059", pos: "\u52a9\u52d5\u8a5e", word_position: 6 },
-        { surface_form: "\u306d", basic_form: "\u306d", pos: "\u52a9\u8a5e", word_position: 8 }
-    ]);
 
     resetAnkiWords("new", "\u9811\u4e08");
     assert.equal(context.getUnknownKanjiTokenCountForText(text), 1);
@@ -109,24 +169,14 @@ function matchedTexts(text) {
     assert.equal(context.getSubtitleComprehensionLevelFromUnknownCount(9), "i+5+");
 }
 
-const tokenizer = await new Promise((resolve, reject) => {
-    kuromoji.builder({ dicPath: fileURLToPath(new URL("../node_modules/kuromoji/dict/", import.meta.url)) })
-        .build((error, result) => error ? reject(error) : resolve(result));
-});
+
 
 {
     const text = "これが夢だ。いつだったろう。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("これ", "いつ", "が");
     assert.deepEqual(matchedTexts(text), ["これ", "いつ"]);
     const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
-    const { fallbackUnits } = await import("../dist/esm/japanese/lexical-unit.js");
-    const tokens = fallbackUnits(tokenFixtures.get(text)).map(unit =>
-        ["これ", "いつ"].includes(unit.surface)
-            ? { ...unit, pos: ["代名詞", "*"], role: "nominal_function" }
-            : unit);
-    globalThis.fetch = async () => Response.json({ items: [{ text, tokens }] });
-    await prefetchJapaneseAnalysis([text]);
+
     assert.deepEqual(matchedTexts(text), ["これ", "いつ"]);
     const diagnostic = context.diagnoseSubtitleVocabulary(text, { includeKanaWords: true });
     assert.equal(diagnostic.source, "sudachi");
@@ -136,7 +186,6 @@ const tokenizer = await new Promise((resolve, reject) => {
 }
 
 for (const text of ["ありがとう", "本当にありがとうございます"]) {
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("とう");
     assert.deepEqual(matchedTexts(text), []);
     resetKnownWords("とう", "ありがとう");
@@ -151,7 +200,6 @@ for (const text of ["ありがとう", "本当にありがとうございます"
 
 {
     const text = "南極まで来て　足手まといは嫌でしょ";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("足手まとい");
     assert.deepEqual(matchedTexts(text), ["足手まとい"]);
 }
@@ -171,7 +219,6 @@ for (const [text, known, matches] of [
     ["お疲れ様でした。", "お疲れ様", ["お疲れ様"]],
     ["𠮟られた。😀叱られた。", "叱る", ["叱られた"]]
 ]) {
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords(known);
     assert.deepEqual(matchedTexts(text), matches, text);
     if (known === "しまう") assert.equal(context.getUnknownKanjiTokenCountForText(text), 1);
@@ -186,7 +233,6 @@ for (const [text, known, matches] of [
 
 {
     const text = "コンピューターのプログラミングはチンプンカンプンだ。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords();
     assert.equal(context.getUnknownKanjiTokenCountForText(text), 0);
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 3);
@@ -196,7 +242,7 @@ for (const [text, known, matches] of [
     checkbox.checked = false;
 }
 
-for (const [input, expected] of [["ﾃﾚﾋﾞ", "てれび"], ["サーバー", "さーば"], ["ニンジン", "にんじん"], ["ＡＢＣ", "ABC"]]) {
+for (const [input, expected] of [["ﾃﾚﾋﾞ", "てれび"], ["サーバー", "さーばー"], ["バレー", "ばれー"], ["バレ", "ばれ"], ["ニンジン", "にんじん"], ["ＡＢＣ", "ABC"]]) {
     assert.equal(context.normalizeHighlightWord(input), expected);
 }
 
@@ -228,7 +274,6 @@ for (const [input, expected] of [["ﾃﾚﾋﾞ", "てれび"], ["サーバー",
 
 {
     const text = "あっ、食べて仕舞った。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords();
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 1);
     resetKnownWords("あっ", "食べる");
@@ -252,7 +297,6 @@ for (const [text, known, expectedMatches, unknown] of [
     ["😀待ってください", ["待つ"], ["待ってください"], 0],
     ["本を仕舞った。", ["本"], ["本"], 1],
 ]) {
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords(...known);
     assert.deepEqual(matchedTexts(text), expectedMatches, text);
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), unknown, text);
@@ -260,7 +304,6 @@ for (const [text, known, expectedMatches, unknown] of [
 
 {
     const text = "気をつけた。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     for (const status of ["new", "learning", "young", "mature", "suspended"]) {
         resetKnownWords("気", "つける");
         context.updateRuntimeKnownAnkiWords(["気をつける"], status);
@@ -271,7 +314,6 @@ for (const [text, known, expectedMatches, unknown] of [
 
 {
     const text = "猫が来た。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("猫が来た");
     assert.deepEqual(matchedTexts(text), []);
     assert.equal(context.getUnknownKanjiTokenCountForText(text), 2);
@@ -279,7 +321,6 @@ for (const [text, known, expectedMatches, unknown] of [
 
 {
     const text = "食べてしまった。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("食べて");
     context.updateRuntimeKnownAnkiWords(["食べる"], "new");
     assert.equal(context.findAnkiMatchesInText(text)[0]?.status, "new");
@@ -293,7 +334,7 @@ for (const [text, known, expectedMatches, unknown] of [
         await import("../dist/esm/highlighter/lexical-matches.js");
     globalThis.fetch = async (_, { body }) => {
         const payload = JSON.parse(body);
-        assert.equal(payload.morphologyOnly, true);
+        assert.equal(payload.includeEvidence, true);
         return Response.json({ items: fixture.filter(({text}) => payload.texts.includes(text)) });
     };
 
@@ -317,17 +358,15 @@ for (const [text, known, expectedMatches, unknown] of [
         [16, ["猫が来て犬も来た"], [], 4, []],
     ]) {
         const { text } = fixture[index];
-        tokenFixtures.set(text, tokenizer.tokenize(text));
         resetKnownWords(...words);
-        for (const source of ["kuromoji", "sudachi"]) {
-            if (source === "sudachi") await prefetchJapaneseAnalysis([text]);
+        {
+            const source = "sudachi";
+            await prefetchJapaneseAnalysis([text]);
             const diagnostic = context.diagnoseSubtitleVocabulary(text, { includeKanaWords: true });
             assert.equal(diagnostic.source, source, text);
-            // IPADIC uses 降りる here. Sudachi resolves the rain predicate to 降る.
-            const rainFallback = index === 4 && source === "kuromoji";
-            assert.equal(diagnostic.unknownCount, rainFallback ? 1 : unknown, source + ": " + text);
+            assert.equal(diagnostic.unknownCount, unknown, source + ": " + text);
             assert.deepEqual(diagnostic.highlights.map(({start, end, key}) => [key, text.slice(start, end)]),
-                rainFallback ? [["雨", "雨"]] : expectedHighlights, source + ": " + text);
+                expectedHighlights, source + ": " + text);
             for (const [surface, role] of roles) {
                 assert.equal(diagnostic.units.find((unit) => unit.surface === surface)?.role, role, source + ": " + text);
             }
@@ -340,17 +379,14 @@ for (const [text, known, expectedMatches, unknown] of [
             }
         }
         if (index === 2) {
-            // The tokenizers disagree on the split, but both cover the entire compound.
             const backend = context.diagnoseSubtitleVocabulary(text);
             assert.deepEqual(backend.units.map(({surface}) => surface), ["足手", "まとい"]);
-            assert.deepEqual(tokenFixtures.get(text).map(({surface_form}) => surface_form), ["足", "手", "まとい"]);
         }
     }
 }
 
 {
     const text = "😀ありがとう。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("有難う");
     assert.deepEqual(matchedTexts(text), []);
     const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
@@ -369,7 +405,6 @@ for (const [text, known, expectedMatches, unknown] of [
 
 {
     const text = "料理した。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetAnkiWords("new", "料理する");
     assert.deepEqual(matchedTexts(text), ["料理した"]);
     assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 1);
@@ -379,19 +414,27 @@ for (const [text, known, expectedMatches, unknown] of [
 
 {
     const text = "机の上に猫。";
-    tokenFixtures.set(text, tokenizer.tokenize(text));
     resetKnownWords("机", "上", "猫");
-    assert.equal(context.getUnknownKanjiTokenCountForText(text), 0);
     const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
     globalThis.fetch = async () => Response.json({ items: [{
         text, tokens: [{ surface: "猫", start: 4, end: 5, role: "lexical", lemma: "猫", pos: ["名詞"] }]
     }] });
     await prefetchJapaneseAnalysis([text]);
-    assert.deepEqual(matchedTexts(text), ["猫"]);
+    assert.deepEqual(matchedTexts(text), [], "Incomplete analysis cannot confirm a highlight");
     assert.equal(context.getUnknownKanjiTokenCountForText(text), null);
     assert.equal(context.diagnoseSubtitleVocabulary(text).state, "uncertain");
 }
 
+for (const [word, reading, other] of [["人気", "にんき", "ひとけ"], ["生物", "せいぶつ", "なまもの"]]) {
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords([word], "mature", { readingStatuses: { [other]: "mature" } });
+    assert.deepEqual(matchedTexts(word), []);
+    assert.equal(context.getUnknownKanjiTokenCountForText(word), 1);
+    context.updateRuntimeKnownAnkiWords([word], "mature", { readingStatuses: { [other]: "mature", [reading]: "new" } });
+    assert.equal(context.findAnkiMatchesInText(word)[0].status, "new");
+    context.addRuntimeKnownBasicWord(word);
+    assert.equal(context.getUnknownKanjiTokenCountForText(word), 0);
+}
 console.log("Highlighter match tests passed");
 
 dom.window.close();

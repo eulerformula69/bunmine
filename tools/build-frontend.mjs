@@ -14,5 +14,5 @@ if (process.argv.includes("--compile")) {
 await build({
     entryPoints: { player: "dist/esm/bootstrap.js", library: "dist/esm/library-bootstrap.js" },
     outdir: "dist/js", bundle: true, format: "esm", target: "es2020", sourcemap: true,
-    external: ["kuromoji", "media-captions"],
+    external: ["media-captions"],
 });

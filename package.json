@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "build:captions": "node tools/build-media-captions.mjs",
-    "build:kuromoji": "node tools/build-kuromoji.mjs",
-    "build:libs": "npm run build:captions && npm run build:kuromoji",
+    "build:libs": "npm run build:captions",
     "build:ts": "node tools/build-frontend.mjs --compile",
     "build:bundle": "node tools/build-frontend.mjs",
     "build": "npm run build:libs && npm run build:ts && npm run build:bundle",
@@ -27,7 +26,6 @@
     "typescript": "^5.5.4"
   },
   "dependencies": {
-    "kuromoji": "0.1.2",
     "media-captions": "0.0.18"
   }
 }

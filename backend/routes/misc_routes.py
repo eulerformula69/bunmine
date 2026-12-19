@@ -9,6 +9,7 @@ import json
 
 from flask import Blueprint, jsonify, request
 
+from backend.services.anki_readings import reading_statuses
 from backend.services.anki_highlight_store import (
     serialized_store_update,
     write_json_atomic,
@@ -95,6 +96,9 @@ def get_known_anki_words():
     data = _read_known_anki_data()
     if not _known_anki_words_path().exists():
         data = _write_known_anki_data(data)
+    for info in data["words"].values():
+        if isinstance(info, dict) and (choices := reading_statuses(info)):
+            info["readingStatuses"] = choices
     return jsonify({"found": True, "data": data, "source": _known_anki_words_path().name})
 
 

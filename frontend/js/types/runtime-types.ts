@@ -39,16 +39,7 @@ export interface LibraryProgressPayload extends ApiPayload {
 declare global {
 interface Window {
     BunmineEarlyLibraryPlayback?: Promise<LibraryPlaybackPayload | null>;
-    kuromoji?: {
-        builder(options: { dicPath: string }): {
-            build(callback: (err: Error | null, tokenizer: JapaneseTokenizer) => void): void;
-        };
-    };
 }
-}
-
-export interface JapaneseTokenizer {
-    tokenize(text: string): JapaneseToken[];
 }
 
 export interface JapaneseToken {
