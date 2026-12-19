@@ -20,7 +20,7 @@ from backend.settings import current_settings
 from backend.services.vocabulary_preparation import collect_preparation, simulate_preparation
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
-from backend.services.vocabulary_preparation_queue import preview_reposition
+from backend.services.vocabulary_preparation_queue import preview_reposition, apply_reposition
 
 vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
 
@@ -197,7 +197,7 @@ def start_vocabulary_preparation(series_id, operation):
         return collect_preparation(settings, series_id, payload)
 
     operations = {"report": collect_preparation, "refresh": refresh_report,
-                  "simulate": simulate_preparation, "preview": preview_reposition}
+                  "simulate": simulate_preparation, "preview": preview_reposition, "apply": apply_reposition}
     if operation not in operations:
         return error_response("Reposition is unavailable in this AnkiConnect integration",
                               409, "REPOSITION_UNAVAILABLE")

@@ -1,4 +1,5 @@
 from copy import deepcopy
+from time import monotonic, sleep
 
 import pytest
 
@@ -87,9 +88,17 @@ def test_preview_live_cards_and_unsupported_action(temporary_settings, monkeypat
     assert queue.preview_reposition(temporary_settings, 1, payload) == result
 
 
-def test_apply_route_is_blocked_without_verified_api(temporary_settings):
+def test_apply_route_requires_preview(temporary_settings):
     from backend.app import create_app
     client = create_app(temporary_settings, initialize=False).test_client()
     response = client.post("/library/series/1/vocabulary-preparation/apply", json={"selected": ["cat"]})
-    assert response.status_code == 409
-    assert response.json["error"]["code"] == "REPOSITION_UNAVAILABLE"
+    assert response.status_code == 202
+    job_id = response.json["job"]["id"]
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        job = client.get(f"/library/jobs/{job_id}").json["job"]
+        if job["status"] in ("completed", "failed"):
+            break
+        sleep(0.01)
+    assert job["status"] == "failed"
+    assert job["error"] == "Preview is required before Reposition"

@@ -74,7 +74,7 @@ export function bindVocabularyPreparation() {
         try { plan = JSON.parse(localStorage.getItem(planKey()) || "null") || undefined; } catch { /* storage unavailable */ }
         start.value = String(plan?.scope.start ?? 1); count.value = String(plan?.scope.count ?? 0); daily.value = String(plan?.daily ?? 10);
     }
-    async function run(operation: string) {
+    async function run(operation: string, previewJobId?: string) {
         const series = currentOpenedSeriesState.value;
         if (!series || !start.reportValidity() || !count.reportValidity()) return;
         active?.abort(); const controller = new AbortController(); active = controller;
@@ -83,7 +83,7 @@ export function bindVocabularyPreparation() {
             scope = {start: Number(start.value), count: Number(count.value)};
             report = undefined; results.classList.add("hidden");
         }
-        const payload = {...scope, revision: report?.revision, selected: operation === "report" || operation === "refresh" ? plan?.selected || [] : selectedRows().map(row => row.id)};
+        const payload = {...scope, revision: report?.revision, previewJobId, selected: operation === "report" || operation === "refresh" ? plan?.selected || [] : selectedRows().map(row => row.id)};
         status.textContent = lt("preparingReport"); loadButton.disabled = true; refresh.disabled = true;
         preview.disabled = true; simulate.disabled = true; save.disabled = true;
         try {
@@ -103,7 +103,7 @@ export function bindVocabularyPreparation() {
                 if (report.stale) status.textContent += ` · ${lt("preparationStale")}`;
                 if (!report.rows.length) status.textContent += ` · ${lt("preparationEmpty")}`;
             } else {
-                if (JSON.stringify(payload.selected) !== JSON.stringify(selectedRows().map(row => row.id))) {
+                if (operation !== "apply" && JSON.stringify(payload.selected) !== JSON.stringify(selectedRows().map(row => row.id))) {
                     status.textContent = "";
                     return;
                 }
@@ -116,12 +116,42 @@ export function bindVocabularyPreparation() {
                     const list = document.createElement("ul");
                     before.bins.forEach((value, index) => {const li = document.createElement("li"); li.textContent = `i+${index}${index === 5 ? "+" : ""}: ${value} → ${after.bins[index]}`; list.append(li);});
                     details.append(list, document.createTextNode(lt("preparationComprehension")));
-                } else {
-                    const cards = result.cards as {word: string; deck: string; due: number}[];
+                } else if (operation === "preview") {
+                    const cards = result.cards as {word: string; deck: string; due: number; targetDue?: number}[];
                     const summary = document.createElement("p"); summary.textContent = `${lt("preparationActualCards")} ${cards.length} · ${lt("preparationSkipped")} ${(result.skipped as string[]).length}`;
                     const list = document.createElement("ol");
-                    for (const card of cards) { const li = document.createElement("li"); li.textContent = `${card.word} · ${card.deck} · #${card.due}`; list.append(li); }
-                    details.append(summary, list, document.createTextNode(String(result.reason)));
+                    for (const card of cards) {
+                        const li = document.createElement("li");
+                        li.textContent = `${card.word} · ${card.deck} · #${card.due}${card.targetDue === undefined ? "" : ` → #${card.targetDue}`}`;
+                        list.append(li);
+                    }
+                    details.append(summary, list);
+                    const queuePlan = result.queuePlan as {overlapCount: number; otherDeckOverlapCount: number; alreadyPositioned: boolean} | null;
+                    if (queuePlan) {
+                        const policy = document.createElement("p"); policy.textContent = lt("preparationQueuePolicy");
+                        const overlap = document.createElement("p"); overlap.textContent = lt("preparationQueueOverlap", {same: queuePlan.overlapCount, other: queuePlan.otherDeckOverlapCount});
+                        details.append(policy, overlap);
+                        if (queuePlan.alreadyPositioned) details.append(document.createTextNode(lt("preparationAlreadyPositioned")));
+                    }
+                    if (result.reason) details.append(document.createTextNode(String(result.reason)));
+                    if (result.canApply) {
+                        const confirm = document.createElement("button"); confirm.type = "button"; confirm.className = "button primary";
+                        confirm.textContent = lt("preparationConfirmReposition");
+                        confirm.addEventListener("click", () => { confirm.disabled = true; details.replaceChildren(); void run("apply", job.id); });
+                        details.append(confirm);
+                    }
+                } else if (operation === "apply") {
+                    const cards = result.cards as {word: string; deck: string; targetDue: number; actualDue: number | null; verified: boolean}[];
+                    const summary = document.createElement("p");
+                    summary.textContent = lt(result.status === "applied" ? "preparationRepositionApplied" : "preparationRepositionUncertain", {verified: result.verified ?? 0, total: cards.length});
+                    const list = document.createElement("ol");
+                    for (const card of cards) {
+                        const li = document.createElement("li");
+                        li.textContent = `${card.verified ? "✓" : "?"} ${card.word} · ${card.deck} · #${card.actualDue ?? "?"}`;
+                        list.append(li);
+                    }
+                    details.append(summary, list);
+                    if (result.errorDetail) details.append(document.createTextNode(String(result.errorDetail)));
                 }
                 status.textContent = "";
             }
