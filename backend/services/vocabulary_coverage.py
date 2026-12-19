@@ -31,8 +31,7 @@ def _complete(sentence, units):
     return not JAPANESE.search(unicodedata.normalize("NFKC", encoded[end:].decode("utf-16-le")))
 
 
-def _occurrences(sentence, units, statuses, readings):
-    learned = set(match_units(units, statuses, readings)["learned"])
+def _eligible_indices(sentence, units):
     speakers = [(len(sentence[:m.start()].encode("utf-16-le")) // 2,
                  len(sentence[:m.end()].encode("utf-16-le")) // 2) for m in SPEAKER.finditer(sentence)]
     for i, unit in enumerate(units):
@@ -43,6 +42,14 @@ def _occurrences(sentence, units, statuses, readings):
         surface = unicodedata.normalize("NFKC", unit["surface"])
         if not re.search(f"[{HAN}]", surface) and not re.fullmatch(f"[{KANA}ー]+", surface):
             continue
+        yield i
+
+
+def _occurrences(sentence, units, statuses, readings):
+    learned = set(match_units(units, statuses, readings)["learned"])
+    for i in _eligible_indices(sentence, units):
+        unit = units[i]
+        surface = unicodedata.normalize("NFKC", unit["surface"])
         key = normalize_key(unit["lemma"] or surface)
         if key in readings and unit["pos"][0] == "名詞" and unit.get("reading"):
             key += f'[{normalize_key(unit["reading"])}]'

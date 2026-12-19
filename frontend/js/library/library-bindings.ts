@@ -18,6 +18,7 @@ import { applyBulkSubtitleSet,analyzeMissingSubtitlesForCurrentSeries,closeBulkS
 
 import { renderBulkSubtitlePlan,updateBulkSubtitleConfirmState } from "./bulk-subtitle-view.js";
 
+import { bindVocabularyPreparation } from "./vocabulary-preparation-controller.js";
 import { bindVocabularyReportController } from "./vocabulary-report-controller.js";
 
 scanLibraryBtn.addEventListener("click", async () => {
@@ -150,5 +151,6 @@ initializeSettings({ onLanguageChanged: language => {
 document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", () => { void refreshHighlightSettings(); });
 
 bindVocabularyReportController();
+bindVocabularyPreparation();
 
 loadLibrarySeries().catch((error) => { logger.error(error); librarySummary.textContent = error.message; });

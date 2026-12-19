@@ -1,0 +1,95 @@
+from copy import deepcopy
+
+import pytest
+
+from backend.services import vocabulary_preparation as service
+from backend.services import vocabulary_preparation_queue as queue
+from backend.services.anki_readings import vocabulary_index
+from backend.services.japanese_analysis_service import analysis_units
+from backend.services.vocabulary_report_service import VocabularyReportError
+
+
+def cue(text, episode=1, start=1):
+    return {"episodeId": episode, "episode": str(episode), "start": start, "sentence": text,
+            "tokens": analysis_units(text)}
+
+
+def test_new_report_reuses_highlight_identity_and_lexical_exclusions():
+    words = {"人気": {"status": "mature", "readingStatuses": {"にんき": "new", "ひとけ": "mature"}},
+             "猫": {"status": "new"}, "犬": {"status": "new"}, "気を付ける": {"status": "new"}}
+    other = cue("人気")
+    other["tokens"][0]["reading"] = "ひとけ"
+    cues = [cue("人気、猫、猫、犬"), other, cue("（猫）犬", 2), cue("気を付ける", 2),
+            {**cue("猫"), "tokens": []}]
+    result = service.preparation_rows(cues, words, *vocabulary_index(words, ["犬"]))
+    assert {row["key"]: row["count"] for row in result} == {"猫": 2, "人気": 1, "気を付ける": 1}
+    assert next(row for row in result if row["key"] == "人気")["identityReading"] == "にんき"
+
+
+def test_range_revision_and_simulation(temporary_settings, tmp_path, monkeypatch):
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:02,000\n猫、犬\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 8, "episode": "Second"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [4, 8, 2], files))
+    snapshot = {"words": {"猫": {"status": "new"}, "犬": {"status": "learning"}}, "updatedAt": "2026-01-01",
+                "decks": ["A"], "wordFields": ["Word"]}
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: snapshot)
+    monkeypatch.setattr(service, "read_anki_highlight_settings", lambda *_: {"decks": ["A"], "wordFields": ["Word"]})
+    original = deepcopy(snapshot)
+    scope = {"start": 2, "count": 2}
+    report = service.collect_preparation(temporary_settings, 1, scope)
+    assert (report["episodeCount"], report["subtitleEpisodeCount"]) == (2, 1)
+    assert report["rows"][0]["word"] == "猫"
+    payload = {**scope, "revision": report["revision"], "selected": [report["rows"][0]["id"]]}
+    result = service.simulate_preparation(temporary_settings, 1, payload)
+    assert result["before"]["known"] == 0 and result["after"]["known"] == 1
+    assert result["after"]["bins"] == [0, 1, 0, 0, 0, 0]
+    assert snapshot == original
+    assert service.simulate_preparation(temporary_settings, 1, payload) == result
+    snapshot["words"]["猫"]["status"] = "young"
+    with pytest.raises(VocabularyReportError, match="stale"):
+        service.simulate_preparation(temporary_settings, 1, payload)
+
+
+def test_preview_live_cards_and_unsupported_action(temporary_settings, monkeypatch):
+    report = {"revision": "r", "stale": False, "rows": [
+        {"id": "cat", "key": "猫", "word": "猫", "reading": "ねこ", "noteId": 9},
+        {"id": "dog", "key": "犬", "word": "犬", "reading": "いぬ", "noteId": 10},
+    ]}
+    monkeypatch.setattr(queue, "collect_preparation", lambda *_: report)
+    monkeypatch.setattr(queue, "read_anki_highlight_settings", lambda *_: {
+        "ankiUrl": "http://test", "decks": ["A"], "wordFields": ["Word"]})
+    def card(card_id, word="猫", reading="ねこ", note=9, **changes):
+        return {"cardId": card_id, "note": note, "deckName": "A", "type": 0, "queue": 0, "reps": 0,
+                "due": card_id, "fields": {"Word": {"value": word}, "Reading": {"value": reading}}, **changes}
+    cards = [card(1), card(2, queue=-1), card(3, type=2), card(4, reading="びょう"),
+             {**card(5), "deckName": "Other"}, card(6, word="犬", reading="いぬ", note=11)]
+    calls = []
+    def request(url, action, params):
+        calls.append(action)
+        if action == "apiReflect":
+            return {"actions": []}
+        if action == "findCards":
+            assert "-deck:filtered" in params["query"]
+            return [item["cardId"] for item in cards]
+        if action == "findNotes":
+            return [9, 11]
+        if action == "notesInfo":
+            return [{"fields": item["fields"], "cards": [item["cardId"]]} for item in cards]
+        raise AssertionError(action)
+    monkeypatch.setattr(queue.anki_client, "request", request)
+    monkeypatch.setattr(queue, "_fetch_cards_info", lambda *_: cards)
+    payload = {"revision": "r", "selected": ["cat", "cat", "dog"]}
+    result = queue.preview_reposition(temporary_settings, 1, payload)
+    assert [item["cardId"] for item in result["cards"]] == [1]
+    assert result["skipped"] == ["dog"] and not result["canApply"]
+    assert calls == ["apiReflect", "findCards", "findNotes", "notesInfo"]
+    assert queue.preview_reposition(temporary_settings, 1, payload) == result
+
+
+def test_apply_route_is_blocked_without_verified_api(temporary_settings):
+    from backend.app import create_app
+    client = create_app(temporary_settings, initialize=False).test_client()
+    response = client.post("/library/series/1/vocabulary-preparation/apply", json={"selected": ["cat"]})
+    assert response.status_code == 409
+    assert response.json["error"]["code"] == "REPOSITION_UNAVAILABLE"

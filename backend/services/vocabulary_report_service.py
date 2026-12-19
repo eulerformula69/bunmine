@@ -109,7 +109,7 @@ def _coverage_sources(settings: Settings, series_id: int):
             """SELECT id, title, episode_number FROM episodes WHERE series_id=? AND is_ignored=0
                ORDER BY COALESCE(season_number,1), episode_number, id""", (series_id,)
         ).fetchall()
-        eligible = {row["id"] for row in episodes}
+        eligible = [row["id"] for row in episodes]
         files = []
         for row in episodes:
             text, _ = subtitle_tracks(conn, row["id"])

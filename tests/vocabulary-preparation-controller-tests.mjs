@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { installDom } from "./dom-environment.mjs";
+
+const dom = installDom("library");
+const { currentOpenedSeriesState } = await import("../dist/esm/library/library-state.js");
+const { bindVocabularyPreparation } = await import("../dist/esm/library/vocabulary-preparation-controller.js");
+currentOpenedSeriesState.value = {id: 42};
+const makeRow = (id, word, count, firstOrder) => ({id, word, count, firstOrder, reading: "", deck: "A", episodes: [1],
+    firstEpisode: "One", firstEpisodeId: 1, firstStart: firstOrder, example: "<script>example</script>", cardIds: [firstOrder + 1]});
+const rows = [makeRow("cat", "猫", 4, 2), makeRow("dog", "犬", 2, 1)];
+const requests = [];
+let operation;
+let result = {rows, revision: "test", episodeCount: 2, subtitleEpisodeCount: 1, updatedAt: "2026-12-19", stale: false};
+globalThis.fetch = async (url, options) => {
+    if (url.includes("/vocabulary-preparation/")) {
+        operation = url.split("/").at(-1);
+        requests.push({operation, payload: JSON.parse(options.body)});
+        return Response.json({job: {id: "sample"}});
+    }
+    if (url.endsWith("/jobs/sample")) {
+        const values = operation === "simulate" ? {before: {known: 0, total: 4, bins: [0, 0, 1, 0, 0, 0]}, after: {known: 2, total: 4, bins: [0, 1, 0, 0, 0, 0]}} : result;
+        return Response.json({job: {status: "completed", result: values}});
+    }
+    throw new Error(url);
+};
+const $ = id => document.getElementById(id);
+const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+bindVocabularyPreparation();
+document.dispatchEvent(new Event("coverage-series-changed"));
+$("preparationLoad").click(); await wait();
+assert.equal($("preparationRows").rows.length, 2);
+assert.equal($("preparationRows").querySelectorAll("input:checked").length, 0);
+assert.equal($("preparationRows").querySelectorAll("script").length, 0);
+assert.match($("preparationStatus").textContent, /1\/2/);
+$("preparationSort").value = "first";
+$("preparationSort").dispatchEvent(new Event("change"));
+assert.match($("preparationRows").rows[0].textContent, /犬/);
+$("preparationRows").querySelector("input").click();
+$("preparationSimulate").click(); await wait();
+assert.deepEqual(requests.at(-1), {operation: "simulate", payload: {start: 1, count: 0, revision: "test", selected: ["dog"]}});
+assert.match($("preparationDetails").textContent, /50.0%/);
+$("preparationSave").click();
+assert.deepEqual(JSON.parse(localStorage.getItem("bunmine.preparation.plan.42")).selected, ["dog"]);
+currentOpenedSeriesState.value = {id: 43};
+document.dispatchEvent(new Event("coverage-series-changed"));
+assert.equal($("preparationResults").classList.contains("hidden"), true);
+console.log("vocabulary preparation controller tests passed");
+dom.window.close();

@@ -81,6 +81,27 @@
             <section class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
             <section class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section>
           </div>
+    <section class="tool-group coverage-panel" aria-labelledby="vocabularyPreparationTitle">
+      <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
+      <div class="preparation-controls">
+        <label><span data-i18n="preparationStart">Start episode</span> <input id="preparationStart" type="number" min="1" value="1"></label>
+        <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="preparationCount" type="number" min="0" value="0"></label>
+        <button id="preparationLoad" class="button secondary" data-i18n="preparationLoad" type="button">Analyze</button>
+        <button id="preparationRefresh" class="button secondary" data-i18n="preparationRefresh" type="button">Refresh Anki and analyze</button>
+      </div>
+      <p id="preparationStatus" aria-live="polite" class="muted"></p>
+      <div id="preparationResults" class="hidden">
+        <div class="preparation-controls">
+          <label><span data-i18n="sorting">Sorting</span> <select id="preparationSort"><option value="frequency" data-i18n="preparationFrequency">Frequency</option><option value="episodes" data-i18n="preparationSpread">Episode count</option><option value="first" data-i18n="preparationFirst">First appearance</option></select></label>
+          <label><span data-i18n="preparationMinimum">Minimum occurrences</span> <input id="preparationMinimum" type="number" min="1" value="1"></label>
+          <button type="button" class="button secondary" data-preparation-select="10">10</button><button type="button" class="button secondary" data-preparation-select="20">20</button><button type="button" class="button secondary" data-preparation-select="50">50</button><button type="button" class="button secondary" data-preparation-select="0" data-i18n="preparationClear">Clear</button>
+        </div>
+        <p id="preparationSelection" aria-live="polite"></p>
+        <div class="preparation-table"><table><thead><tr><th></th><th data-i18n="preparationWord">Word / reading</th><th data-i18n="preparationDeck">Deck</th><th data-i18n="preparationFrequency">Frequency</th><th data-i18n="preparationSpread">Episode count</th><th data-i18n="preparationFirst">First appearance</th></tr></thead><tbody id="preparationRows"></tbody></table></div>
+        <div class="preparation-controls"><button id="preparationSimulate" class="button secondary" data-i18n="preparationSimulate" type="button">Simulate learning</button><button id="preparationPreview" class="button secondary" data-i18n="preparationPreview" type="button">Preview Reposition</button></div>
+        <div class="preparation-controls"><label><span data-i18n="preparationDaily">Daily new-word target</span> <input id="preparationDaily" type="number" min="1" value="10"></label><button id="preparationSave" class="button secondary" data-i18n="preparationSave" type="button">Save plan</button></div><div id="preparationDetails" aria-live="polite"></div>
+      </div>
+    </section>
     <section class="tool-group coverage-panel" aria-labelledby="vocabularyCoverageTitle">
       <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" aria-label="Refresh">↻</button></div>
       <p class="muted" data-i18n="coverageHint">Young, Mature and Known Basic; lexical units including kana. i+0 is lexical coverage, not guaranteed comprehension.</p>

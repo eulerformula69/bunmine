@@ -17,6 +17,10 @@ from backend.services.vocabulary_report_service import (
     generate_vocabulary_report,
 )
 from backend.settings import current_settings
+from backend.services.vocabulary_preparation import collect_preparation, simulate_preparation
+from backend.services.anki_highlight_store import read_anki_highlight_settings
+from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
+from backend.services.vocabulary_preparation_queue import preview_reposition
 
 vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
 
@@ -183,3 +187,31 @@ def download_vocabulary_report(job_id):
         download_name=result.get("filename"),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+@vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-preparation/<operation>")
+def start_vocabulary_preparation(series_id, operation):
+    def refresh_report(settings, series_id, payload):
+        config = read_anki_highlight_settings(settings)
+        _refresh_known_anki_words_from_anki({**config, "fullRebuild": True}, settings)
+        return collect_preparation(settings, series_id, payload)
+
+    operations = {"report": collect_preparation, "refresh": refresh_report,
+                  "simulate": simulate_preparation, "preview": preview_reposition}
+    if operation not in operations:
+        return error_response("Reposition is unavailable in this AnkiConnect integration",
+                              409, "REPOSITION_UNAVAILABLE")
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("selected", []), list) or not all(
+        isinstance(item, str) for item in payload.get("selected", [])
+    ):
+        return error_response("Invalid preparation options", 400, "INVALID_PREPARATION_OPTIONS")
+    settings = current_settings()
+
+    def worker():
+        try:
+            return operations[operation](settings, series_id, payload)
+        except (ValueError, RuntimeError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    return jsonify({"ok": True, "job": start_job(f"vocabulary-preparation-{operation}", worker)}), 202
