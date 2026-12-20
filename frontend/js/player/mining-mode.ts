@@ -1,3 +1,5 @@
+import { normalizeHighlightWord } from "../highlighter/word-status-store.js";
+import { excludePlayerSeriesName } from "./episode-navigation.js";
 import { apiJson } from "../core/api.js";
 import { video } from "../core/dom.js";
 import { state } from "../core/state.js";
@@ -123,6 +125,7 @@ export function createMiningModeController() {
         };
         hintBox = showActionToast(message, [
             {label: t("miningSave"), onClick: save, dismissOnClick: false},
+            {label: t("seriesNamesExclude"), onClick: () => { void excludePlayerSeriesName(rec.word).catch(reportError); }, dismissOnClick: false},
             {label: t("miningNext"), onClick: jumpToNext, dismissOnClick: false},
             {label: t("close"), onClick: () => { dismissedRangeId = rec.id; hideHint(); }, dismissOnClick: false}
         ]);
@@ -231,6 +234,12 @@ export function createMiningModeController() {
     settingsCheckbox?.addEventListener("change", () => setEnabled(settingsCheckbox.checked, { silent: true, persist: true }));
     video.addEventListener("timeupdate", onTimeUpdate);
     video.addEventListener("loadedmetadata", onTimeUpdate);
+    document.addEventListener("series-names-changed", (event) => {
+        const names = new Set((event as CustomEvent<string[]>).detail.map(normalizeHighlightWord));
+        recommendations = recommendations.filter(rec => !names.has(normalizeHighlightWord(rec.word)));
+        dismissedRangeId = null; hideHint();
+        showToast(t("seriesNamesStale"), "info");
+    });
     document.addEventListener("subtitle-track-changed", () => {
         if (!source()) {
             loading?.abort();

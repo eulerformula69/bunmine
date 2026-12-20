@@ -31,11 +31,28 @@ def _complete(sentence, units):
     return not JAPANESE.search(unicodedata.normalize("NFKC", encoded[end:].decode("utf-16-le")))
 
 
-def _eligible_indices(sentence, units):
+def _eligible_indices(sentence, units, ignored_names=()):
+    ignored_names = set(ignored_names)
+    ignored_indices = set()
+    if ignored_names:
+        max_length = max(map(len, ignored_names))
+        for start in range(len(units)):
+            surface = ''
+            for end in range(start, len(units)):
+                if end > start and units[end-1]['end'] != units[end]['start']:
+                    break
+                surface += units[end]['surface']
+                key = normalize_key(surface)
+                if len(key) > max_length:
+                    break
+                if key in ignored_names:
+                    ignored_indices.update(range(start, end + 1))
     speakers = [(len(sentence[:m.start()].encode("utf-16-le")) // 2,
                  len(sentence[:m.end()].encode("utf-16-le")) // 2) for m in SPEAKER.finditer(sentence)]
     for i, unit in enumerate(units):
-        if unit["role"] != "lexical" or ("固有名詞" in unit["pos"] and "人名" in unit["pos"]):
+        if i in ignored_indices or unit["role"] != "lexical" or "固有名詞" in unit["pos"]:
+            continue
+        if normalize_key(unit["surface"]) in ignored_names or normalize_key(unit.get("lemma")) in ignored_names:
             continue
         if any(start <= unit["start"] and unit["end"] <= end for start, end in speakers):
             continue
@@ -53,7 +70,7 @@ def _occurrence_key(unit, readings):
     return key
 
 
-def analyze_cue(sentence, units, statuses, readings):
+def analyze_cue(sentence, units, statuses, readings, ignored_names=()):
     if not JAPANESE.search(unicodedata.normalize("NFKC", sentence)):
         return {"excludedReason": "noJapaneseText", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
     if not _complete(sentence, units):
@@ -65,7 +82,7 @@ def analyze_cue(sentence, units, statuses, readings):
         for idx in match["coveredUnitIndices"]:
             status_by_index[idx] = match["status"]
     occurrences = []
-    for i in _eligible_indices(sentence, units):
+    for i in _eligible_indices(sentence, units, ignored_names):
         unit = units[i]
         surface = unicodedata.normalize("NFKC", unit["surface"])
         key = _occurrence_key(unit, readings)
@@ -94,11 +111,11 @@ def analyze_cue(sentence, units, statuses, readings):
     }
 
 
-def calculate_coverage(cues, statuses, readings):
+def calculate_coverage(cues, statuses, readings, ignored_names=()):
     total, episodes, unique = _totals(), {}, {}
     for cue in cues:
         episode = episodes.setdefault(cue["episodeId"], {**_totals(), "title": cue["episode"]})
-        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings)
+        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, ignored_names)
         reason = result["excludedReason"]
         if reason:
             for target in (episode, total):

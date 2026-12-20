@@ -1,3 +1,4 @@
+import { normalizeHighlightWord } from "../highlighter/word-status-store.js";
 import { apiJson, getApiErrorMessage } from "../core/api.js";
 import { formatTime } from "../core/formatters.js";
 import { pollLibraryJob } from "./job-polling.js";
@@ -139,6 +140,7 @@ function renderRecommendations(
     minScore: number,
     minQ: number,
     maxUnknown: number,
+    excludeName: (word: string, button: HTMLButtonElement) => Promise<void>,
 ): void {
     output.replaceChildren();
     const filtered = groups
@@ -166,7 +168,10 @@ function renderRecommendations(
             wordWrap.append(el("span", "muted", ` (${group.reading})`));
         }
         const score = el("span", "recommendation-score", group.best.score.toFixed(1));
-        header.append(wordWrap, score);
+        const exclude = el('button', 'button secondary', lt("seriesNamesExclude")) as HTMLButtonElement;
+        exclude.type = 'button';
+        exclude.addEventListener('click', () => void excludeName(group.word, exclude));
+        header.append(wordWrap, score, exclude);
         item.append(header, renderExample(group.best));
 
         if (group.alternatives.length) {
@@ -199,13 +204,27 @@ export function bindMiningRecommendations(): void {
     let lastSeriesId = "";
     let lastRevision = "";
     let activeSeriesId = "";
+    let pendingChanges = 0;
+    let excludedNames = new Set<string>();
+    let savingNames = 0;
+    const refreshButton = el("button", "button secondary") as HTMLButtonElement;
+    refreshButton.type = "button";
+    refreshButton.hidden = true;
+    output.before(refreshButton);
+    const updatePending = () => {
+        refreshButton.hidden = !pendingChanges;
+        refreshButton.disabled = !!active || savingNames > 0;
+        refreshButton.textContent = lt("seriesNamesRecalculate", { count: pendingChanges });
+        if (loadBtn) loadBtn.disabled = !!active || savingNames > 0;
+        if (pendingChanges && status) status.textContent = lt("seriesNamesStale");
+    };
 
     const applyFilters = () => {
         const maxUnknown = Number(maxUnknownSelect?.value || 5);
         const minScore = Number(minScoreInput?.value || 0);
         const minQ = Number(minQInput?.value || 0);
         if (lastRevision) {
-            renderRecommendations(output, lastGroups, minScore, minQ, maxUnknown);
+            renderRecommendations(output, lastGroups.filter(g => !excludedNames.has(normalizeHighlightWord(g.word))), minScore, minQ, maxUnknown, excludeName);
         }
     };
 
@@ -221,7 +240,7 @@ export function bindMiningRecommendations(): void {
             return;
         }
         const id = String(series.id);
-        if (!force && active && activeSeriesId === id) return;
+        if (savingNames || (!force && active && activeSeriesId === id)) return;
         active?.abort();
         const controller = new AbortController();
         active = controller;
@@ -230,6 +249,8 @@ export function bindMiningRecommendations(): void {
         const key = `bunmine.recommendations.v1.${id}`;
         if (lastSeriesId !== id) {
             lastSeriesId = id;
+            pendingChanges = 0;
+            excludedNames.clear();
             lastRevision = "";
             lastGroups = [];
             output.replaceChildren();
@@ -243,7 +264,7 @@ export function bindMiningRecommendations(): void {
             } catch { /* Optional storage. */ }
         }
         if (status) status.textContent = lastRevision ? "" : lt("preparingReport");
-        if (loadBtn) loadBtn.disabled = true;
+        updatePending();
 
         try {
             if (!force && lastRevision) {
@@ -284,6 +305,8 @@ export function bindMiningRecommendations(): void {
             lastSeriesId = id;
             lastRevision = result.revision || "";
             lastGroups = result.groups;
+            pendingChanges = 0;
+            excludedNames.clear();
             try { localStorage.setItem(key, JSON.stringify({ revision: lastRevision, groups: lastGroups })); } catch { /* Optional storage. */ }
             if (status) status.textContent = "";
             applyFilters();
@@ -296,9 +319,88 @@ export function bindMiningRecommendations(): void {
             if (active === controller) {
                 if (loadBtn) loadBtn.disabled = false;
                 active = undefined;
+                updatePending();
             }
         }
     };
+
+    const refreshNames = (id: string, names: string[], count: number) => {
+        if (String(currentOpenedSeriesState.value?.id) !== id) return;
+        active?.abort();
+        active = undefined;
+        excludedNames = new Set(names.map(normalizeHighlightWord));
+        pendingChanges += count;
+        updatePending();
+    };
+    refreshButton.addEventListener("click", () => void load(true));
+    const excludeName = async (word: string, button: HTMLButtonElement) => {
+        const id = String(currentOpenedSeriesState.value?.id ?? "");
+        if (!id || id !== lastSeriesId) return;
+        button.disabled = true;
+        savingNames++; updatePending();
+        try {
+            const saved = await apiJson<{ names: string[] }>(`/library/series/${encodeURIComponent(id)}/names`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: word }),
+            });
+            if (!saved.response.ok) throw new Error(lt("seriesNamesError"));
+            refreshNames(id, saved.data.names, 1);
+            for (const card of Array.from(output.querySelectorAll<HTMLElement>(".recommendation-card"))) {
+                const word = card.querySelector(".recommendation-word strong")?.textContent;
+                if (excludedNames.has(normalizeHighlightWord(word))) card.remove();
+            }
+        } catch (error) { if (status) status.textContent = String(error); }
+        finally { button.disabled = false; savingNames--; updatePending(); }
+    };
+
+    const namesButton = el("button", "button secondary", lt("seriesNamesTitle")) as HTMLButtonElement;
+    namesButton.type = "button";
+    output.before(namesButton);
+    const dialog = document.createElement("dialog");
+    const editor = document.createElement("textarea");
+    editor.rows = 10;
+    editor.cols = 36;
+    editor.setAttribute("aria-label", lt("seriesNamesHelp"));
+    const save = el("button", "button", lt("seriesNamesSave")) as HTMLButtonElement;
+    const cancel = el("button", "button secondary", lt("seriesNamesCancel")) as HTMLButtonElement;
+    const message = el("p", "muted");
+    dialog.append(el("h3", "", lt("seriesNamesTitle")), el("p", "", lt("seriesNamesHelp")), editor, message, save, cancel);
+    document.body.append(dialog);
+    let editingId = "";
+    cancel.addEventListener("click", () => dialog.close());
+    namesButton.addEventListener("click", async () => {
+        const id = String(currentOpenedSeriesState.value?.id ?? "");
+        if (!id) return;
+        namesButton.disabled = true;
+        try {
+            const current = await apiJson<{ names: string[] }>(`/library/series/${encodeURIComponent(id)}/names`);
+            if (!current.response.ok) throw new Error(lt("seriesNamesError"));
+            if (String(currentOpenedSeriesState.value?.id) !== id) return;
+            editingId = id;
+            editor.value = current.data.names.join("\n");
+            message.textContent = "";
+            dialog.showModal();
+        } catch (error) { if (status) status.textContent = String(error); }
+        finally { namesButton.disabled = false; }
+    });
+    save.addEventListener("click", async () => {
+        const id = editingId;
+        if (String(currentOpenedSeriesState.value?.id) !== id) { dialog.close(); return; }
+        save.disabled = true;
+        cancel.disabled = true;
+        savingNames++; updatePending();
+        try {
+            const saved = await apiJson<{ names: string[] }>(`/library/series/${encodeURIComponent(id)}/names`, {
+                method: "PUT", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ names: editor.value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean) }),
+            });
+            if (!saved.response.ok) throw new Error(lt("seriesNamesError"));
+            dialog.close();
+            refreshNames(id, saved.data.names, 1);
+            applyFilters();
+        } catch (error) { message.textContent = String(error); }
+        finally { save.disabled = false; cancel.disabled = false; savingNames--; updatePending(); }
+    });
 
     loadBtn?.addEventListener("click", () => void load(true));
     maxUnknownSelect?.addEventListener("change", applyFilters);
@@ -312,11 +414,14 @@ export function bindMiningRecommendations(): void {
             if (loadBtn) loadBtn.disabled = false;
             lastRevision = "";
             lastSeriesId = "";
+            pendingChanges = 0;
+            excludedNames.clear();
+            updatePending();
             lastGroups = [];
             output.replaceChildren();
             if (status) status.textContent = "";
         }
-        if (!document.getElementById("toolsTab")?.classList.contains("hidden") &&
+        if (!pendingChanges && !document.getElementById("toolsTab")?.classList.contains("hidden") &&
             !document.getElementById("tool-panel-recommendations")?.classList.contains("hidden")) void load();
     });
 }

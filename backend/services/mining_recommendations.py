@@ -29,8 +29,9 @@ from backend.services.vocabulary_report_service import (
 )
 from backend.settings import Settings
 from backend.text_processing import normalize_key
+from backend.services.series_names import read_series_names
 
-HEURISTICS_VERSION = "mining-rec-v1"
+HEURISTICS_VERSION = "mining-rec-v3"
 
 PLAYER_MIN_SCORE = 75.0
 PLAYER_MIN_Q = 65.0
@@ -210,6 +211,7 @@ def rank_cues(
     min_q: float = 0.0,
     max_unknown: int = 5,
     include_known: bool = False,
+    ignored_names=(),
 ) -> dict:
     """Rank subtitle cues and target words using deterministic local heuristics."""
     deduped = _dedupe_cues(cues)
@@ -230,7 +232,7 @@ def rank_cues(
         if units is None:
             units = analysis_units(sentence)
             cue = {**cue, "tokens": units}
-        res = analyze_cue(sentence, units, statuses, readings)
+        res = analyze_cue(sentence, units, statuses, readings, ignored_names)
         analyzed.append((cue, res))
         incomplete_flags.append(_cue_looks_incomplete(sentence, units) if not res["excludedReason"] else False)
         if res["excludedReason"]:
@@ -293,7 +295,7 @@ def rank_cues(
             slice_cues = all_cues[range_start : range_end + 1]
             merged_sentence = " ".join(c["sentence"] for c in slice_cues)
             merged_units = cached_merged_units(quality_bundle, merged_sentence, quality_dirty)
-            merged_res = analyze_cue(merged_sentence, merged_units, statuses, readings)
+            merged_res = analyze_cue(merged_sentence, merged_units, statuses, readings, ignored_names)
             if merged_res["excludedReason"]:
                 range_eval_cache[key] = None
                 return None
@@ -543,7 +545,8 @@ def collect_recommendations(
     words = _coverage_words(settings)
     freq_index, freq_meta = _load_general_frequency(settings)
     cand_sig = _candidates_signature(settings.library_db_path)
-    revision = _recommendation_revision(eligible, files, words, freq_meta, cand_sig)
+    ignored_names = read_series_names(settings, series_id)
+    revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
 
     if mode == "player":
         eff_min_score = PLAYER_MIN_SCORE if min_score is None else min_score
@@ -585,6 +588,7 @@ def collect_recommendations(
         min_q=eff_min_q,
         max_unknown=eff_max_unknown,
         include_known=include_known,
+        ignored_names=ignored_names,
     )
     if mode == "player":
         # Default Player filter: i+1, or i+2 with 1 unique unknown word
@@ -622,7 +626,9 @@ def recommendations_revision(
     cand_sig = _candidates_signature(settings.library_db_path)
     return {
         "ok": True,
-        "revision": _recommendation_revision(eligible, files, words, freq_meta, cand_sig),
+        "revision": _recommendation_revision(
+            eligible, files, words, freq_meta, [cand_sig, read_series_names(settings, series_id)],
+        ),
     }
 
 

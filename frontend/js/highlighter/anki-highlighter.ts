@@ -4,7 +4,7 @@ import { findLexicalMatches, getLexicalAnalysis, selectLexicalHighlights, select
 
 import { AnkiTextMatch,ankiRuntimeWordStatusMap,knownAnkiWordsLoadedState,knownBasicWordsLoadedState,normalizeHighlightWord } from "./word-status-store.js";
 
-import { learnedIndices, speakerSpans, isPersonName, countReason, type UnknownCountOptions } from "./anki-match-model.js";
+import { learnedIndices, speakerSpans, isPersonName, seriesNameIndices, countReason, type UnknownCountOptions } from "./anki-match-model.js";
 
 
 import { loadHighlightWordIndexes } from "./word-index-sync.js";
@@ -79,8 +79,9 @@ export function getUnknownKanjiTokenCountForText(
 
     const learned = learnedIndices(findLexicalMatches(analysis));
     const speakers = speakerSpans(text);
+    const names = seriesNameIndices(analysis.tokens);
     return analysis.tokens.reduce((count, unit, index) =>
-        count + Number(countReason(unit, learned.has(index), includeKanaWords, speakers) === "unknown"), 0);
+        count + Number(!names.has(index) && countReason(unit, learned.has(index), includeKanaWords, speakers) === "unknown"), 0);
 }
 
 export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = false }: UnknownCountOptions = {}) {
@@ -90,8 +91,9 @@ export function diagnoseSubtitleVocabulary(text: string, { includeKanaWords = fa
     const matches = findLexicalMatches(analysis);
     const learned = learnedIndices(matches);
     const speakers = speakerSpans(text);
+    const names = seriesNameIndices(analysis.tokens);
     const units = analysis.tokens.map((unit, index) => ({
-        ...unit, index, countReason: countReason(unit, learned.has(index), includeKanaWords, speakers)
+        ...unit, index, countReason: names.has(index) ? 'person_name' : countReason(unit, learned.has(index), includeKanaWords, speakers)
     }));
     const unknownUnits = units.filter((unit) => unit.countReason === "unknown");
     const uncertain = !analysis.complete || analysis.source !== "sudachi";
@@ -132,7 +134,8 @@ export const ankiSubtitleHighlighter = {
         const speakers = speakerSpans(text);
         const analysis = getLexicalAnalysis(text);
         if (!analysis?.complete) return [];
-        const units = analysis.tokens.filter(unit =>
+        const names = seriesNameIndices(analysis.tokens);
+        const units = analysis.tokens.filter((unit, index) => names.has(index) ||
             unit.role === "particle" || unit.role === "auxiliary" || isPersonName(unit)
             || unit.role === "nonlexical" && !/[\p{L}\p{N}]/u.test(unit.surface));
         return [...speakers, ...units.filter(unit => !speakers.some(span => unit.start < span.end && unit.end > span.start))]

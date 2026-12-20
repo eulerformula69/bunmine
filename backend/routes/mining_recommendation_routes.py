@@ -108,3 +108,25 @@ def get_episode_mining_recommendations(episode_id):
         )
     except (VocabularyReportError, OSError) as error:
         return error_response(str(error), 409, "RECOMMENDATIONS_SOURCE_UNAVAILABLE")
+
+
+@mining_recommendation_bp.route('/library/series/<int:series_id>/names', methods=['GET', 'PUT', 'POST'])
+def series_names(series_id):
+    from backend.services.series_names import read_series_names, save_series_names, add_series_name
+    from backend.repositories.connection import get_db
+    settings = current_settings()
+    with get_db(settings.library_db_path) as conn:
+        if not conn.execute('SELECT id FROM series WHERE id=?', (series_id,)).fetchone():
+            return error_response('Series not found', 404, 'SERIES_NOT_FOUND')
+    try:
+        if request.method == 'PUT':
+            payload = request.get_json(silent=True)
+            names = save_series_names(settings, series_id, payload.get('names') if isinstance(payload, dict) else None)
+        elif request.method == 'POST':
+            payload = request.get_json(silent=True)
+            names = add_series_name(settings, series_id, payload.get('name') if isinstance(payload, dict) else None)
+        else:
+            names = read_series_names(settings, series_id)
+        return jsonify({'ok': True, 'names': names})
+    except (ValueError, OSError) as error:
+        return error_response(str(error), 400, 'INVALID_SERIES_NAMES')

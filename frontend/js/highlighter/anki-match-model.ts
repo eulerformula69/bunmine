@@ -258,8 +258,31 @@ export function speakerSpans(text: string): { start: number; end: number }[] {
     }));
 }
 
+let seriesNames = new Set<string>();
+export function setSeriesNames(names: string[]): void {
+    seriesNames = new Set(names.map(normalizeHighlightWord));
+}
+
+export function seriesNameIndices(units: LexicalUnit[]): Set<number> {
+    const indices = new Set<number>();
+    if (!seriesNames.size) return indices;
+    const maxLength = Math.max(...Array.from(seriesNames, name => name.length));
+    for (let start = 0; start < units.length; start++) {
+        let surface = "";
+        for (let end = start; end < units.length; end++) {
+            if (end > start && units[end - 1].end !== units[end].start) break;
+            surface += units[end].surface;
+            const key = normalizeHighlightWord(surface);
+            if (key.length > maxLength) break;
+            if (seriesNames.has(key)) for (let i = start; i <= end; i++) indices.add(i);
+        }
+    }
+    return indices;
+}
+
 export function isPersonName(unit: LexicalUnit): boolean {
-    return !!unit.pos?.includes("固有名詞") && unit.pos.includes("人名");
+    return !!unit.pos?.includes("固有名詞") || seriesNames.has(normalizeHighlightWord(unit.surface))
+        || seriesNames.has(normalizeHighlightWord(unit.lemma));
 }
 
 export function countReason(unit: LexicalUnit, learned: boolean, includeKanaWords: boolean, speakers: { start: number; end: number }[]): string {

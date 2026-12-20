@@ -23,6 +23,7 @@ from backend.services.japanese_analysis_service import (
 )
 from backend.services.anki_readings import vocabulary_index
 from backend.services.vocabulary_coverage import calculate_coverage
+from backend.services.series_names import read_series_names
 from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
 from backend.services.vocabulary_report_workbook import create_workbook
 from backend.settings import Settings
@@ -133,7 +134,7 @@ def _coverage_words(settings):
                             read_words_file(known_basic_words_path(settings)))
 
 
-def _coverage_revision(eligible, files, words):
+def _coverage_revision(eligible, files, words, ignored_names=()):
     fingerprints = []
     for item in files:
         path = Path(item["path"])
@@ -141,21 +142,25 @@ def _coverage_revision(eligible, files, words):
         fingerprints.append([
             item["episodeId"], item["episode"], str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
         ])
-    payload = json.dumps(["coverage-v4", _analysis_revision(), sorted(eligible), fingerprints, words],
+    payload = json.dumps(["coverage-v5", _analysis_revision(), sorted(eligible), fingerprints, words, ignored_names],
                          ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def coverage_revision(settings: Settings, series_id: int) -> dict:
     _, eligible, files = _coverage_sources(settings, series_id)
-    return {"ok": True, "revision": _coverage_revision(eligible, files, _coverage_words(settings))}
+    revision = _coverage_revision(
+        eligible, files, _coverage_words(settings), read_series_names(settings, series_id),
+    )
+    return {"ok": True, "revision": revision}
 
 
 def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     series, eligible, files = _coverage_sources(settings, series_id)
     words = _coverage_words(settings)
-    revision = _coverage_revision(eligible, files, words)
-    summary = calculate_coverage(_cached_cues(settings, files), *words)
+    ignored_names = read_series_names(settings, series_id)
+    revision = _coverage_revision(eligible, files, words, ignored_names)
+    summary = calculate_coverage(_cached_cues(settings, files), *words, ignored_names=ignored_names)
     if revision != coverage_revision(settings, series_id)["revision"]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; please refresh")
     return {
