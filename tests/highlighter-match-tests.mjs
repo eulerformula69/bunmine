@@ -60,7 +60,9 @@ const corpus = [
     "料理した",
     "料理する",
     "人気", "生物", "東京都立", "食べて寝る", "食べさせられた", "雨が降りそうだ", "食べた",
-    "本当にありがとうございます", "ますます あいつらしいな→", "ぬいぐるみとか？", "縫いぐるみ", "橋を渡る", "箸を使う"
+    "本当にありがとうございます", "ますます あいつらしいな→", "ぬいぐるみとか？", "縫いぐるみ", "橋を渡る", "箸を使う",
+    "火照る", "手折る", "御簾", "玉玉", "鱚", "櫺子", "疎漏", "掏る",
+    "揚げる", "挙げる", "押さえる", "捕まる", "交替", "昇る", "載る", "交ぜる", "抑へる", "抑も"
 ];
 const items = JSON.parse(execFileSync(process.execPath, ["tools/run-python.mjs", "tests/analyze_corpus.py"], {
     input: JSON.stringify(corpus), encoding: "utf8"
@@ -462,6 +464,37 @@ for (const [word, reading, other] of [["人気", "にんき", "ひとけ"], ["�
     assert.deepEqual(context.findAnkiMatchesInText("箸を使う"), [], "Same reading is not spelling equivalence");
     context.updateRuntimeKnownAnkiWords(["縫いぐるみ"], "mature", { readingStatuses: { "ぬいぐるま": "mature" } });
     assert.deepEqual(context.findAnkiMatchesInText("ぬいぐるみとか？"), [], "Alias must respect the card reading");
+}
+
+{
+    context.clearRuntimeWordStatuses();
+    for (const [word, reading] of [["ホテル", "ほてる"], ["タオル", "たおる"], ["ミス", "みす"],
+        ["たまたま", "たまたま"], ["キス", "きす"], ["レンジ", "れんじ"], ["そろう", "そろう"]]) {
+        context.updateRuntimeKnownAnkiWords([word], "mature", { readingStatuses: { [reading]: "mature" } });
+    }
+    context.addRuntimeKnownBasicWord("する");
+    for (const text of ["火照る", "手折る", "御簾", "玉玉", "鱚", "櫺子", "疎漏", "掏る"]) {
+        assert.deepEqual(context.findAnkiMatchesInText(text), [], `Kana folding must not create an alias: ${text}`);
+    }
+}
+
+{
+    context.clearRuntimeWordStatuses();
+    for (const word of ["あげる", "上る", "乗る"]) context.addRuntimeKnownBasicWord(word);
+    for (const word of ["抑える", "つかまる", "交代", "混ぜる"]) context.updateRuntimeKnownAnkiWords([word], "mature");
+    for (const word of ["揚げる", "挙げる", "押さえる", "捕まる", "交替", "昇る", "載る", "交ぜる"]) {
+        context.updateRuntimeKnownAnkiWords([word], "new");
+        const [match] = context.findAnkiMatchesInText(word);
+        assert.equal(match.key, word);
+        assert.equal(match.status, "new", `Distinct kanji must retain their own status: ${word}`);
+    }
+}
+
+{
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["そもそも"], "mature", { readingStatuses: { "そもそも": "mature" } });
+    assert.deepEqual(context.findAnkiMatchesInText("抑へる"), [], "Unindexed spelling must not inherit fragment aliases");
+    assert.equal(context.findAnkiMatchesInText("抑も")[0].status, "mature");
 }
 console.log("Highlighter match tests passed");
 

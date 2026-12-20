@@ -47,6 +47,26 @@ def test_equivalent_spellings_and_homophones():
     assert calculate_coverage(samples, *vocabulary_index(words, []))["total"]["known"] == 2
 
 
+def test_kana_folding_does_not_create_spelling_equivalents():
+    words = {word: {"status": "mature", "readingStatuses": {reading: "mature"}}
+             for word, reading in [("ホテル", "ほてる"), ("タオル", "たおる"), ("ミス", "みす"),
+                                   ("たまたま", "たまたま"), ("キス", "きす"), ("レンジ", "れんじ"),
+                                   ("そろう", "そろう")]}
+    samples = [cue(text) for text in ("火照る", "手折る", "御簾", "玉玉", "鱚", "櫺子", "疎漏", "掏る")]
+    result = calculate_coverage(samples, *vocabulary_index(words, ["する"]))
+    assert result["total"]["known"] == 0
+    assert result["total"]["total"] == 8
+
+
+def test_distinct_kanji_retain_their_own_card_status():
+    new_words = ["揚げる", "挙げる", "押さえる", "捕まる", "交替", "昇る", "載る", "交ぜる"]
+    words = {word: {"status": "new"} for word in new_words}
+    words.update({word: {"status": "mature"} for word in ("抑える", "つかまる", "交代", "混ぜる")})
+    result = calculate_coverage([cue(word) for word in new_words], *vocabulary_index(words, ["あげる", "上る", "乗る"]))
+    assert result["total"]["known"] == 0
+    assert result["total"]["total"] == len(new_words)
+
+
 def test_report_rejects_another_reading(tmp_path):
     path = tmp_path / "reading.srt"
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")

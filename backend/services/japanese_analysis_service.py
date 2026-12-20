@@ -5,10 +5,12 @@ from importlib.metadata import version
 from sudachipy import SplitMode
 
 from backend.services.lexical_candidates import build_spans
-from backend.services.sudachi_variants import SYSTEM_DICT, equivalent_spellings, get_dictionary
+from backend.services.sudachi_variants import (
+    SYSTEM_DICT, discard_unindexed_variant_aliases, equivalent_spellings, get_dictionary,
+)
 from backend.text_processing import normalize_key
 
-ANALYSIS_VERSION = "sudachi-a-evidence-v5"
+ANALYSIS_VERSION = "sudachi-a-evidence-v6"
 ORTHOGRAPHIC_VARIANTS = {"有り難う": "有難う"}
 CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞"}
 
@@ -151,6 +153,7 @@ def analysis_units(text: str) -> list[dict]:
                                           unit["reading"], unit["pos"][:5])
         if equivalents:
             unit["equivalents"] = list(equivalents)
+    discard_unindexed_variant_aliases(units)
     return units
 
 
