@@ -1,3 +1,4 @@
+import logging
 import re
 import tempfile
 from io import BytesIO
@@ -193,8 +194,14 @@ def download_vocabulary_report(job_id):
 def start_vocabulary_preparation(series_id, operation):
     def refresh_report(settings, series_id, payload):
         config = read_anki_highlight_settings(settings)
-        _refresh_known_anki_words_from_anki({**config, "fullRebuild": True}, settings)
-        return collect_preparation(settings, series_id, payload)
+        started = monotonic()
+        _refresh_known_anki_words_from_anki({**config, "fullRebuild": bool(payload.get("fullRebuild")),
+                                            "preparationFast": True}, settings)
+        logging.getLogger(__name__).info("Preparation Anki refresh: %.2fs", monotonic() - started)
+        started = monotonic()
+        result = collect_preparation(settings, series_id, payload)
+        logging.getLogger(__name__).info("Preparation analysis: %.2fs", monotonic() - started)
+        return result
 
     operations = {"report": collect_preparation, "refresh": refresh_report,
                   "simulate": simulate_preparation, "preview": preview_reposition, "apply": apply_reposition}

@@ -1,3 +1,5 @@
+import logging
+from time import monotonic
 from dataclasses import dataclass, field
 
 from backend.http_client import ResponseTooLargeError
@@ -39,6 +41,7 @@ class RefreshRequest:
     sentence_fields: list[str]
     auto_refresh: str
     full_rebuild: bool
+    preparation_fast: bool = False
 
     @classmethod
     def parse(cls, payload: dict) -> "RefreshRequest":
@@ -51,7 +54,8 @@ class RefreshRequest:
             if not normalized[key]:
                 raise ValueError(message)
         return cls(normalized["ankiUrl"], normalized["decks"], normalized["wordFields"],
-                   normalized["sentenceFields"], normalized["autoRefresh"], bool(payload.get("fullRebuild")))
+                   normalized["sentenceFields"], normalized["autoRefresh"], bool(payload.get("fullRebuild")),
+                   bool(payload.get("preparationFast")))
 
 
 @dataclass
@@ -97,6 +101,10 @@ def _fetch_notes(request: RefreshRequest, previous_words: dict, next_words: dict
                     old_info = previous_words.get(word) if isinstance(previous_words.get(word), dict) else {}
                     reading = note_reading(fields)
                     locked = old_info.get("locked") is True and old_info.get("status") == "mature"
+                    if request.preparation_fast:
+                        locked = (locked and old_info.get("noteId") == note.get("noteId")
+                                  and old_info.get("cardIds") == card_ids
+                                  and old_info.get("fields") == fields)
                     if locked and (not reading or reading_statuses(old_info).get(reading) == "mature"):
                         next_words[word] = _enrich_cached_word_metadata(old_info, card_ids, fields)
                         preserved_locked_words += 1
@@ -217,14 +225,27 @@ def _refresh_known_anki_words_from_anki(payload: dict, settings: Settings | None
     saved_settings = _read_anki_highlight_settings(settings)
     previous = _read_known_anki_data(settings)
     previous_words = previous.get("words", {}) if isinstance(previous.get("words"), dict) else {}
-    next_words = {} if full_rebuild else dict(previous_words)
+    if request.preparation_fast:
+        # Rebuild the word map from current notes, even when reusing mature statuses.
+        # A changed configuration must never reuse the previous snapshot.
+        if any(previous.get(key) != value for key, value in (
+            ("decks", deck_names), ("wordFields", word_fields), ("sentenceFields", sentence_fields),
+        )):
+            previous_words = {}
+        next_words = {}
+    else:
+        next_words = {} if full_rebuild else dict(previous_words)
 
+    started = monotonic()
     notes, note_count, card_to_note, candidate_card_ids, discovered_words, preserved_locked_words = _fetch_notes(
         request, previous_words, next_words,
     )
+    logging.getLogger(__name__).info("Anki notes: %d in %.2fs", note_count, monotonic() - started)
+    started = monotonic()
     _fetch_card_statuses(anki_url, notes, card_to_note, candidate_card_ids)
+    logging.getLogger(__name__).info("Anki cards: %d in %.2fs", len(candidate_card_ids), monotonic() - started)
     imported_words, skipped_locked_words, status_checked_notes = _merge_words(
-        notes, previous_words, next_words, full_rebuild, checked_at,
+        notes, previous_words, next_words, full_rebuild or request.preparation_fast, checked_at,
     )
 
     result_data = _write_known_anki_data(

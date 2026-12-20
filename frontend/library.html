@@ -81,25 +81,54 @@
             <section class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
             <section class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section>
           </div>
-    <section class="tool-group coverage-panel" aria-labelledby="vocabularyPreparationTitle">
-      <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
-      <div class="preparation-controls">
+    <section class="tool-group coverage-panel preparation-panel" aria-labelledby="vocabularyPreparationTitle">
+      <header class="preparation-header">
+        <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
+        <span id="preparationAnkiStatus" class="preparation-indicator" role="status" data-i18n="preparationAnkiUnchecked">Anki not checked</span>
+      </header>
+      <div class="preparation-controls preparation-scope">
         <label><span data-i18n="preparationStart">Start episode</span> <input id="preparationStart" type="number" min="1" value="1"></label>
         <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="preparationCount" type="number" min="0" value="0"></label>
         <button id="preparationLoad" class="button secondary" data-i18n="preparationLoad" type="button">Analyze</button>
         <button id="preparationRefresh" class="button secondary" data-i18n="preparationRefresh" type="button">Refresh Anki and analyze</button>
       </div>
-      <p id="preparationStatus" aria-live="polite" class="muted"></p>
+      <p id="preparationStatus" aria-live="polite" class="muted preparation-status"></p>
+      <progress id="preparationJobProgress" class="preparation-job-progress hidden" max="1" aria-labelledby="preparationStatus"></progress>
       <div id="preparationResults" class="hidden">
-        <div class="preparation-controls">
+        <div class="preparation-metrics" aria-live="polite">
+          <div class="preparation-metric"><span data-i18n="preparationSelected">Selected words</span><strong id="preparationMetricWords">0</strong></div>
+          <div class="preparation-metric"><span data-i18n="preparationCachedCards">Cached cards</span><strong id="preparationMetricCards">0</strong></div>
+          <div class="preparation-metric"><span data-i18n="preparationDays">Estimated days</span><strong id="preparationMetricDays">0</strong></div>
+        </div>
+        <div class="preparation-controls preparation-filters">
           <label><span data-i18n="sorting">Sorting</span> <select id="preparationSort"><option value="frequency" data-i18n="preparationFrequency">Frequency</option><option value="episodes" data-i18n="preparationSpread">Episode count</option><option value="first" data-i18n="preparationFirst">First appearance</option></select></label>
           <label><span data-i18n="preparationMinimum">Minimum occurrences</span> <input id="preparationMinimum" type="number" min="1" value="1"></label>
-          <button type="button" class="button secondary" data-preparation-select="10">10</button><button type="button" class="button secondary" data-preparation-select="20">20</button><button type="button" class="button secondary" data-preparation-select="50">50</button><button type="button" class="button secondary" data-preparation-select="0" data-i18n="preparationClear">Clear</button>
+          <div class="preparation-quick-select" role="group" aria-label="Select top words"><span data-i18n="preparationSelectTop">Select</span>
+            <button type="button" class="button secondary" data-preparation-select="10">10</button><button type="button" class="button secondary" data-preparation-select="20">20</button><button type="button" class="button secondary" data-preparation-select="50">50</button><button type="button" class="button secondary" data-preparation-select="0" data-i18n="preparationClear">Clear</button>
+          </div>
         </div>
-        <p id="preparationSelection" aria-live="polite"></p>
-        <div class="preparation-table"><table><thead><tr><th></th><th data-i18n="preparationWord">Word / reading</th><th data-i18n="preparationDeck">Deck</th><th data-i18n="preparationFrequency">Frequency</th><th data-i18n="preparationSpread">Episode count</th><th data-i18n="preparationFirst">First appearance</th></tr></thead><tbody id="preparationRows"></tbody></table></div>
-        <div class="preparation-controls"><button id="preparationSimulate" class="button secondary" data-i18n="preparationSimulate" type="button">Simulate learning</button><button id="preparationPreview" class="button secondary" data-i18n="preparationPreview" type="button">Preview Reposition</button></div>
-        <div class="preparation-controls"><label><span data-i18n="preparationDaily">Daily new-word target</span> <input id="preparationDaily" type="number" min="1" value="10"></label><button id="preparationSave" class="button secondary" data-i18n="preparationSave" type="button">Save plan</button></div><div id="preparationDetails" aria-live="polite"></div>
+        <p id="preparationSelection" aria-live="polite" class="preparation-selection"></p>
+        <div class="preparation-table" role="region" aria-label="Vocabulary selection" tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col" data-i18n="preparationWord">Word / reading</th><th scope="col" data-i18n="preparationDeck">Deck</th><th scope="col" data-i18n="preparationFrequency">Frequency</th><th scope="col" data-i18n="preparationSpread">Episode count</th><th scope="col" data-i18n="preparationFirst">First appearance</th></tr></thead><tbody id="preparationRows"></tbody></table></div>
+        <div class="preparation-progress">
+          <div class="preparation-progress-heading"><strong data-i18n="preparationLearningProgress">Learning progress</strong><span id="preparationProgressText">0 / 0</span></div>
+          <progress id="preparationProgress" max="1" value="0"></progress>
+          <label class="preparation-daily"><span data-i18n="preparationDaily">Daily new-word target</span><input id="preparationDaily" type="number" min="1" value="10"></label>
+          <p class="muted preparation-hint" data-i18n="preparationDailyHint">Words per day, not the Anki new-card limit.</p>
+        </div>
+        <div class="preparation-actions">
+          <button id="preparationSimulate" class="button secondary" data-i18n="preparationSimulate" type="button">Simulate learning</button>
+          <button id="preparationSave" class="button secondary" data-i18n="preparationSave" type="button">Save local plan</button>
+          <button id="preparationPreview" class="button primary" data-i18n="preparationReposition" type="button">Reposition in Anki</button>
+          <span id="preparationPlanStatus" class="preparation-plan-status" aria-live="polite"></span>
+          <p class="muted preparation-action-hint" data-i18n="preparationSaveHint">Save local plan does not change Anki. Reposition requires preview and confirmation.</p>
+        </div>
+        <section id="preparationDetailsPanel" class="preparation-details-panel hidden" aria-labelledby="preparationDetailsTitle">
+          <div class="preparation-details-heading">
+            <h3 id="preparationDetailsTitle" data-i18n="preparationPreview">Preview Reposition</h3>
+            <button id="preparationDetailsClose" class="button secondary" type="button" data-i18n="close">Close</button>
+          </div>
+          <div id="preparationDetails" aria-live="polite"></div>
+        </section>
       </div>
     </section>
     <section class="tool-group coverage-panel" aria-labelledby="vocabularyCoverageTitle">

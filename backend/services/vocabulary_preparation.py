@@ -48,7 +48,7 @@ def _metadata(words, key, reading):
     return candidates[0]
 
 
-def preparation_rows(cues, words, statuses, readings):
+def preparation_rows(cues, words, statuses, readings, *, observe=None):
     rows = {}
     index = defaultdict(list)
     for word, info in words.items():
@@ -56,9 +56,12 @@ def preparation_rows(cues, words, statuses, readings):
             index[normalize_key(word)].append((word, info))
     for sequence, cue in enumerate(cues):
         units = cue["tokens"]
-        if not _complete(cue["sentence"], units):
+        complete = _complete(cue["sentence"], units)
+        eligible = set(_eligible_indices(cue["sentence"], units)) if complete else set()
+        if observe is not None:
+            observe(cue, complete, eligible)
+        if not eligible:
             continue
-        eligible = set(_eligible_indices(cue["sentence"], units))
         for match in match_units(units, statuses, readings)["highlights"]:
             if match["status"] != "new" or not eligible.intersection(match["coveredUnitIndices"]):
                 continue
@@ -102,17 +105,14 @@ def collect_preparation(settings, series_id, payload):
     incomplete = 0
     analyzed = set()
 
-    def observed_cues():
+    def observe(cue, complete, eligible):
         nonlocal incomplete
-        for cue in _cached_cues(settings, files):
-            if _complete(cue["sentence"], cue["tokens"]):
-                if next(_eligible_indices(cue["sentence"], cue["tokens"]), None) is not None:
-                    analyzed.add(cue["episodeId"])
-            else:
-                incomplete += 1
-            yield cue
+        if not complete:
+            incomplete += 1
+        elif eligible:
+            analyzed.add(cue["episodeId"])
 
-    rows = preparation_rows(observed_cues(), snapshot["words"], *words)
+    rows = preparation_rows(_cached_cues(settings, files), snapshot["words"], *words, observe=observe)
     if revision != _scope(settings, series_id, payload)[-1]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh the report")
     return {"ok": True, "seriesId": series_id, "title": series["title"], "revision": revision,
