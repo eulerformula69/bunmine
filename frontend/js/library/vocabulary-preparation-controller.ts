@@ -3,11 +3,11 @@ import { libraryStartJob } from "./library-api.js";
 import { pollLibraryJob } from "./job-polling.js";
 import { currentOpenedSeriesState } from "./library-state.js";
 import { LibraryJobData } from "./library-types.js";
-import { getApiErrorMessage } from "../core/api.js";
+import { apiJson, getApiErrorMessage } from "../core/api.js";
 
 type Row = { id: string; word: string; reading: string; deck: string; count: number; episodes: number[];
     firstEpisode: string; firstEpisodeId: number; firstStart: number; firstOrder: number; example: string; cardIds: number[] };
-type Report = { rows: Row[]; revision: string; episodeCount: number; subtitleEpisodeCount: number; analyzedEpisodeCount?: number; incompleteCueCount?: number; stale: boolean; planStatuses?: Record<string, string>; updatedAt: string | null };
+type Report = { cached?: boolean; rows: Row[]; revision: string; episodeCount: number; subtitleEpisodeCount: number; analyzedEpisodeCount?: number; incompleteCueCount?: number; stale: boolean; planStatuses?: Record<string, string>; updatedAt: string | null };
 type Scope = { start: number; count: number };
 type Totals = { known: number; total: number; bins: number[] };
 type SavedPlan = { scope: Scope; selected: string[]; daily: number };
@@ -48,9 +48,27 @@ export function bindVocabularyPreparation() {
         details.replaceChildren();
         detailsPanel.classList.remove("hidden");
     }
-    function setAnkiStatus(key: "preparationAnkiUnchecked" | "preparationAnkiReady" | "preparationAnkiUnavailable", state: string) {
+    let addonCheck: AbortController | undefined;
+    function setAnkiStatus(key: "preparationAnkiUnchecked" | "preparationAnkiReady" | "preparationAnkiUnavailable" | "preparationAddonChecking" | "preparationAddonDisconnected", state: string) {
         ankiStatus.textContent = lt(key);
         ankiStatus.dataset.state = state;
+    }
+    async function checkAddon() {
+        addonCheck?.abort();
+        const controller = new AbortController();
+        addonCheck = controller;
+        setAnkiStatus("preparationAddonChecking", "unknown");
+        try {
+            const {response, data} = await apiJson("/library/vocabulary-preparation/addon-status", {signal: controller.signal});
+            if (controller.signal.aborted) return;
+            const state = response.ok ? (data as {status?: string}).status : "unknown";
+            if (state === "ready") setAnkiStatus("preparationAnkiReady", "ready");
+            else if (state === "unavailable") setAnkiStatus("preparationAnkiUnavailable", "error");
+            else if (state === "disconnected") setAnkiStatus("preparationAddonDisconnected", "error");
+            else setAnkiStatus("preparationAnkiUnchecked", "unknown");
+        } catch {
+            if (!controller.signal.aborted) setAnkiStatus("preparationAnkiUnchecked", "unknown");
+        }
     }
     function getProgress() {
         if (!plan || !report) return {total: 0, learned: 0, remaining: 0};
@@ -62,6 +80,7 @@ export function bindVocabularyPreparation() {
             remaining: statuses.filter(value => value === "new").length,
         };
     }
+    const rangeKey = () => `bunmine.preparation.range.${currentOpenedSeriesState.value?.id}`;
     const planKey = () => `bunmine.preparation.plan.${currentOpenedSeriesState.value?.id}`;
     const visible = () => (report?.rows || []).filter(row => row.count >= Number(minimum.value)).sort((a, b) => {
         if (sort.value === "episodes") return b.episodes.length - a.episodes.length || b.count - a.count;
@@ -128,12 +147,16 @@ export function bindVocabularyPreparation() {
     }
     function reset() {
         active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false; report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
-        hideDetails(); setAnkiStatus("preparationAnkiUnchecked", "unknown"); planStatus.textContent = "";
+        hideDetails(); addonCheck?.abort(); planStatus.textContent = "";
+
         plan = undefined;
         try { plan = JSON.parse(localStorage.getItem(planKey()) || "null") || undefined; } catch { /* storage unavailable */ }
-        start.value = String(plan?.scope.start ?? 1); count.value = String(plan?.scope.count ?? 0); daily.value = String(plan?.daily ?? 10);
+        let lastRange: Scope | undefined;
+        try { lastRange = JSON.parse(localStorage.getItem(rangeKey()) || "null") || undefined; } catch { /* optional storage */ }
+        start.value = String(lastRange?.start ?? plan?.scope.start ?? 1); count.value = String(lastRange?.count ?? plan?.scope.count ?? 0); daily.value = String(plan?.daily ?? 10);
         scope = {start: Number(start.value), count: Number(count.value)};
-        savedSelectionSignature = plan ? JSON.stringify({scope, selected: [...plan.selected].sort(), daily: plan.daily}) : "";
+        savedSelectionSignature = plan ? JSON.stringify({scope: plan.scope, selected: [...plan.selected].sort(), daily: plan.daily}) : "";
+        if (document.getElementById("toolsTab") && !document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-preparation")?.classList.contains("hidden")) openPreparation();
     }
     async function run(operation: string, previewJobId?: string) {
         const series = currentOpenedSeriesState.value;
@@ -141,7 +164,7 @@ export function bindVocabularyPreparation() {
         if (operation === "apply" && (!previewJobId || previewJobId !== lastPreviewId || detailsMode !== "preview" || active || !report || report.stale || !selectedRows().length)) return;
         active?.abort(); const controller = new AbortController(); active = controller;
         if (operation === "report" || operation === "refresh" || operation === "preview") hideDetails();
-        if (operation === "preview") setAnkiStatus("preparationAnkiUnchecked", "unknown");
+        if (operation === "preview") addonCheck?.abort();
         const signal = controller.signal;
         if (operation === "report" || operation === "refresh") {
             scope = {start: Number(start.value), count: Number(count.value)};
@@ -172,11 +195,15 @@ export function bindVocabularyPreparation() {
             });
             if (signal.aborted || !result) return;
             if (operation === "report" || operation === "refresh") {
+                if (!Array.isArray(result.rows)) throw new Error(lt("reportFailed"));
                 report = result as unknown as Report;
+                try { localStorage.setItem(rangeKey(), JSON.stringify(scope)); } catch { /* optional storage */ }
                 selected = new Set(plan?.scope.start === scope.start && plan?.scope.count === scope.count ? plan.selected : []);
                 results.classList.remove("hidden"); render();
                 status.textContent = `${lt("preparationCoverage")} ${report.subtitleEpisodeCount}/${report.episodeCount} · ${lt("preparationSnapshot")} ${report.updatedAt || "?"}`;
                 if ((report.analyzedEpisodeCount ?? report.subtitleEpisodeCount) < report.episodeCount || report.incompleteCueCount) status.textContent += ` · ${lt("preparationIncomplete")} (${report.analyzedEpisodeCount ?? report.subtitleEpisodeCount}/${report.episodeCount})`;
+                if (operation === "refresh") void checkAddon();
+                if (report.cached) status.textContent += ` · ${lt("preparationCachedReport")}`;
                 if (report.stale) status.textContent += ` · ${lt("preparationStale")}`;
                 if (!report.rows.length) status.textContent += ` · ${lt("preparationEmpty")}`;
             } else {
@@ -197,7 +224,7 @@ export function bindVocabularyPreparation() {
                 } else if (operation === "preview") {
                     showDetails("preview");
                     const cards = result.cards as {word: string; deck: string; due: number; targetDue?: number}[];
-                    setAnkiStatus(result.queuePlan ? "preparationAnkiReady" : "preparationAnkiUnchecked", result.queuePlan ? "ready" : "unknown");
+                    setAnkiStatus(result.available ? "preparationAnkiReady" : "preparationAnkiUnavailable", result.available ? "ready" : "error");
                     const summary = document.createElement("p"); summary.textContent = `${lt("preparationActualCards")} ${cards.length} · ${lt("preparationSkipped")} ${(result.skipped as string[]).length}`;
                     const list = document.createElement("ol"); list.className = "preparation-preview-list";
                     for (const card of cards) {
@@ -246,7 +273,7 @@ export function bindVocabularyPreparation() {
         } catch (error) {
             if (!signal.aborted) {
                 status.textContent = error instanceof Error ? error.message : lt("reportFailed");
-                if (operation === "preview") setAnkiStatus("preparationAnkiUnavailable", "error");
+                if (operation === "preview" || operation === "refresh") void checkAddon();
                 if (operation === "apply") { showDetails("apply"); details.textContent = status.textContent; }
             }
         } finally {
@@ -257,6 +284,15 @@ export function bindVocabularyPreparation() {
         }
     }
     document.addEventListener("coverage-series-changed", reset);
+    function openPreparation() {
+        void checkAddon();
+        if (!report && !active && currentOpenedSeriesState.value) {
+            let saved = false;
+            try { saved = Boolean(localStorage.getItem(rangeKey()) || localStorage.getItem(planKey())); } catch { /* optional storage */ }
+            if (saved) void run("report");
+        }
+    }
+    document.addEventListener("preparation-tools-opened", openPreparation);
     start.addEventListener("change", () => { active?.abort(); jobProgress.classList.add("hidden"); status.textContent = ""; report = undefined; results.classList.add("hidden"); hideDetails(); loadButton.disabled = false; refresh.disabled = false; });
     count.addEventListener("change", () => { active?.abort(); jobProgress.classList.add("hidden"); status.textContent = ""; report = undefined; results.classList.add("hidden"); hideDetails(); loadButton.disabled = false; refresh.disabled = false; });
     loadButton.addEventListener("click", () => void run("report"));

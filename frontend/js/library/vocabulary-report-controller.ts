@@ -208,7 +208,9 @@ function bindCoverage() {
             if (!signal.aborted) { const message = error instanceof Error ? error.message : lt("reportFailed"); if (output.childElementCount) { const note = document.createElement("p"); note.textContent = message; output.append(note); } else output.textContent = message; }
         } finally { if (active === controller) active = undefined; }
     };
-    document.addEventListener("coverage-series-changed", () => void load());
+    document.addEventListener("coverage-series-changed", () => {
+        if (!document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-coverage")?.classList.contains("hidden")) void load();
+    });
     document.addEventListener("coverage-tools-opened", () => void load());
     document.getElementById("refreshVocabularyCoverageBtn")?.addEventListener("click", () => void load(true));
 }

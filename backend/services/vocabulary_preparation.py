@@ -1,6 +1,7 @@
 from collections import defaultdict
 from copy import deepcopy
 import json
+import hashlib
 
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings, read_known_anki_data, read_words_file, known_basic_words_path,
@@ -9,7 +10,7 @@ from backend.services.anki_readings import card_reading, note_reading, vocabular
 from backend.services.lexical_matching import match_units
 from backend.services.vocabulary_coverage import calculate_coverage, _complete, _eligible_indices
 from backend.services.vocabulary_report_service import (
-    VocabularyReportError, _cached_cues, _coverage_sources, _coverage_revision,
+    VocabularyReportError, _cached_cues, _coverage_sources, _coverage_revision, write_json_atomic,
 )
 from backend.text_processing import normalize_key
 
@@ -102,6 +103,16 @@ def _plan_statuses(identities, statuses, readings):
 
 def collect_preparation(settings, series_id, payload):
     series, selected, files, snapshot, config, words, revision = _scope(settings, series_id, payload)
+    cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"
+    cache_key = hashlib.sha256(cache_scope.encode()).hexdigest()
+    cache = settings.data_dir / "preparation-cache" / f"{cache_key}.json"
+    if not payload.get("force"):
+        try:
+            saved = json.loads(cache.read_text(encoding="utf-8"))
+            if saved.get("revision") == revision and isinstance(saved.get("rows"), list):
+                return {**saved, "planStatuses": _plan_statuses(payload.get("selected", []), *words), "cached": True}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
     incomplete = 0
     analyzed = set()
 
@@ -115,12 +126,18 @@ def collect_preparation(settings, series_id, payload):
     rows = preparation_rows(_cached_cues(settings, files), snapshot["words"], *words, observe=observe)
     if revision != _scope(settings, series_id, payload)[-1]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh the report")
-    return {"ok": True, "seriesId": series_id, "title": series["title"], "revision": revision,
+    result = {"ok": True, "seriesId": series_id, "title": series["title"], "revision": revision,
             "episodeCount": len(selected), "subtitleEpisodeCount": len(files), "updatedAt": snapshot.get("updatedAt"),
             "stale": not snapshot.get("updatedAt") or any(
                 snapshot.get(key) != config.get(key) for key in ("decks", "wordFields")),
             "analyzedEpisodeCount": len(analyzed), "incompleteCueCount": incomplete, "rows": rows,
             "planStatuses": _plan_statuses(payload.get("selected", []), *words)}
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(cache, {**result, "planStatuses": {}})
+    except OSError:
+        pass
+    return {**result, "cached": False}
 
 
 def simulate_preparation(settings, series_id, payload):

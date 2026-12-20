@@ -75,16 +75,22 @@
         <div id="episodesTab" role="tabpanel" aria-labelledby="episodesTabButton" class="tab-panel"><div id="episodeList" class="episode-list"></div></div>
         <div id="filesTab" role="tabpanel" aria-labelledby="filesTabButton" class="tab-panel hidden"><div id="fileList" class="file-list"></div></div>
         <div id="toolsTab" role="tabpanel" aria-labelledby="toolsTabButton" class="tab-panel hidden">
-          <div class="tool-groups">
-            <section class="tool-group"><h3 data-i18n="languageStudy">Language study</h3><button id="exportVocabularyBtn" class="button secondary" type="button" data-i18n="exportVocabulary">Export vocabulary report</button></section>
-            <section class="tool-group"><h3 data-i18n="subtitlesGroup">Subtitles</h3><button id="downloadMissingSubtitlesBtn" class="button secondary" type="button" data-i18n="downloadMissingJpSubs">Download JP subs</button></section>
-            <section class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
-            <section class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section>
-          </div>
-    <section class="tool-group coverage-panel preparation-panel" aria-labelledby="vocabularyPreparationTitle">
+          <div class="tools-workspace">
+            <nav class="tools-navigation" aria-label="Tools">
+<button type="button" id="tool-nav-vocabulary" data-tool-section="vocabulary" aria-pressed="true" data-i18n="toolsVocabulary">Vocabulary</button>
+<button type="button" id="tool-nav-catalog" data-tool="catalog" aria-controls="tool-panel-catalog" aria-pressed="false" data-i18n="toolsCatalog">Tools</button>
+</nav>
+<div class="tools-content">
+<div id="tool-panel-catalog" data-tool-panel="catalog" class="tool-groups hidden"><section id="tool-panel-export" class="tool-group"><h3 data-i18n="languageStudy">Language study</h3><button id="exportVocabularyBtn" class="button secondary" type="button" data-i18n="exportVocabulary">Export vocabulary report</button></section>
+<section id="tool-panel-subtitles" class="tool-group"><h3 data-i18n="subtitlesGroup">Subtitles</h3><button id="downloadMissingSubtitlesBtn" class="button secondary" type="button" data-i18n="downloadMissingJpSubs">Download JP subs</button></section>
+<section id="tool-panel-media" class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
+<section id="tool-panel-manage" class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section></div>
+<div class="vocabulary-tool-tabs" role="group" aria-label="Vocabulary"><button type="button" id="tool-nav-coverage" data-tool="coverage" aria-controls="tool-panel-coverage" aria-pressed="false" data-i18n="coverageTitle">Vocabulary coverage</button>
+<button type="button" id="tool-nav-preparation" data-tool="preparation" aria-controls="tool-panel-preparation" aria-pressed="true" data-i18n="preparationTitle">Vocabulary preparation</button></div>
+<section id="tool-panel-preparation" data-tool-panel="preparation" class="tool-group coverage-panel preparation-panel" aria-labelledby="vocabularyPreparationTitle">
       <header class="preparation-header">
         <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
-        <span id="preparationAnkiStatus" class="preparation-indicator" role="status" data-i18n="preparationAnkiUnchecked">Anki not checked</span>
+        <span id="preparationAnkiStatus" class="preparation-indicator" role="status" data-i18n="preparationAnkiUnchecked">Bunmine Anki addon: checking…</span>
       </header>
       <div class="preparation-controls preparation-scope">
         <label><span data-i18n="preparationStart">Start episode</span> <input id="preparationStart" type="number" min="1" value="1"></label>
@@ -131,11 +137,13 @@
         </section>
       </div>
     </section>
-    <section class="tool-group coverage-panel" aria-labelledby="vocabularyCoverageTitle">
+    <section id="tool-panel-coverage" data-tool-panel="coverage" class="tool-group coverage-panel hidden" aria-labelledby="vocabularyCoverageTitle">
       <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" aria-label="Refresh">↻</button></div>
       <p class="muted" data-i18n="coverageHint">Young, Mature and Known Basic; lexical units including kana. i+0 is lexical coverage, not guaranteed comprehension.</p>
       <div id="vocabularyCoverageOutput" aria-live="polite"></div>
     </section>
+            </div>
+          </div>
         </div>
       </section>
     </div>

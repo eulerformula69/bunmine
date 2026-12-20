@@ -21,7 +21,10 @@ from backend.settings import current_settings
 from backend.services.vocabulary_preparation import collect_preparation, simulate_preparation
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
-from backend.services.vocabulary_preparation_queue import preview_reposition, apply_reposition
+from backend.services.vocabulary_preparation_queue import (
+    preview_reposition, apply_reposition, PREVIEW_ACTION, APPLY_ACTION,
+)
+from backend.services import anki_client
 
 vocabulary_report_bp = Blueprint("vocabulary-report", __name__)
 
@@ -190,6 +193,22 @@ def download_vocabulary_report(job_id):
     )
 
 
+@vocabulary_report_bp.get("/library/vocabulary-preparation/addon-status")
+def vocabulary_preparation_addon_status():
+    url = read_anki_highlight_settings(current_settings()).get("ankiUrl")
+    if not url:
+        return jsonify({"ok": True, "status": "disconnected"})
+    try:
+        capability = anki_client.request(url, "apiReflect",
+                                         {"scopes": ["actions"], "actions": [PREVIEW_ACTION, APPLY_ACTION]})
+        available = {PREVIEW_ACTION, APPLY_ACTION} <= set((capability or {}).get("actions", []))
+        return jsonify({"ok": True, "status": "ready" if available else "unavailable"})
+    except anki_client.AnkiConnectionError:
+        return jsonify({"ok": True, "status": "disconnected"})
+    except (RuntimeError, ValueError, OSError):
+        return jsonify({"ok": True, "status": "unknown"})
+
+
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-preparation/<operation>")
 def start_vocabulary_preparation(series_id, operation):
     def refresh_report(settings, series_id, payload):
@@ -199,7 +218,7 @@ def start_vocabulary_preparation(series_id, operation):
                                             "preparationFast": True}, settings)
         logging.getLogger(__name__).info("Preparation Anki refresh: %.2fs", monotonic() - started)
         started = monotonic()
-        result = collect_preparation(settings, series_id, payload)
+        result = collect_preparation(settings, series_id, {**payload, "force": True})
         logging.getLogger(__name__).info("Preparation analysis: %.2fs", monotonic() - started)
         return result
 

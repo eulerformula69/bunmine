@@ -52,6 +52,39 @@ librarySortSelect.addEventListener("change", () => {
     setLibrarySort(librarySortSelect.value as LibrarySeriesSort);
 });
 
+const toolNavigation = document.querySelector<HTMLElement>(".tools-navigation");
+let selectedTool = "coverage";
+let selectedVocabulary = "coverage";
+try {
+    const saved = localStorage.getItem("bunmine.library.selectedTool");
+    if (saved === "coverage" || saved === "preparation") selectedTool = selectedVocabulary = saved;
+    else if (saved) selectedTool = "catalog";
+} catch { /* Storage is optional. */ }
+function selectTool(tool: string, notify = true) {
+    selectedTool = tool;
+    if (tool !== "catalog") selectedVocabulary = tool;
+    document.querySelector<HTMLElement>(".vocabulary-tool-tabs")?.classList.toggle("hidden", tool === "catalog");
+    document.getElementById("tool-nav-vocabulary")?.setAttribute("aria-pressed", String(tool !== "catalog"));
+    document.querySelectorAll<HTMLButtonElement>(".tools-navigation [data-tool], .vocabulary-tool-tabs [data-tool]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+    });
+    document.querySelectorAll<HTMLElement>("[data-tool-panel]").forEach(panel => {
+        panel.classList.toggle("hidden", panel.dataset.toolPanel !== tool);
+    });
+    try { localStorage.setItem("bunmine.library.selectedTool", tool); } catch { /* Storage is optional. */ }
+    if (notify) document.dispatchEvent(new Event(tool === "coverage" ? "coverage-tools-opened" : tool === "preparation" ? "preparation-tools-opened" : "other-tool-opened"));
+}
+toolNavigation?.addEventListener("click", event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
+    if (button?.dataset.tool) selectTool(button.dataset.tool);
+});
+document.getElementById("tool-nav-vocabulary")?.addEventListener("click", () => selectTool(selectedVocabulary));
+document.querySelector(".vocabulary-tool-tabs")?.addEventListener("click", event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
+    if (button?.dataset.tool) selectTool(button.dataset.tool);
+});
+selectTool(selectedTool, false);
+
 function selectSeriesTab(button: HTMLButtonElement) {
     seriesTabs.querySelectorAll("button").forEach((item) => {
         const selected = item === button;
@@ -59,10 +92,11 @@ function selectSeriesTab(button: HTMLButtonElement) {
         item.setAttribute("aria-selected", String(selected));
         item.tabIndex = selected ? 0 : -1;
     });
-    if (button.dataset.tab === "tools") document.dispatchEvent(new Event("coverage-tools-opened"));
+
     document.querySelectorAll(".tab-panel").forEach((panel) => {
         panel.classList.toggle("hidden", panel.id !== `${button.dataset.tab}Tab`);
     });
+    if (button.dataset.tab === "tools") selectTool(selectedTool);
 }
 
 seriesTabs.addEventListener("click", (event) => {
