@@ -5,7 +5,7 @@ import json
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings, read_known_anki_data, read_words_file, known_basic_words_path,
 )
-from backend.services.anki_readings import note_reading, vocabulary_index
+from backend.services.anki_readings import has_dictionary_reading, note_reading, vocabulary_index
 from backend.services.lexical_matching import match_units
 from backend.services.vocabulary_coverage import calculate_coverage, _complete, _eligible_indices
 from backend.services.vocabulary_report_service import (
@@ -35,8 +35,8 @@ def _identity(match, units, readings):
     key = match["key"]
     unit = units[match["first"]]
     reading = ""
-    if (match["basis"] == "word" and key in readings and unit["pos"][0] == "名詞"
-            and normalize_key(unit["surface"]) == key):
+    if (key in readings and has_dictionary_reading(unit)
+            and (match["basis"] == "word" or key in unit.get("equivalents", []))):
         reading = normalize_key(unit.get("reading"))
     return key, reading
 

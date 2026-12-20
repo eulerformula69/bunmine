@@ -1,6 +1,6 @@
 import { isKanjiContainingToken } from "../subtitles/comprehension-level.js";
 import type { LexicalUnit } from "../japanese/lexical-unit.js";
-import { AnkiRuntimeWordInfo, AnkiTextMatch, AnkiWordStatus, ankiRuntimeWordStatusMap, normalizeHighlightWord } from "./word-status-store.js";
+import { AnkiRuntimeWordInfo, AnkiTextMatch, AnkiWordStatus, ankiRuntimeWordStatusMap, normalizeHighlightWord, pickBetterStatus } from "./word-status-store.js";
 
 export type FormKind = "exact" | "lemma" | "normalized" | "variant";
 export type MatchBasis = "word" | "conjugation" | "compound" | "verbal-noun" | "case-expression" | "discourse";
@@ -13,6 +13,7 @@ export interface CandidateSpan {
     forms: CandidateForm[];
     basis: MatchBasis;
     coveredUnitIndices: number[];
+    equivalentKeys?: string[];
 }
 
 const CHAIN_PARTICLES = new Set(["て", "で", "たら", "ても", "でも", "ば"]);
@@ -90,12 +91,17 @@ export function buildLexicalHighlightSpans(units: LexicalUnit[]): CandidateSpan[
         if (unit.role === "particle" || unit.role === "nonlexical" || unit.role === "suffix") continue;
         const { surface, lemma, normalized, variant } = unit;
         const wordForms = forms(surface, lemma, normalized, variant);
+        const equivalents = unit.equivalents ?? [];
+        const existing = new Set(wordForms.map(({ key }) => key));
+        wordForms.push(...equivalents.filter(key => !existing.has(key)).map(key => ({ key, kind: "variant" as const })));
         add(index, index, "word", wordForms);
+        if (equivalents.length && wordForms.length) spans[spans.length - 1].equivalentKeys = equivalents;
 
         const end = chainEnds[index];
         if (end > index) {
             const full = units.slice(index, end + 1).map((part) => part.surface).join("");
             add(index, end, "conjugation", [...wordForms, ...forms(full)]);
+            if (equivalents.length) spans[spans.length - 1].equivalentKeys = equivalents;
         }
     }
 
@@ -160,18 +166,27 @@ export function findLexicalMatches(analysis: { spans: CandidateSpan[]; tokens?: 
     if (!wordStatuses.size) return [];
     const matches: LexicalMatch[] = [];
     for (const span of analysis.spans) {
+        let equivalent: LexicalMatch | undefined;
         for (const { key, kind } of span.forms) {
             const info = wordStatuses.get(key);
             const unit = analysis.tokens?.[span.first];
+            const isEquivalent = span.equivalentKeys?.includes(key);
             const byReading = info?.source !== "known-basic" && info?.readingStatuses
-                && span.basis === "word" && unit?.pos?.[0] === "名詞" && unit.reading
-                && normalizeHighlightWord(unit.surface) === key;
+                && (span.basis === "word" || isEquivalent) && unit?.reading
+                && (unit.surface === unit.lemma || unit.pos?.[0] === "名詞");
             const status = byReading ? info.readingStatuses?.[normalizeHighlightWord(unit?.reading)] : info?.status;
             if (!status || status === "unknown") continue;
             const weakExpression = span.basis === "case-expression" && (kind === "normalized" || kind === "variant");
-            matches.push({ start: span.start, end: span.end, first: span.first, last: span.last,
-                basis: span.basis, status, key, kind, coveredUnitIndices: weakExpression ? [] : span.coveredUnitIndices });
+            const match = { start: span.start, end: span.end, first: span.first, last: span.last,
+                basis: span.basis, status, key, kind, coveredUnitIndices: weakExpression ? [] : span.coveredUnitIndices };
+            if (isEquivalent) {
+                if (!equivalent || (status !== equivalent.status && pickBetterStatus(equivalent.status, status) === status)
+                    || (status === equivalent.status && compareEvidence(match, equivalent) < 0)) equivalent = match;
+            } else {
+                matches.push(match);
+            }
         }
+        if (equivalent) matches.push(equivalent);
     }
     if (wordStatuses === ankiRuntimeWordStatusMap) {
         runtimeMatches.set(analysis.spans, { revision: ankiRuntimeWordStatusMap.revision, matches });

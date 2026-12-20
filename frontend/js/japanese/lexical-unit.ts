@@ -9,6 +9,7 @@ export interface LexicalUnit {
     lemma?: string;
     normalized?: string;
     variant?: string;
+    equivalents?: string[];
     pos?: string[];
     role: LexicalRole;
     conjugation?: string;

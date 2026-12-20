@@ -71,10 +71,17 @@ def build_spans(units):
             continue
         forms = _forms(exact=unit["surface"], lemma=unit["lemma"],
                        normalized=unit["normalized"], variant=unit["variant"])
+        equivalents = unit.get("equivalents", [])
+        existing = {form["key"] for form in forms}
+        forms.extend({"kind": "variant", "key": key} for key in equivalents if key not in existing)
         add(i, i, "word", forms, i)
+        if equivalents and forms:
+            spans[-1]["equivalentKeys"] = equivalents
         if _predicate(unit) and ends[i] > i:
             full = "".join(part["surface"] for part in units[i:ends[i] + 1])
             add(i, ends[i], "conjugation", forms + _forms(exact=full), i)
+            if equivalents:
+                spans[-1]["equivalentKeys"] = equivalents
 
     for first, head in enumerate(units):
         if not (_nominal(head) or head["role"] == "interjection" or head["pos"][0] == "副詞"):

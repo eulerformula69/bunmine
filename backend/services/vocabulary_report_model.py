@@ -5,7 +5,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 from backend.services.japanese_analysis_service import candidate_keys
-from backend.services.anki_readings import vocabulary_index, resolve_status, note_reading
+from backend.services.anki_readings import has_dictionary_reading, vocabulary_index, resolve_status, note_reading
 from backend.services.anki_word_model import STATUS_PRIORITY
 from backend.services.lexical_matching import match_units
 from backend.text_processing import normalize_key, strip_html
@@ -205,13 +205,18 @@ def _report_tokens(cue, statuses, readings):
         if not match:
             unit = cue["units"][i]
             keys = [key for key in token["candidates"] if resolve_status(unit, key, statuses, readings)]
-            yield {**token, "candidates": keys}
+            yield {**token, "candidates": keys,
+                   "cardReading": normalize_key(unit["reading"]) if has_dictionary_reading(unit) else ""}
             continue
         parts = tokens[i:match["last"] + 1]
         consumed.update(match["coveredUnitIndices"])
+        unit = cue["units"][i]
+        reading_specific = has_dictionary_reading(unit) and (match["basis"] == "word"
+                                                            or match["key"] in unit.get("equivalents", []))
         yield {**token, "role": "lexical", "candidates": [match["key"]],
                "surface": "".join(part["surface"] for part in parts),
-               "reading": "".join(part["reading"] for part in parts)}
+               "reading": "".join(part["reading"] for part in parts),
+               "cardReading": normalize_key(unit["reading"]) if reading_specific else ""}
 
 
 def build_report_rows(
@@ -238,10 +243,10 @@ def build_report_rows(
                 continue
             seen_positions.add(position_key)
             word, info, match_type = _match(token, known_index, basic_index)
-            if token.get("role") and (specific := readings.get(normalize_key(word))) and token.get("pos") == "名詞":
-                status = specific.get(normalize_key(token.get("reading")))
+            if (specific := readings.get(normalize_key(word))) and (reading := token.get("cardReading")):
+                status = specific.get(reading)
                 if status and info:
-                    if note_reading(info.get("fields")) != normalize_key(token["reading"]):
+                    if note_reading(info.get("fields")) != reading:
                         info = {"status": status}
                     else:
                         info = {**info, "status": status}

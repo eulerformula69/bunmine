@@ -39,7 +39,11 @@ The player examines all matching candidates. Visual overlaps use a
 deterministic greedy selection by span evidence and lookup form, then
 position, lexical coverage and key. For the same dictionary form, a
 conjugation can extend the highlight. Anki status supplies the chosen
-match's color. It does not set the rank.
+match's color. For dictionary-confirmed spelling equivalents, use the
+highest Anki status before selecting overlaps. The forms must share the same
+Sudachi normalized form, reading and part of speech. Exclude ambiguous
+dictionary spellings from this group. If an Anki card supplies a reading, check
+it against the token reading before accepting the match.
 
 ## Subtitle colors
 

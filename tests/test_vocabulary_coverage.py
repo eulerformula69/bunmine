@@ -32,6 +32,21 @@ def test_reading_specific_status_and_basic_override():
         assert calculate_coverage([first, second], *vocabulary_index(words, [word]))["total"]["known"] == 2
 
 
+def test_equivalent_spellings_and_homophones():
+    words = {
+        "ますます": {"status": "new", "readingStatuses": {"ますます": "new"}},
+        "益々": {"status": "mature", "readingStatuses": {"ますます": "mature"}},
+        "縫いぐるみ": {"status": "mature", "readingStatuses": {"ぬいぐるみ": "mature"}},
+        "橋": {"status": "mature", "readingStatuses": {"はし": "mature"}},
+    }
+    samples = [cue(text) for text in ("ますます", "ぬいぐるみとか？", "橋", "箸")]
+    result = calculate_coverage(samples, *vocabulary_index(words, []))
+    assert result["total"]["known"] == 3
+    assert result["total"]["total"] == 4
+    words["縫いぐるみ"]["readingStatuses"] = {"ぬいぐるま": "mature"}
+    assert calculate_coverage(samples, *vocabulary_index(words, []))["total"]["known"] == 2
+
+
 def test_report_rejects_another_reading(tmp_path):
     path = tmp_path / "reading.srt"
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")

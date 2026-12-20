@@ -60,7 +60,7 @@ const corpus = [
     "料理した",
     "料理する",
     "人気", "生物", "東京都立", "食べて寝る", "食べさせられた", "雨が降りそうだ", "食べた",
-    "本当にありがとうございます"
+    "本当にありがとうございます", "ますます あいつらしいな→", "ぬいぐるみとか？", "縫いぐるみ", "橋を渡る", "箸を使う"
 ];
 const items = JSON.parse(execFileSync(process.execPath, ["tools/run-python.mjs", "tests/analyze_corpus.py"], {
     input: JSON.stringify(corpus), encoding: "utf8"
@@ -434,6 +434,34 @@ for (const [word, reading, other] of [["人気", "にんき", "ひとけ"], ["�
     assert.equal(context.findAnkiMatchesInText(word)[0].status, "new");
     context.addRuntimeKnownBasicWord(word);
     assert.equal(context.getUnknownKanjiTokenCountForText(word), 0);
+}
+
+{
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["ますます"], "new", { readingStatuses: { "ますます": "new" } });
+    context.updateRuntimeKnownAnkiWords(["益々"], "mature", { readingStatuses: { "ますます": "mature" } });
+    context.updateRuntimeKnownAnkiWords(["縫いぐるみ"], "mature", { readingStatuses: { "ぬいぐるみ": "mature" } });
+    for (const [text, key, surface] of [["ますます あいつらしいな→", "益々", "ますます"],
+        ["ぬいぐるみとか？", "縫いぐるみ", "ぬいぐるみ"]]) {
+        const [match] = context.findAnkiMatchesInText(text);
+        assert.equal(match.key, key);
+        assert.equal(match.status, "mature");
+        assert.equal(text.slice(match.start, match.end), surface);
+    }
+    assert.equal(context.getUnknownKanjiTokenCountForText("ぬいぐるみとか？", { includeKanaWords: true }), 0);
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["ますます"], "new");
+    context.updateRuntimeKnownAnkiWords(["益"], "mature", { readingStatuses: { "えき": "mature" } });
+    assert.equal(context.findAnkiMatchesInText("ますます あいつらしいな→")[0].status, "new");
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["ぬいぐるみ"], "mature", { readingStatuses: { "ぬいぐるみ": "mature" } });
+    assert.equal(context.findAnkiMatchesInText("縫いぐるみ")[0].status, "mature");
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["橋"], "mature", { readingStatuses: { "はし": "mature" } });
+    assert.equal(context.findAnkiMatchesInText("橋を渡る")[0].status, "mature");
+    assert.deepEqual(context.findAnkiMatchesInText("箸を使う"), [], "Same reading is not spelling equivalence");
+    context.updateRuntimeKnownAnkiWords(["縫いぐるみ"], "mature", { readingStatuses: { "ぬいぐるま": "mature" } });
+    assert.deepEqual(context.findAnkiMatchesInText("ぬいぐるみとか？"), [], "Alias must respect the card reading");
 }
 console.log("Highlighter match tests passed");
 

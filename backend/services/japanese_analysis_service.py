@@ -2,19 +2,16 @@ import threading
 from functools import lru_cache
 from hashlib import file_digest
 from importlib.metadata import version
-from pathlib import Path
-
-import sudachidict_core
-from sudachipy import Dictionary, SplitMode
+from sudachipy import SplitMode
 
 from backend.services.lexical_candidates import build_spans
+from backend.services.sudachi_variants import SYSTEM_DICT, equivalent_spellings, get_dictionary
 from backend.text_processing import normalize_key
 
-ANALYSIS_VERSION = "sudachi-a-evidence-v4"
+ANALYSIS_VERSION = "sudachi-a-evidence-v5"
 ORTHOGRAPHIC_VARIANTS = {"有り難う": "有難う"}
 CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞"}
 
-SYSTEM_DICT = Path(sudachidict_core.__file__).parent / "resources" / "system.dic"
 
 
 @lru_cache(maxsize=1)
@@ -112,7 +109,7 @@ def tokenize(text: str) -> tuple[dict, ...]:
     tokens = []
     with _tokenizer_lock:
         if _tokenizer is None:
-            _tokenizer = Dictionary(dict=str(SYSTEM_DICT)).tokenizer()
+            _tokenizer = get_dictionary().tokenizer()
         for morpheme in _tokenizer.tokenize(text, SplitMode.A):
             # NFKC can expand one source character into several morphemes.
             # Only the first has a selectable range in the original subtitle.
@@ -137,7 +134,7 @@ def tokenize(text: str) -> tuple[dict, ...]:
 
 
 def analysis_units(text: str) -> list[dict]:
-    return [
+    units = [
         {
             "surface": token["surface"], "start": token["start"], "end": token["end"],
             "reading": token["reading"],
@@ -147,6 +144,14 @@ def analysis_units(text: str) -> list[dict]:
         }
         for token in tokenize(text)
     ]
+    for unit in units:
+        if unit["role"] not in {"lexical", "interjection", "nominal_function"}:
+            continue
+        equivalents = equivalent_spellings(unit["surface"], unit["lemma"], unit["normalized"],
+                                          unit["reading"], unit["pos"][:5])
+        if equivalents:
+            unit["equivalents"] = list(equivalents)
+    return units
 
 
 @lru_cache(maxsize=2000)

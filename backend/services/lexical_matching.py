@@ -1,8 +1,10 @@
 """Resolve highlights independently from learned lexical occurrences."""
 from backend.services.anki_readings import resolve_status
 from backend.services.lexical_candidates import build_spans
+from backend.services.anki_word_model import STATUS_PRIORITY
 
 FORM_RANK = {"exact": 4, "lemma": 3, "normalized": 2, "variant": 1}
+STATUS_RANK = {**STATUS_PRIORITY, "known_basic": 6}
 
 
 def _priority(match):
@@ -18,20 +20,32 @@ def _priority(match):
             match["key"].encode("utf-16-be"), basis != "conjugation", match["end"], basis)
 
 
+def _equivalent_priority(match):
+    return -STATUS_RANK.get(match["status"], 0), _priority(match)
+
+
 def match_units(units, statuses, readings=None):
     matches = []
     for span in build_spans(units):
         forms = span.pop("forms")
+        equivalents = span.pop("equivalentKeys", [])
+        equivalent = None
         for form in forms:
             status = statuses.get(form["key"])
-            if span["basis"] == "word" and readings:
+            if readings and (span["basis"] == "word" or form["key"] in equivalents):
                 status = resolve_status(units[span["first"]], form["key"], statuses, readings)
             if not status or status == "unknown":
                 continue
             match = {**span, **form, "status": status}
             if span["basis"] == "case-expression" and form["kind"] in {"normalized", "variant"}:
                 match["coveredUnitIndices"] = []
-            matches.append(match)
+            if form["key"] in equivalents:
+                if equivalent is None or _equivalent_priority(match) < _equivalent_priority(equivalent):
+                    equivalent = match
+            else:
+                matches.append(match)
+        if equivalent is not None:
+            matches.append(equivalent)
 
     coverage = {}
     highlights = []

@@ -166,6 +166,8 @@ async function fetchBatch(missing: string[]): Promise<void> {
                 || (token.pos != null && (!Array.isArray(token.pos) || token.pos.some((p: unknown) => typeof p !== "string")))
                 || [token.lemma, token.normalized, token.variant, token.reading, token.conjugation]
                     .some(value => value != null && typeof value !== "string")
+                || (token.equivalents != null && (!Array.isArray(token.equivalents)
+                    || token.equivalents.some(value => typeof value !== "string")))
                 || (token.role == null ? typeof token.content !== "boolean"
                     : !["lexical", "particle", "auxiliary", "interjection", "grammar", "suffix",
                         "nominal_function", "nonlexical", "uncertain"].includes(token.role))) {
@@ -183,6 +185,8 @@ async function fetchBatch(missing: string[]): Promise<void> {
             || !["word", "conjugation", "compound", "verbal-noun", "case-expression", "discourse"].includes(span.basis)
             || !Array.isArray(span.forms) || span.forms.some(form => typeof form.key !== "string"
                 || !["exact", "lemma", "normalized", "variant"].includes(form.kind))
+            || (span.equivalentKeys != null && (!Array.isArray(span.equivalentKeys)
+                || span.equivalentKeys.some(key => typeof key !== "string")))
             || !Array.isArray(span.coveredUnitIndices) || span.coveredUnitIndices.some((i: number) =>
                 !Number.isInteger(i) || i < span.first || i > span.last || units[i]?.role !== "lexical")
         ))) throw new Error("Invalid Japanese candidate");

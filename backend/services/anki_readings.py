@@ -56,8 +56,12 @@ def vocabulary_index(words, basic):
     return statuses, readings
 
 
+def has_dictionary_reading(unit):
+    return bool(unit.get("reading") and (unit["surface"] == unit.get("lemma") or unit["pos"][0] == "名詞"))
+
+
 def resolve_status(unit, key, statuses, readings):
     choices = readings.get(key)
-    if choices and unit.get("reading") and unit["pos"][0] == "名詞" and normalize_key(unit["surface"]) == key:
+    if choices and has_dictionary_reading(unit):
         return choices.get(normalize_key(unit["reading"]))
     return statuses.get(key)
