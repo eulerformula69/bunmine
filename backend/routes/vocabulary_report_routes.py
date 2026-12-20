@@ -18,7 +18,7 @@ from backend.services.vocabulary_report_service import (
     generate_vocabulary_report,
 )
 from backend.settings import current_settings
-from backend.services.vocabulary_preparation import collect_preparation, simulate_preparation
+from backend.services.vocabulary_preparation import collect_preparation, preparation_revision, simulate_preparation
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
 from backend.services.vocabulary_preparation_queue import (
@@ -207,6 +207,15 @@ def vocabulary_preparation_addon_status():
         return jsonify({"ok": True, "status": "disconnected"})
     except (RuntimeError, ValueError, OSError):
         return jsonify({"ok": True, "status": "unknown"})
+
+
+@vocabulary_report_bp.get("/library/series/<int:series_id>/vocabulary-preparation/revision")
+def get_preparation_revision(series_id):
+    try:
+        scope = {"start": int(request.args.get("start", 1)), "count": int(request.args.get("count", 0))}
+        return jsonify(preparation_revision(current_settings(), series_id, scope))
+    except (ValueError, RuntimeError, OSError) as error:
+        return error_response(str(error), 409, "PREPARATION_SOURCE_UNAVAILABLE")
 
 
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-preparation/<operation>")

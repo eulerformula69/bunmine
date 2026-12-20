@@ -46,7 +46,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     };
     videoContainer.addEventListener("click", (event) => {
         const target = event.target;
-        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line")) return;
+        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, #miningRecommendationHint")) return;
         if (video.paused) void playMedia(video); else video.pause();
     });
 
@@ -66,7 +66,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     };
     videoContainer.addEventListener("mousemove", (event) => {
         const target = event.target;
-        pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line"));
+        pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, #miningRecommendationHint"));
         scheduleCursorHide();
         const rect = videoContainer.getBoundingClientRect();
         const isBottom = event.clientY - rect.top >= rect.height - Math.max(120, controls.offsetHeight + 12);

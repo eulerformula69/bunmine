@@ -56,6 +56,7 @@ export interface PlayerSettings {
     manualCardUpdateEnabled?: boolean;
     autoAttachNextCardEnabled?: boolean;
     removeCandidateAfterAddEnabled?: boolean;
+    miningHintsEnabled?: boolean;
 }
 
 export interface SaveAnkiHighlightAutoRefreshResponse extends ApiPayload {
@@ -108,12 +109,14 @@ export function collectSettings(): PlayerSettings {
 		subtitleComprehensionMinimum: getSettingsInput("subtitleComprehensionMinimum")?.value as SubtitleComprehensionLevel,
         manualCardUpdateEnabled: getSettingsInput("manualCardUpdateEnabled")?.checked ?? true,
         autoAttachNextCardEnabled: getSettingsInput("autoAttachNextCardEnabled")?.checked ?? false,
-        removeCandidateAfterAddEnabled: getSettingsInput("removeCandidateAfterAddEnabled")?.checked ?? false
+        removeCandidateAfterAddEnabled: getSettingsInput("removeCandidateAfterAddEnabled")?.checked ?? false,
+        miningHintsEnabled: getSettingsInput("miningHintsEnabled")?.checked ?? false
 
     };
     if (!getSettingsInput("volume")) delete settings.playerVolume;
     if (!document.getElementById("sidebar")) delete settings.sidebarWidth;
     if (!getSettingsInput("subtitlesVisible")) delete settings.subtitlesVisible;
+    if (!document.getElementById("miningModeToggle")) delete settings.miningHintsEnabled;
     return settings;
 }
 

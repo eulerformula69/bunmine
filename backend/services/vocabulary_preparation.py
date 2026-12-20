@@ -101,6 +101,11 @@ def _plan_statuses(identities, statuses, readings):
     return result
 
 
+def preparation_revision(settings, series_id, payload):
+    *_, revision = _scope(settings, series_id, payload)
+    return {"ok": True, "revision": revision}
+
+
 def collect_preparation(settings, series_id, payload):
     series, selected, files, snapshot, config, words, revision = _scope(settings, series_id, payload)
     cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"

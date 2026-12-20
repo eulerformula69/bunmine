@@ -76,6 +76,7 @@
     </div>
 
 	<div class="control-cluster player-action-controls">
+      <button id="miningModeToggle" type="button" class="icon-btn" aria-pressed="false" data-i18n-title="miningMode" data-i18n-aria-label="miningMode" title="Mining mode" aria-label="Mining mode">★</button>
       <button id="updateLastCardBtn" type="button" data-i18n="updateLastCard">Update last card</button>
 	<div id="subtitleVisibilityControl" class="subtitle-visibility-control" role="group" aria-labelledby="subtitleVisibilityLabel">
 	  <span id="subtitleVisibilityLabel" class="subtitle-visibility-label" data-i18n="subtitleDisplay">Subtitles</span>
@@ -103,6 +104,7 @@
 </div>
 
     <div id="subtitleOverlay"></div>
+    <div id="miningRecommendationHint" class="mining-recommendation-hint hidden" role="status" aria-live="polite"></div>
     <div id="comprehensionLevelBadge" class="comprehension-level-badge hidden"></div>
     <img id="screenshotPreview" src="" alt="" hidden>
   </div>

@@ -1,0 +1,322 @@
+import { apiJson, getApiErrorMessage } from "../core/api.js";
+import { formatTime } from "../core/formatters.js";
+import { pollLibraryJob } from "./job-polling.js";
+import { libraryStartJob } from "./library-api.js";
+import { lt } from "./library-i18n.js";
+import { currentOpenedSeriesState } from "./library-state.js";
+import { LibraryJobData } from "./library-types.js";
+
+export interface MiningRecommendation {
+    id: string;
+    episodeId: number;
+    episode: string;
+    trackId: number | null;
+    targetId: string;
+    word: string;
+    surface: string;
+    reading: string;
+    status: string;
+    sentence: string;
+    start: number;
+    end: number;
+    anchorStart: number;
+    anchorEnd: number;
+    rangeStart: number;
+    rangeEnd: number;
+    wordStart: number;
+    wordEnd: number;
+    unknownCount: number;
+    uniqueUnknownCount: number;
+    seriesCount: number;
+    episodeCount: number;
+    futureOccurrences: number;
+    D: number;
+    Q: number;
+    quality: { L: number; C: number; I: number; T: number; G: number };
+    F_series: number;
+    F_general: number | null;
+    generalFrequencyKnown: boolean;
+    score: number;
+    reasons: string[];
+}
+
+export interface MiningRecommendationGroup {
+    targetId: string;
+    word: string;
+    reading: string;
+    seriesCount: number;
+    episodeCount: number;
+    best: MiningRecommendation;
+    alternatives: MiningRecommendation[];
+}
+
+export interface MiningRecommendationsResponse {
+    ok: boolean;
+    seriesId: number;
+    title: string;
+    revision: string;
+    heuristicsVersion: string;
+    totalRecommendations: number;
+    uniqueTargets: number;
+    recommendations: MiningRecommendation[];
+    groups: MiningRecommendationGroup[];
+    error?: string;
+}
+
+const REASON_KEYS = {
+    i_plus_1: "rec_i_plus_1",
+    repeated_single_unknown: "rec_repeated_single_unknown",
+    complete_predicate: "rec_complete_predicate",
+    conversational_complete: "rec_conversational_complete",
+    short_complete_predicate: "rec_short_complete_predicate",
+    very_short: "rec_very_short",
+    long_sentence: "rec_long_sentence",
+    very_long_sentence: "rec_very_long_sentence",
+    incomplete_continuation: "rec_incomplete_continuation",
+    open_punctuation: "rec_open_punctuation",
+    ellipsis_or_cutoff: "rec_ellipsis_or_cutoff",
+    reaction_only: "rec_reaction_only",
+    leading_connective: "rec_leading_connective",
+    demonstrative_reference: "rec_demonstrative_reference",
+    heavy_proper_names: "rec_heavy_proper_names",
+    depends_on_neighbor: "rec_depends_on_neighbor",
+    multiple_speakers: "rec_multiple_speakers",
+    filler_or_repeated_marks: "rec_filler_or_repeated_marks",
+    mixed_language: "rec_mixed_language",
+    suspected_non_dialogue: "rec_suspected_non_dialogue",
+    repeated_phrase: "rec_repeated_phrase",
+    complex_structure: "rec_complex_structure",
+} as const;
+
+export function formatRecommendationReason(reason: string): string {
+    const key = REASON_KEYS[reason as keyof typeof REASON_KEYS];
+    if (key) return lt(key);
+    if (reason.startsWith("i_plus_")) return `i+${reason.slice(7)}`;
+    return reason;
+}
+
+function el(tag: string, cls = "", text = ""): HTMLElement {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+}
+
+function renderExample(rec: MiningRecommendation): HTMLElement {
+    const card = el("div", "recommendation-example");
+
+    const sentence = el("p", "recommendation-sentence", rec.sentence);
+    const meta = el("div", "recommendation-meta");
+    meta.append(
+        el("span", "rec-badge rec-badge-score", `${lt("recommendationsScore")}: ${rec.score.toFixed(1)}`),
+        el("span", "rec-badge", `i+${rec.unknownCount}`),
+        el("span", "rec-badge", `Q ${rec.Q.toFixed(0)}`),
+        el("span", "rec-badge", `D ${rec.D.toFixed(0)}`),
+        el("span", "rec-badge", `${lt("recommendationsSeriesFreq")}: ${rec.seriesCount}`),
+        el("span", "rec-badge", lt("recommendationsNextOccurrences", { count: rec.futureOccurrences })),
+        el("span", "rec-time", `${rec.episode} · ${formatTime(rec.start)}`),
+    );
+
+    const reasons = el("div", "recommendation-reasons");
+    for (const reason of rec.reasons.slice(0, 4)) {
+        reasons.append(el("span", "rec-reason", formatRecommendationReason(reason)));
+    }
+
+    const actions = el("div", "recommendation-actions");
+    const link = document.createElement("a");
+    link.className = "button secondary";
+    link.href = `/player?episodeId=${encodeURIComponent(rec.episodeId)}&t=${encodeURIComponent(rec.start)}`;
+    link.textContent = lt("recommendationsOpenPlayer");
+    actions.append(link);
+
+    card.append(sentence, meta, reasons, actions);
+    return card;
+}
+
+function renderRecommendations(
+    output: HTMLElement,
+    groups: MiningRecommendationGroup[],
+    minScore: number,
+    minQ: number,
+    maxUnknown: number,
+): void {
+    output.replaceChildren();
+    const filtered = groups
+        .map((group) => {
+            const matches = (r: MiningRecommendation) =>
+                r.score >= minScore && r.Q >= minQ && r.unknownCount <= maxUnknown;
+            const all = [group.best, ...group.alternatives].filter(matches);
+            if (!all.length) return null;
+            return { ...group, best: all[0], alternatives: all.slice(1) };
+        })
+        .filter((g): g is MiningRecommendationGroup => g !== null);
+
+    if (!filtered.length) {
+        output.append(el("p", "muted", lt("recommendationsEmpty")));
+        return;
+    }
+
+    const list = el("div", "recommendations-list");
+    for (const group of filtered.slice(0, 200)) {
+        const item = el("article", "recommendation-card");
+        const header = el("header", "recommendation-header");
+        const wordWrap = el("div", "recommendation-word");
+        wordWrap.append(el("strong", "", group.word));
+        if (group.reading && group.reading !== group.word) {
+            wordWrap.append(el("span", "muted", ` (${group.reading})`));
+        }
+        const score = el("span", "recommendation-score", group.best.score.toFixed(1));
+        header.append(wordWrap, score);
+        item.append(header, renderExample(group.best));
+
+        if (group.alternatives.length) {
+            const details = document.createElement("details");
+            details.className = "recommendation-alternatives";
+            const summary = document.createElement("summary");
+            summary.textContent = lt("recommendationsMore", { count: group.alternatives.length });
+            details.append(summary);
+            for (const alt of group.alternatives) {
+                details.append(renderExample(alt));
+            }
+            item.append(details);
+        }
+        list.append(item);
+    }
+    output.append(list);
+}
+
+export function bindMiningRecommendations(): void {
+    const output = document.getElementById("recommendationsOutput");
+    const status = document.getElementById("recommendationsStatus");
+    const loadBtn = document.getElementById("recommendationsLoad") as HTMLButtonElement | null;
+    const maxUnknownSelect = document.getElementById("recommendationsMaxUnknown") as HTMLSelectElement | null;
+    const minScoreInput = document.getElementById("recommendationsMinScore") as HTMLInputElement | null;
+    const minQInput = document.getElementById("recommendationsMinQ") as HTMLInputElement | null;
+    if (!output) return;
+
+    let active: AbortController | undefined;
+    let lastGroups: MiningRecommendationGroup[] = [];
+    let lastSeriesId = "";
+    let lastRevision = "";
+    let activeSeriesId = "";
+
+    const applyFilters = () => {
+        const maxUnknown = Number(maxUnknownSelect?.value || 5);
+        const minScore = Number(minScoreInput?.value || 0);
+        const minQ = Number(minQInput?.value || 0);
+        if (lastRevision) {
+            renderRecommendations(output, lastGroups, minScore, minQ, maxUnknown);
+        }
+    };
+
+    const load = async (force = false) => {
+        const series = currentOpenedSeriesState.value;
+        if (!series) {
+            active?.abort();
+            output.replaceChildren();
+            if (status) status.textContent = "";
+            lastGroups = [];
+            lastSeriesId = "";
+            lastRevision = "";
+            return;
+        }
+        const id = String(series.id);
+        if (!force && active && activeSeriesId === id) return;
+        active?.abort();
+        const controller = new AbortController();
+        active = controller;
+        activeSeriesId = id;
+        const signal = controller.signal;
+        const key = `bunmine.recommendations.v1.${id}`;
+        if (lastSeriesId !== id) {
+            lastSeriesId = id;
+            lastRevision = "";
+            lastGroups = [];
+            output.replaceChildren();
+            try {
+                const saved = JSON.parse(localStorage.getItem(key) || "null");
+                if (typeof saved?.revision === "string" && Array.isArray(saved.groups)) {
+                    lastRevision = saved.revision;
+                    lastGroups = saved.groups;
+                    applyFilters();
+                }
+            } catch { /* Optional storage. */ }
+        }
+        if (status) status.textContent = lastRevision ? "" : lt("preparingReport");
+        if (loadBtn) loadBtn.disabled = true;
+
+        try {
+            if (!force && lastRevision) {
+                const rev = await apiJson<{ revision?: string }>(
+                    `/library/series/${encodeURIComponent(series.id)}/mining-recommendations/revision`,
+                    { signal },
+                );
+                if (signal.aborted) return;
+                if (rev.response.ok && rev.data.revision && rev.data.revision === lastRevision) {
+                    if (status) status.textContent = "";
+                    applyFilters();
+                    return;
+                }
+            }
+
+            if (status) status.textContent = lt("preparingReport");
+            const started = await libraryStartJob(
+                `/library/series/${encodeURIComponent(series.id)}/mining-recommendations`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mode: "tools", maxExamples: 3 }),
+                    signal,
+                },
+            );
+            const job = started.data.job as LibraryJobData["job"];
+            if (!started.response.ok || !job?.id) {
+                throw new Error(getApiErrorMessage(started.data, lt("reportFailed")));
+            }
+            const result = (await pollLibraryJob(job.id, {
+                failureMessage: lt("reportFailed"),
+                signal,
+            })) as unknown as MiningRecommendationsResponse;
+            if (signal.aborted) return;
+            if (!result?.ok || !Array.isArray(result.groups)) {
+                throw new Error(result?.error || lt("reportFailed"));
+            }
+            lastSeriesId = id;
+            lastRevision = result.revision || "";
+            lastGroups = result.groups;
+            try { localStorage.setItem(key, JSON.stringify({ revision: lastRevision, groups: lastGroups })); } catch { /* Optional storage. */ }
+            if (status) status.textContent = "";
+            applyFilters();
+        } catch (error) {
+            if (!signal.aborted) {
+                const message = error instanceof Error ? error.message : lt("reportFailed");
+                if (status) status.textContent = message;
+            }
+        } finally {
+            if (active === controller) {
+                if (loadBtn) loadBtn.disabled = false;
+                active = undefined;
+            }
+        }
+    };
+
+    loadBtn?.addEventListener("click", () => void load(true));
+    maxUnknownSelect?.addEventListener("change", applyFilters);
+    minScoreInput?.addEventListener("input", applyFilters);
+    minQInput?.addEventListener("input", applyFilters);
+    document.addEventListener("recommendations-tools-opened", () => void load(false));
+    document.addEventListener("coverage-series-changed", () => {
+        if (String(currentOpenedSeriesState.value?.id ?? "") !== lastSeriesId) {
+            active?.abort();
+            active = undefined;
+            if (loadBtn) loadBtn.disabled = false;
+            lastRevision = "";
+            lastSeriesId = "";
+            lastGroups = [];
+            output.replaceChildren();
+            if (status) status.textContent = "";
+        }
+        if (!document.getElementById("toolsTab")?.classList.contains("hidden") &&
+            !document.getElementById("tool-panel-recommendations")?.classList.contains("hidden")) void load();
+    });
+}

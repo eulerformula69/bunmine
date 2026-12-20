@@ -32,6 +32,7 @@ function replaceCues(cues: typeof state.subtitles) {
     clearRuntimeWordStatuses();
     renderSubtitles();
     renderSubtitleOverlay({ overlay, text: "" });
+    document.dispatchEvent(new Event("subtitle-track-changed"));
 }
 
 export async function loadSubtitleTracks(input: Tracks | File = {}) {
@@ -41,6 +42,7 @@ export async function loadSubtitleTracks(input: Tracks | File = {}) {
     const tracks = "text" in input ? {} : input;
     const text = "text" in input ? input : tracks.subtitleUrl;
     const refresh = setVobSub(tracks.vobSubUrl, Boolean(text), tracks.preferVobSub);
+    state.currentLibrarySubtitleFileId = null;
     replaceCues([]);
     if (!text) return tracks.vobSubUrl ? "bitmap" : "none";
 
@@ -51,7 +53,10 @@ export async function loadSubtitleTracks(input: Tracks | File = {}) {
         const parsed = await parseSubtitleSource({ source, filename, format: "unknown" });
         if (signal.aborted) return "cancelled";
         const cues = toRuntimeSubtitleCues(parsed.cues);
-        if (cues.length) replaceCues(cues);
+        if (cues.length) {
+            state.currentLibrarySubtitleFileId = typeof text === "string" ? text.match(/\/library\/file\/(\d+)$/)?.[1] ?? null : null;
+            replaceCues(cues);
+        }
         refresh?.(Boolean(cues.length));
         return cues.length ? "text" : "empty";
     } catch (error) {

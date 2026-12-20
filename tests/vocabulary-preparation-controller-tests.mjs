@@ -12,6 +12,10 @@ const requests = [];
 let operation;
 let result = {rows, revision: "test", episodeCount: 2, subtitleEpisodeCount: 1, updatedAt: "2026-12-19", stale: false};
 globalThis.fetch = async (url, options) => {
+    if (url.includes("/vocabulary-preparation/revision?")) {
+        return Response.json({revision: result.revision});
+    }
+    if (url.endsWith("/vocabulary-preparation/addon-status")) return Response.json({status: "ready"});
     if (url.includes("/vocabulary-preparation/")) {
         operation = url.split("/").at(-1);
         requests.push({operation, payload: JSON.parse(options.body)});
@@ -35,6 +39,10 @@ assert.match($("preparationStatus").textContent, /1\/2/);
 assert.equal($("preparationMetricWords").textContent, "0");
 assert.equal($("preparationMetricCards").textContent, "0");
 assert.equal($("preparationPreview").textContent.trim(), "Reposition in Anki");
+const reportRequests = requests.length;
+document.dispatchEvent(new Event("preparation-tools-opened")); await wait();
+assert.equal(requests.length, reportRequests, "unchanged preparation uses the cached report");
+assert.equal($("preparationRows").rows.length, 2);
 document.querySelector("[data-preparation-sort=first]").click();
 assert.match($("preparationRows").rows[0].textContent, /犬/);
 const row = $("preparationRows").rows[0];

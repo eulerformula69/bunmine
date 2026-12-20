@@ -1,0 +1,110 @@
+from flask import Blueprint, jsonify, request
+
+from backend.api_response import error_response
+from backend.services.job_service import start_job
+from backend.services.mining_recommendations import (
+    PLAYER_MIN_Q,
+    PLAYER_MIN_SCORE,
+    collect_episode_recommendations,
+    collect_recommendations,
+    recommendations_revision,
+)
+from backend.services.vocabulary_report_service import VocabularyReportError
+from backend.settings import current_settings
+
+mining_recommendation_bp = Blueprint("mining-recommendations", __name__)
+
+
+def _parse_episode_ids(value):
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(
+        isinstance(item, int) and not isinstance(item, bool) and item > 0 for item in value
+    ):
+        raise ValueError("episodeIds must be a list of positive integers")
+    return value or None
+
+
+def _parse_float(value, default):
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Numeric filter expected")
+    return float(value)
+
+
+def _parse_int(value, default):
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("Integer filter expected")
+    return value
+
+
+@mining_recommendation_bp.get("/library/series/<int:series_id>/mining-recommendations/revision")
+def get_mining_recommendations_revision(series_id):
+    try:
+        return jsonify(recommendations_revision(current_settings(), series_id))
+    except (VocabularyReportError, OSError) as error:
+        return error_response(str(error), 409, "RECOMMENDATIONS_SOURCE_UNAVAILABLE")
+
+
+@mining_recommendation_bp.post("/library/series/<int:series_id>/mining-recommendations")
+def start_mining_recommendations(series_id):
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return error_response("Invalid recommendations options", 400, "INVALID_RECOMMENDATIONS_OPTIONS")
+    try:
+        episode_ids = _parse_episode_ids(payload.get("episodeIds"))
+        mode = payload.get("mode", "tools")
+        if mode not in {"tools", "player"}:
+            raise ValueError("Invalid mode")
+        max_examples = max(0, min(10, _parse_int(payload.get("maxExamples"), 3)))
+        min_score = _parse_float(payload.get("minScore"), None)
+        min_q = _parse_float(payload.get("minQ"), None)
+        max_unknown = _parse_int(payload.get("maxUnknown"), None)
+        include_known = bool(payload.get("includeKnown"))
+    except ValueError as error:
+        return error_response(str(error), 400, "INVALID_RECOMMENDATIONS_OPTIONS")
+
+    settings = current_settings()
+
+    def worker():
+        try:
+            return collect_recommendations(
+                settings,
+                series_id,
+                episode_ids=episode_ids,
+                mode=mode,
+                max_examples=max_examples,
+                min_score=min_score,
+                min_q=min_q,
+                max_unknown=max_unknown,
+                include_known=include_known,
+            )
+        except (VocabularyReportError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    return jsonify({"ok": True, "job": start_job("mining-recommendations", worker)}), 202
+
+
+@mining_recommendation_bp.get("/library/episodes/<int:episode_id>/mining-recommendations")
+def get_episode_mining_recommendations(episode_id):
+    try:
+        min_score = float(request.args.get("minScore", PLAYER_MIN_SCORE))
+        min_q = float(request.args.get("minQ", PLAYER_MIN_Q))
+        max_unknown = int(request.args.get("maxUnknown", 2))
+    except ValueError:
+        return error_response("Invalid recommendations filter", 400, "INVALID_RECOMMENDATIONS_OPTIONS")
+    try:
+        return jsonify(
+            collect_episode_recommendations(
+                current_settings(),
+                episode_id,
+                min_score=min_score,
+                min_q=min_q,
+                max_unknown=max_unknown,
+            )
+        )
+    except (VocabularyReportError, OSError) as error:
+        return error_response(str(error), 409, "RECOMMENDATIONS_SOURCE_UNAVAILABLE")

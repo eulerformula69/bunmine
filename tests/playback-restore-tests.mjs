@@ -69,6 +69,11 @@ for (const [url, playbackPath] of [
     assert.equal(video.currentTime, 60);
 }
 
+window.history.replaceState(null, "", "/player?episodeId=303&t=0");
+globalThis.fetch = async () => Response.json(playback);
+assert.equal(await context.loadLibraryEpisodeFromUrl(), true);
+assert.equal(video.currentTime, 0, "a recommendation at zero overrides the saved playback time");
+
 console.log("playback restore tests passed");
 
 dom.window.close();

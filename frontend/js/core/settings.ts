@@ -181,7 +181,6 @@ export function loadSettings(): void {
     updateImageSubtitleModeButton();
 
     getSettingsInput("manualCardUpdateEnabled").checked = settings.manualCardUpdateEnabled ?? true;
-    settingsHooks.onLoaded?.();
 
     const autoAttachNextCardEnabled = getSettingsInput("autoAttachNextCardEnabled");
     if (autoAttachNextCardEnabled) {
@@ -192,11 +191,17 @@ export function loadSettings(): void {
         removeCandidateAfterAddEnabled.checked = settings.removeCandidateAfterAddEnabled === true;
     }
 
+    const miningHintsEnabled = getSettingsInput("miningHintsEnabled");
+    if (miningHintsEnabled) {
+        miningHintsEnabled.checked = settings.miningHintsEnabled === true;
+    }
+
     const playerVolumeEl = getSettingsInput("volume");
     const video = document.querySelector("video");
     if (playerVolumeEl && video) {
         video.volume = Math.max(0, Math.min(1, parseFloat(playerVolumeEl.value) || 1));
     }
+    settingsHooks.onLoaded?.();
 
 }
 

@@ -20,6 +20,7 @@ import { renderBulkSubtitlePlan,updateBulkSubtitleConfirmState } from "./bulk-su
 
 import { bindVocabularyPreparation } from "./vocabulary-preparation-controller.js";
 import { bindVocabularyReportController } from "./vocabulary-report-controller.js";
+import { bindMiningRecommendations } from "./mining-recommendations-controller.js";
 
 scanLibraryBtn.addEventListener("click", async () => {
     scanLibraryBtn.disabled = true;
@@ -56,7 +57,7 @@ const toolNavigation = document.querySelector<HTMLElement>(".tools-navigation");
 let selectedTool = "coverage";
 try {
     const saved = localStorage.getItem("bunmine.library.selectedTool");
-    if (saved === "coverage" || saved === "preparation") selectedTool = saved;
+    if (saved === "coverage" || saved === "preparation" || saved === "recommendations") selectedTool = saved;
     else if (saved) selectedTool = "catalog";
 } catch { /* Storage is optional. */ }
 function selectTool(tool: string, notify = true) {
@@ -68,7 +69,14 @@ function selectTool(tool: string, notify = true) {
         panel.classList.toggle("hidden", panel.dataset.toolPanel !== tool);
     });
     try { localStorage.setItem("bunmine.library.selectedTool", tool); } catch { /* Storage is optional. */ }
-    if (notify) document.dispatchEvent(new Event(tool === "coverage" ? "coverage-tools-opened" : tool === "preparation" ? "preparation-tools-opened" : "other-tool-opened"));
+    if (notify) {
+        const eventName =
+            tool === "coverage" ? "coverage-tools-opened"
+            : tool === "preparation" ? "preparation-tools-opened"
+            : tool === "recommendations" ? "recommendations-tools-opened"
+            : "other-tool-opened";
+        document.dispatchEvent(new Event(eventName));
+    }
 }
 toolNavigation?.addEventListener("click", event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
@@ -177,5 +185,6 @@ document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", 
 
 bindVocabularyReportController();
 bindVocabularyPreparation();
+bindMiningRecommendations();
 
 loadLibrarySeries().catch((error) => { logger.error(error); librarySummary.textContent = error.message; });

@@ -160,7 +160,7 @@ export async function loadLibraryEpisodePlayback(
 ): Promise<void> {
     state.currentLibraryEpisodeId = playback.episodeId ?? null;
     state.currentLibraryVideoFileId = playback.videoFileId ?? null;
-    state.currentLibrarySubtitleFileId = playback.subtitleFileId || null;
+    state.currentLibrarySubtitleFileId = null;
     void updateEpisodeNavigation(playback);
 
 	resetLibraryProgressTracking();
@@ -170,9 +170,11 @@ export async function loadLibraryEpisodePlayback(
     state.currentVideoFile = null;
 
     const videoUrl = buildApiUrl(playback.videoUrl);
-    const startTime = Number(playback.currentTimeSeconds || 0);
+    const rawUrlTime = new URLSearchParams(window.location.search).get("t");
+    const urlTime = rawUrlTime !== null && rawUrlTime !== "" ? Number(rawUrlTime) : NaN;
+    const startTime = Number.isFinite(urlTime) && urlTime >= 0 ? urlTime : Number(playback.currentTimeSeconds || 0);
     const restorePlaybackTime = () => {
-        if (startTime > 0 && startTime < video.duration) {
+        if (startTime >= 0 && startTime < video.duration) {
             video.currentTime = startTime;
         }
 

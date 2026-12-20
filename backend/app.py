@@ -13,6 +13,7 @@ from backend.routes.library import (
     library_file_bp,
 )
 from backend.routes.vocabulary_report_routes import vocabulary_report_bp
+from backend.routes.mining_recommendation_routes import mining_recommendation_bp
 from backend.routes.japanese_routes import japanese_bp
 from backend.routes.media_routes import media_bp
 from backend.routes.misc_routes import misc_bp
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None, initialize: bool = True) -> Fla
     app.register_blueprint(library_file_bp)
     app.register_blueprint(candidate_bp)
     app.register_blueprint(vocabulary_report_bp)
+    app.register_blueprint(mining_recommendation_bp)
     app.register_blueprint(japanese_bp)
     app.register_blueprint(media_bp)
     app.register_blueprint(misc_bp)

@@ -45,40 +45,71 @@ def _eligible_indices(sentence, units):
         yield i
 
 
-def _occurrences(sentence, units, statuses, readings):
-    learned = set(match_units(units, statuses, readings)["learned"])
+def _occurrence_key(unit, readings):
+    surface = unicodedata.normalize("NFKC", unit["surface"])
+    key = normalize_key(unit["lemma"] or surface)
+    if key in readings and unit["pos"][0] == "名詞" and unit.get("reading"):
+        key += f'[{normalize_key(unit["reading"])}]'
+    return key
+
+
+def analyze_cue(sentence, units, statuses, readings):
+    if not JAPANESE.search(unicodedata.normalize("NFKC", sentence)):
+        return {"excludedReason": "noJapaneseText", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
+    if not _complete(sentence, units):
+        return {"excludedReason": "incompleteAnalysis", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
+    matched = match_units(units, statuses, readings)
+    learned = set(matched["learned"])
+    status_by_index = {}
+    for match in matched["coverage"]:
+        for idx in match["coveredUnitIndices"]:
+            status_by_index[idx] = match["status"]
+    occurrences = []
     for i in _eligible_indices(sentence, units):
         unit = units[i]
         surface = unicodedata.normalize("NFKC", unit["surface"])
-        key = normalize_key(unit["lemma"] or surface)
-        if key in readings and unit["pos"][0] == "名詞" and unit.get("reading"):
-            key += f'[{normalize_key(unit["reading"])}]'
-        yield key, i in learned
+        key = _occurrence_key(unit, readings)
+        status = status_by_index.get(i, "not_in_anki")
+        occurrences.append({
+            "index": i,
+            "key": key,
+            "lemma": unit["lemma"] or surface,
+            "reading": unit.get("reading") or "",
+            "surface": unit["surface"],
+            "start": unit["start"],
+            "end": unit["end"],
+            "learned": i in learned,
+            "status": status,
+        })
+    if not occurrences:
+        return {"excludedReason": "noEligibleUnits", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
+    known = sum(1 for item in occurrences if item["learned"])
+    total = len(occurrences)
+    return {
+        "excludedReason": None,
+        "occurrences": occurrences,
+        "known": known,
+        "total": total,
+        "unknown": total - known,
+    }
 
 
 def calculate_coverage(cues, statuses, readings):
     total, episodes, unique = _totals(), {}, {}
     for cue in cues:
         episode = episodes.setdefault(cue["episodeId"], {**_totals(), "title": cue["episode"]})
-        sentence, units = cue["sentence"], cue["tokens"]
-        reason = None
-        if not JAPANESE.search(unicodedata.normalize("NFKC", sentence)):
-            reason = "noJapaneseText"
-        elif not _complete(sentence, units):
-            reason = "incompleteAnalysis"
-        else:
-            occurrences = list(_occurrences(sentence, units, statuses, readings))
-            if not occurrences:
-                reason = "noEligibleUnits"
+        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings)
+        reason = result["excludedReason"]
         if reason:
             for target in (episode, total):
                 target["excluded"] += 1
                 target["excludedReasons"][reason] += 1
             continue
-        known = sum(learned for _, learned in occurrences)
-        for key, learned in occurrences:
-            counts = unique.setdefault(key, {"known": 0, "unknown": 0})
-            counts["known" if learned else "unknown"] += 1
+        occurrences = result["occurrences"]
+        known = result["known"]
+        for item in occurrences:
+            counts = unique.setdefault(item["key"], {"known": 0, "unknown": 0})
+            counts["known" if item["learned"] else "unknown"] += 1
         for target in (episode, total):
             target["total"] += len(occurrences)
             target["known"] += known

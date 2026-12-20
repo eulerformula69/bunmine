@@ -32,7 +32,7 @@ import { resetLibraryProgressTracking } from "../video/progress.js";
 
 import { playCandidateSource } from "./candidate-playback.js";
 
-import { captureCandidateContext,restoreCandidateContext } from "./candidate-context-model.js";
+import { candidateContextSnapshot,captureCandidateContext,restoreCandidateContext } from "./candidate-context-model.js";
 
 import { state } from "../core/state.js";
 
@@ -143,10 +143,11 @@ export const candidatePanel = createCandidatePanel({
 });
 
 export const captureCandidate = createCandidateCaptureController({
-    buildSnapshot: (index) => {
+    buildSnapshot: (index, recommendedRange) => {
         const snapshot = ankiMediaController.buildSnapshot({ subtitleIndex: index, validateAnki: false });
         const range = getSubtitleContextRange(index);
         snapshot.context = captureCandidateContext(snapshot, state.subtitles, range.startIdx, range.endIdx);
+        if (recommendedRange) return candidateContextSnapshot(snapshot, snapshot.context, recommendedRange.start, recommendedRange.end);
         return snapshot;
     },
     save: candidateApi.capture,

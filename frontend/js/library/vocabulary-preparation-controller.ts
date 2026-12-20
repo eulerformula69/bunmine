@@ -88,6 +88,8 @@ export function bindVocabularyPreparation() {
     }
     const rangeKey = () => `bunmine.preparation.range.${currentOpenedSeriesState.value?.id}`;
     const planKey = () => `bunmine.preparation.plan.${currentOpenedSeriesState.value?.id}`;
+    const reportKey = () => `bunmine.preparation.report.v1.${currentOpenedSeriesState.value?.id}.${scope.start}.${scope.count}`;
+    const planIds = () => JSON.stringify([...(plan?.selected || [])].sort());
     const visible = () => (report?.rows || []).filter(row => row.count >= Number(minimum.value)).sort((a, b) => {
         if (sort === "episodes") return b.episodes.length - a.episodes.length || b.count - a.count;
         if (sort === "first") return a.firstOrder - b.firstOrder || a.firstStart - b.firstStart;
@@ -159,6 +161,17 @@ export function bindVocabularyPreparation() {
         });
         updateSelection();
     }
+    function displayReport(value: Report, restoreSelection: boolean) {
+        report = value;
+        if (restoreSelection) selected = new Set(plan?.scope.start === scope.start && plan?.scope.count === scope.count ? plan.selected : []);
+        results.classList.remove("hidden");
+        render();
+        status.textContent = `${lt("preparationCoverage")} ${value.subtitleEpisodeCount}/${value.episodeCount} · ${lt("preparationSnapshot")} ${value.updatedAt || "?"}`;
+        if ((value.analyzedEpisodeCount ?? value.subtitleEpisodeCount) < value.episodeCount || value.incompleteCueCount) status.textContent += ` · ${lt("preparationIncomplete")} (${value.analyzedEpisodeCount ?? value.subtitleEpisodeCount}/${value.episodeCount})`;
+        if (value.cached) status.textContent += ` · ${lt("preparationCachedReport")}`;
+        if (value.stale) status.textContent += ` · ${lt("preparationStale")}`;
+        if (!value.rows.length) status.textContent += ` · ${lt("preparationEmpty")}`;
+    }
     function reset() {
         active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false; report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
         hideDetails(); addonCheck?.abort(); planStatus.textContent = "";
@@ -189,15 +202,40 @@ export function bindVocabularyPreparation() {
         if (operation === "report" || operation === "refresh" || operation === "preview") hideDetails();
         if (operation === "preview") addonCheck?.abort();
         const signal = controller.signal;
+        let cachedReport: Report | undefined;
         if (operation === "report" || operation === "refresh") {
-            scope = readScope();
-            report = undefined; results.classList.add("hidden"); hideDetails();
+            const nextScope = readScope();
+            const sameScope = scope.start === nextScope.start && scope.count === nextScope.count;
+            const previous = sameScope ? report : undefined;
+            scope = nextScope;
+            if (operation === "report") {
+                try {
+                    const saved = JSON.parse(localStorage.getItem(reportKey()) || "null");
+                    if (saved?.planIds === planIds() && Array.isArray(saved.report?.rows) && typeof saved.report.revision === "string") cachedReport = saved.report;
+                } catch { /* Optional storage. */ }
+                if (previous && cachedReport?.revision === previous.revision) cachedReport = previous;
+            }
+            if (cachedReport) displayReport({...cachedReport, cached: true}, !previous);
+            else { report = undefined; results.classList.add("hidden"); }
+            hideDetails();
         }
         const payload = {...scope, revision: report?.revision, previewJobId, selected: operation === "report" || operation === "refresh" ? plan?.selected || [] : selectedRows().map(row => row.id)};
-        jobProgress.removeAttribute("value"); jobProgress.max = 1; jobProgress.classList.remove("hidden");
-        status.textContent = lt("preparingReport"); loadButton.disabled = true; refresh.disabled = true;
+        jobProgress.removeAttribute("value"); jobProgress.max = 1;
+        if (!cachedReport) { jobProgress.classList.remove("hidden"); status.textContent = lt("preparingReport"); }
+        loadButton.disabled = true; refresh.disabled = true;
         preview.disabled = true; simulate.disabled = true; save.disabled = true;
         try {
+            if (operation === "report" && cachedReport) {
+                const {response, data} = await apiJson<{revision?: string}>(`/library/series/${encodeURIComponent(series.id)}/vocabulary-preparation/revision?start=${scope.start}&count=${scope.count}`, {signal});
+                if (signal.aborted) return;
+                if (response.ok && data.revision === cachedReport.revision) {
+                    displayReport({...cachedReport, cached: true}, false);
+                    return;
+                }
+                displayReport({...cachedReport, stale: true, cached: true}, false);
+            }
+            jobProgress.classList.remove("hidden");
+            status.textContent = lt("preparingReport");
             const {response, data} = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-preparation/${operation}`, {
                 method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload), signal,
             });
@@ -219,16 +257,11 @@ export function bindVocabularyPreparation() {
             if (signal.aborted || !result) return;
             if (operation === "report" || operation === "refresh") {
                 if (!Array.isArray(result.rows)) throw new Error(lt("reportFailed"));
-                report = result as unknown as Report;
+                const nextReport = result as unknown as Report;
                 try { localStorage.setItem(rangeKey(), JSON.stringify(scope)); } catch { /* optional storage */ }
-                selected = new Set(plan?.scope.start === scope.start && plan?.scope.count === scope.count ? plan.selected : []);
-                results.classList.remove("hidden"); render();
-                status.textContent = `${lt("preparationCoverage")} ${report.subtitleEpisodeCount}/${report.episodeCount} · ${lt("preparationSnapshot")} ${report.updatedAt || "?"}`;
-                if ((report.analyzedEpisodeCount ?? report.subtitleEpisodeCount) < report.episodeCount || report.incompleteCueCount) status.textContent += ` · ${lt("preparationIncomplete")} (${report.analyzedEpisodeCount ?? report.subtitleEpisodeCount}/${report.episodeCount})`;
+                try { localStorage.setItem(reportKey(), JSON.stringify({report: nextReport, planIds: planIds()})); } catch { /* optional storage */ }
+                displayReport(nextReport, !cachedReport);
                 if (operation === "refresh") void checkAddon();
-                if (report.cached) status.textContent += ` · ${lt("preparationCachedReport")}`;
-                if (report.stale) status.textContent += ` · ${lt("preparationStale")}`;
-                if (!report.rows.length) status.textContent += ` · ${lt("preparationEmpty")}`;
             } else {
                 if (operation !== "apply" && JSON.stringify(payload.selected) !== JSON.stringify(selectedRows().map(row => row.id))) {
                     status.textContent = "";
@@ -295,6 +328,7 @@ export function bindVocabularyPreparation() {
             }
         } catch (error) {
             if (!signal.aborted) {
+                if (operation === "report" && cachedReport && report) report = {...report, stale: true};
                 status.textContent = error instanceof Error ? error.message : lt("reportFailed");
                 if (operation === "preview" || operation === "refresh") void checkAddon();
                 if (operation === "apply") { showDetails("apply"); details.textContent = status.textContent; }
@@ -309,10 +343,10 @@ export function bindVocabularyPreparation() {
     document.addEventListener("coverage-series-changed", reset);
     function openPreparation() {
         void checkAddon();
-        if (!report && !active && currentOpenedSeriesState.value) {
+        if (!active && currentOpenedSeriesState.value) {
             let saved = false;
             try { saved = Boolean(localStorage.getItem(rangeKey()) || localStorage.getItem(planKey())); } catch { /* optional storage */ }
-            if (saved) void run("report");
+            if (report || saved) void run("report");
         }
     }
     document.addEventListener("preparation-tools-opened", openPreparation);
