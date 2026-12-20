@@ -10,6 +10,7 @@ export interface LexicalUnit {
     normalized?: string;
     variant?: string;
     equivalents?: string[];
+    equivalentReading?: string;
     pos?: string[];
     role: LexicalRole;
     conjugation?: string;

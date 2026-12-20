@@ -62,7 +62,10 @@ const corpus = [
     "人気", "生物", "東京都立", "食べて寝る", "食べさせられた", "雨が降りそうだ", "食べた",
     "本当にありがとうございます", "ますます あいつらしいな→", "ぬいぐるみとか？", "縫いぐるみ", "橋を渡る", "箸を使う",
     "火照る", "手折る", "御簾", "玉玉", "鱚", "櫺子", "疎漏", "掏る",
-    "揚げる", "挙げる", "押さえる", "捕まる", "交替", "昇る", "載る", "交ぜる", "抑へる", "抑も"
+    "揚げる", "挙げる", "押さえる", "捕まる", "交替", "昇る", "載る", "交ぜる", "抑へる", "抑も",
+    "ごまかす", "誤魔化す", "胡麻化す", "ごまかした", "誤魔化した", "ごまかさない",
+    "しくじる", "失敗る", "ふてぶてしい", "太々しい", "ふてぶてしかった", "掛ける", "賭ける", "かざす", "翳す",
+    "しばれる", "しばれた", "凍れる"
 ];
 const items = JSON.parse(execFileSync(process.execPath, ["tools/run-python.mjs", "tests/analyze_corpus.py"], {
     input: JSON.stringify(corpus), encoding: "utf8"
@@ -495,6 +498,37 @@ for (const [word, reading, other] of [["人気", "にんき", "ひとけ"], ["�
     context.updateRuntimeKnownAnkiWords(["そもそも"], "mature", { readingStatuses: { "そもそも": "mature" } });
     assert.deepEqual(context.findAnkiMatchesInText("抑へる"), [], "Unindexed spelling must not inherit fragment aliases");
     assert.equal(context.findAnkiMatchesInText("抑も")[0].status, "mature");
+}
+
+{
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["ごまかす"], "new", { readingStatuses: { "ごまかす": "new" } });
+    context.updateRuntimeKnownAnkiWords(["誤魔化す"], "mature", { readingStatuses: { "ごまかす": "mature" } });
+    for (const text of ["ごまかす", "誤魔化す", "胡麻化す", "ごまかした", "誤魔化した", "ごまかさない"]) {
+        const [match] = context.findAnkiMatchesInText(text);
+        assert.equal(match.key, "誤魔化す", text);
+        assert.equal(match.status, "mature", text);
+        assert.equal(context.getUnknownKanjiTokenCountForText(text, { includeKanaWords: true }), 0, text);
+    }
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["ごまかす"], "mature", { readingStatuses: { "ごまかす": "mature" } });
+    assert.equal(context.findAnkiMatchesInText("誤魔化した")[0].status, "mature");
+    context.clearRuntimeWordStatuses();
+    context.updateRuntimeKnownAnkiWords(["誤魔化す"], "mature", { readingStatuses: { "ごまかし": "mature" } });
+    assert.deepEqual(context.findAnkiMatchesInText("ごまかした"), [], "The card reading must match the lemma");
+
+    for (const [card, reading, text] of [["失敗る", "しくじる", "しくじる"],
+        ["太々しい", "ふてぶてしい", "ふてぶてしい"], ["太々しい", "ふてぶてしい", "ふてぶてしかった"]]) {
+        context.updateRuntimeKnownAnkiWords([card], "mature", { readingStatuses: { [reading]: "mature" } });
+        assert.equal(context.findAnkiMatchesInText(text)[0].status, "mature");
+    }
+    context.updateRuntimeKnownAnkiWords(["賭ける"], "mature", { readingStatuses: { "かける": "mature" } });
+    context.updateRuntimeKnownAnkiWords(["かざす"], "mature", { readingStatuses: { "かざす": "mature" } });
+    context.updateRuntimeKnownAnkiWords(["凍れる"], "mature", { readingStatuses: { "しばれる": "mature" } });
+    assert.deepEqual(context.findAnkiMatchesInText("掛ける"), []);
+    assert.deepEqual(context.findAnkiMatchesInText("翳す"), []);
+    assert.deepEqual(context.findAnkiMatchesInText("しばれる"), [], "Same written lemma can refer to multiple dictionary entries");
+    assert.deepEqual(context.findAnkiMatchesInText("しばれた"), []);
 }
 console.log("Highlighter match tests passed");
 

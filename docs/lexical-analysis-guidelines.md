@@ -42,12 +42,15 @@ conjugation can extend the highlight. Anki status supplies the chosen
 match's color. For dictionary-confirmed spelling equivalents, use the
 highest Anki status before selecting overlaps. The forms must share the same
 Sudachi normalized form, reading and part of speech. Check all dictionary
-spellings that share an Anki lookup key after kana conversion. Distinct kanji
-retain their own status when Sudachi groups different written words. Permit
-kana-only non-inflecting terms with different kanji variants when the dictionary
-supplies one shared synonym group. If an Anki card supplies a reading, check it
-against the token reading before accepting the match. Suppress added variants
-for fragments of an unindexed historical spelling.
+spellings that share an Anki lookup key after kana conversion. For kana lemmas,
+require each spelling to refer to the same single dictionary-form entry. This
+also permits different kanji spellings of that entry. Distinct kanji retain
+their own status in other groups of different written words. Permit kana-only
+non-inflecting terms with different kanji variants when the dictionary supplies
+one shared synonym group. For
+inflected variants of an unambiguous kana lemma, check the card against the
+dictionary-form reading. Check the token reading for other equivalents.
+Suppress added variants for fragments of an unindexed historical spelling.
 
 ## Subtitle colors
 

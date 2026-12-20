@@ -171,10 +171,11 @@ export function findLexicalMatches(analysis: { spans: CandidateSpan[]; tokens?: 
             const info = wordStatuses.get(key);
             const unit = analysis.tokens?.[span.first];
             const isEquivalent = span.equivalentKeys?.includes(key);
+            const reading = isEquivalent && unit?.equivalentReading ? unit.equivalentReading
+                : unit?.surface === unit?.lemma || unit?.pos?.[0] === "名詞" ? unit?.reading : undefined;
             const byReading = info?.source !== "known-basic" && info?.readingStatuses
-                && (span.basis === "word" || isEquivalent) && unit?.reading
-                && (unit.surface === unit.lemma || unit.pos?.[0] === "名詞");
-            const status = byReading ? info.readingStatuses?.[normalizeHighlightWord(unit?.reading)] : info?.status;
+                && (span.basis === "word" || isEquivalent) && reading;
+            const status = byReading ? info.readingStatuses?.[normalizeHighlightWord(reading)] : info?.status;
             if (!status || status === "unknown") continue;
             const weakExpression = span.basis === "case-expression" && (kind === "normalized" || kind === "variant");
             const match = { start: span.start, end: span.end, first: span.first, last: span.last,

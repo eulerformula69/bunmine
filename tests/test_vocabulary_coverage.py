@@ -67,6 +67,25 @@ def test_distinct_kanji_retain_their_own_card_status():
     assert result["total"]["total"] == len(new_words)
 
 
+def test_unambiguous_kana_lemma_variants_and_inflections():
+    words = {
+        "ごまかす": {"status": "new", "readingStatuses": {"ごまかす": "new"}},
+        "誤魔化す": {"status": "mature", "readingStatuses": {"ごまかす": "mature"}},
+        "失敗る": {"status": "mature", "readingStatuses": {"しくじる": "mature"}},
+        "太々しい": {"status": "mature", "readingStatuses": {"ふてぶてしい": "mature"}},
+        "賭ける": {"status": "mature", "readingStatuses": {"かける": "mature"}},
+        "かざす": {"status": "mature", "readingStatuses": {"かざす": "mature"}},
+        "凍れる": {"status": "mature", "readingStatuses": {"しばれる": "mature"}},
+    }
+    samples = [cue(text) for text in ("ごまかす", "誤魔化す", "胡麻化す", "ごまかした", "誤魔化した",
+                                      "ごまかさない", "しくじる", "ふてぶてしい", "ふてぶてしかった", "掛ける", "翳す",
+                                      "しばれる", "しばれた")]
+    result = calculate_coverage(samples, *vocabulary_index(words, []))
+    assert (result["total"]["known"], result["total"]["total"]) == (9, 13)
+    words["誤魔化す"]["readingStatuses"] = {"ごまかし": "mature"}
+    assert calculate_coverage([cue("ごまかした")], *vocabulary_index(words, []))["total"]["known"] == 0
+
+
 def test_report_rejects_another_reading(tmp_path):
     path = tmp_path / "reading.srt"
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")
@@ -74,6 +93,15 @@ def test_report_rejects_another_reading(tmp_path):
     words = {"人気": {"status": "mature", "fields": {"Reading": "ひとけ"}}}
     _, rows, _ = build_report_rows("S", service._analyze_subtitles(files), words, set(), {"not_in_anki"})
     assert [row["word"] for row in rows] == ["人気"]
+
+
+def test_report_matches_inflected_alias_using_lemma_reading(tmp_path):
+    path = tmp_path / "variant.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\nごまかした\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    words = {"誤魔化す": {"status": "mature", "fields": {"Reading": "ごまかす"}}}
+    _, rows, _ = build_report_rows("S", service._analyze_subtitles(files), words, set(), {"mature"})
+    assert [(row["word"], row["status"]) for row in rows] == [("誤魔化す", "mature")]
 
 
 def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch):

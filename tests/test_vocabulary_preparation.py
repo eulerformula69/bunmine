@@ -27,6 +27,12 @@ def test_new_report_reuses_highlight_identity_and_lexical_exclusions():
     assert next(row for row in result if row["key"] == "人気")["identityReading"] == "にんき"
 
 
+def test_inflected_variant_reuses_the_card_lemma_reading():
+    words = {"誤魔化す": {"status": "new", "fields": {"Reading": "ごまかす"}, "noteId": 123}}
+    rows = service.preparation_rows([cue("ごまかした")], words, *vocabulary_index(words, []))
+    assert [(row["word"], row["identityReading"], row["noteId"]) for row in rows] == [("誤魔化す", "ごまかす", 123)]
+
+
 def test_range_revision_and_simulation(temporary_settings, tmp_path, monkeypatch):
     path = tmp_path / "episode.srt"
     path.write_text("1\n00:00:01,000 --> 00:00:02,000\n猫、犬\n", encoding="utf-8")

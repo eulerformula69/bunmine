@@ -10,7 +10,7 @@ from backend.services.sudachi_variants import (
 )
 from backend.text_processing import normalize_key
 
-ANALYSIS_VERSION = "sudachi-a-evidence-v6"
+ANALYSIS_VERSION = "sudachi-a-evidence-v7"
 ORTHOGRAPHIC_VARIANTS = {"有り難う": "有難う"}
 CONTENT_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞"}
 
@@ -117,15 +117,21 @@ def tokenize(text: str) -> tuple[dict, ...]:
             # Only the first has a selectable range in the original subtitle.
             if morpheme.begin() == morpheme.end():
                 continue
+            surface, lemma = morpheme.surface(), morpheme.dictionary_form()
+            pos = morpheme.part_of_speech()
+            reading = morpheme.reading_form()
+            lemma_reading = (morpheme.dictionary_form_morpheme().reading_form()
+                             if surface != lemma and pos[0] in {"動詞", "形容詞"} else reading)
             tokens.append({
-                "surface": morpheme.surface(),
+                "surface": surface,
                 "start": offsets[morpheme.begin()],
                 "end": offsets[morpheme.end()],
-                "dict": morpheme.dictionary_form(),
+                "dict": lemma,
                 "norm": morpheme.normalized_form(),
-                "reading": morpheme.reading_form(),
-                "pos": morpheme.part_of_speech()[:2],
-                "pos_full": morpheme.part_of_speech(),
+                "reading": reading,
+                "lemma_reading": lemma_reading,
+                "pos": pos[:2],
+                "pos_full": pos,
             })
     for index, token in enumerate(tokens):
         earlier = _neighbors(tokens, index, -1)
@@ -136,6 +142,7 @@ def tokenize(text: str) -> tuple[dict, ...]:
 
 
 def analysis_units(text: str) -> list[dict]:
+    tokens = tokenize(text)
     units = [
         {
             "surface": token["surface"], "start": token["start"], "end": token["end"],
@@ -144,15 +151,17 @@ def analysis_units(text: str) -> list[dict]:
             "pos": token["pos_full"], "role": token["role"],
             "variant": ORTHOGRAPHIC_VARIANTS.get(token["norm"]),
         }
-        for token in tokenize(text)
+        for token in tokens
     ]
-    for unit in units:
+    for token, unit in zip(tokens, units, strict=True):
         if unit["role"] not in {"lexical", "interjection", "nominal_function"}:
             continue
         equivalents = equivalent_spellings(unit["surface"], unit["lemma"], unit["normalized"],
-                                          unit["reading"], unit["pos"][:5])
+                                          token["lemma_reading"], unit["pos"][:5])
         if equivalents:
             unit["equivalents"] = list(equivalents)
+            if unit["surface"] != unit["lemma"]:
+                unit["equivalentReading"] = token["lemma_reading"]
     discard_unindexed_variant_aliases(units)
     return units
 

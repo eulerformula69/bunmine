@@ -21,6 +21,7 @@ _variant_surfaces = None
 _max_variant_length = 0
 _LEXICAL_POS = {"名詞", "副詞", "形状詞", "連体詞", "動詞", "形容詞", "感動詞", "代名詞"}
 _NORMALIZED_CHAR = re.compile(r"[ァ-ヶ\s<]")
+_KANA_ONLY = re.compile(r"[ぁ-ゖーゝゞ]+")
 SYSTEM_DICT = Path(sudachidict_core.__file__).parent / "resources" / "system.dic"
 
 
@@ -91,12 +92,34 @@ def _is_subsequence(shorter, longer):
     return all(char in remaining for char in shorter)
 
 
+def _dictionary_form_id(entry):
+    lemma = entry.dictionary_form_morpheme()
+    return lemma.dictionary_id(), lemma.word_id()
+
+
+def _normalized_lemma_ids(dictionary, spellings, word):
+    key = normalize_key(word)
+    return {_dictionary_form_id(entry.normalized_form_morpheme())
+            for form in spellings.get(key, set()) | {word, key} for entry in dictionary.lookup(form)}
+
+
+def _kana_lemma_spellings(dictionary, spellings, canonical, safe, lemma):
+    if lemma not in safe or canonical not in safe:
+        return set()
+    # Distinct homonyms can have the same normalized text, reading and POS.
+    # Follow dictionary-form references and require one shared kana lemma.
+    roots = _normalized_lemma_ids(dictionary, spellings, canonical)
+    canonical_roots = {_dictionary_form_id(entry) for entry in dictionary.lookup(canonical)}
+    if len(roots) != 1 or roots != canonical_roots:
+        return set()
+    return {word for word in safe if _normalized_lemma_ids(dictionary, spellings, word) == roots}
+
+
 def _compatible_spellings(dictionary, candidates, safe, surface, pos):
     signatures = {_kanji_signature(word) for word in candidates} - {""}
     ordered = sorted(signatures, key=lambda value: (len(value), value))
     if all(_is_subsequence(left, right) for left, right in pairwise(ordered)):
         return safe
-
     # Sudachi also normalizes words with distinct kanji and meanings, such as
     # 揚げる and 挙げる. Do not share statuses across such written forms.
     signature = _kanji_signature(surface)
@@ -115,7 +138,11 @@ def _compatible_spellings(dictionary, candidates, safe, surface, pos):
 
 @lru_cache(maxsize=16000)
 def equivalent_spellings(surface, lemma, canonical, reading, pos):
-    if surface != lemma or pos[0] not in _LEXICAL_POS:
+    inflected = surface != lemma
+    kana_lemma = bool(_KANA_ONLY.fullmatch(normalize_key(canonical)))
+    if pos[0] not in _LEXICAL_POS:
+        return ()
+    if inflected and (pos[0] not in {"動詞", "形容詞"} or not kana_lemma):
         return ()
     dictionary, variants, spellings = _index()
     identity = (canonical, reading, pos)
@@ -124,11 +151,14 @@ def equivalent_spellings(surface, lemma, canonical, reading, pos):
         return ()
     # A card without reading/POS metadata must not become an alias of an
     # ambiguous spelling. Check all dictionary interpretations of each form.
-    candidates = candidates | {canonical, surface}
+    candidates = candidates | {canonical, lemma}
     safe_raw = {word for word in candidates if _safe_key(dictionary, spellings, word, identity)}
-    compatible = _compatible_spellings(dictionary, candidates, safe_raw, surface, pos)
+    if kana_lemma:
+        compatible = _kana_lemma_spellings(dictionary, spellings, canonical, safe_raw, lemma)
+    else:
+        compatible = _compatible_spellings(dictionary, candidates, safe_raw, surface, pos)
     safe = {normalize_key(word) for word in compatible}
-    return tuple(sorted(safe)) if len(safe) > 1 and normalize_key(surface) in safe else ()
+    return tuple(sorted(safe)) if len(safe) > 1 and normalize_key(lemma) in safe else ()
 
 
 def discard_unindexed_variant_aliases(units):
@@ -151,3 +181,4 @@ def discard_unindexed_variant_aliases(units):
             if has_alias and word in _variant_surfaces and not dictionary.lookup(word):
                 for part in units[first:last + 1]:
                     part.pop("equivalents", None)
+                    part.pop("equivalentReading", None)

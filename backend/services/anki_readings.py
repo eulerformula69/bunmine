@@ -56,12 +56,16 @@ def vocabulary_index(words, basic):
     return statuses, readings
 
 
-def has_dictionary_reading(unit):
-    return bool(unit.get("reading") and (unit["surface"] == unit.get("lemma") or unit["pos"][0] == "名詞"))
+def card_reading(unit, key=None):
+    if key in unit.get("equivalents", []) and unit.get("equivalentReading"):
+        return normalize_key(unit["equivalentReading"])
+    if unit.get("reading") and (unit["surface"] == unit.get("lemma") or unit["pos"][0] == "名詞"):
+        return normalize_key(unit["reading"])
+    return ""
 
 
 def resolve_status(unit, key, statuses, readings):
     choices = readings.get(key)
-    if choices and has_dictionary_reading(unit):
-        return choices.get(normalize_key(unit["reading"]))
+    if choices and (reading := card_reading(unit, key)):
+        return choices.get(reading)
     return statuses.get(key)

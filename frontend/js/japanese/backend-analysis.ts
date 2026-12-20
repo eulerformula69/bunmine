@@ -164,7 +164,7 @@ async function fetchBatch(missing: string[]): Promise<void> {
                 || token.start < end || token.end <= token.start || token.end > text.length
                 || text.slice(token.start, token.end) !== token.surface
                 || (token.pos != null && (!Array.isArray(token.pos) || token.pos.some((p: unknown) => typeof p !== "string")))
-                || [token.lemma, token.normalized, token.variant, token.reading, token.conjugation]
+                || [token.lemma, token.normalized, token.variant, token.reading, token.conjugation, token.equivalentReading]
                     .some(value => value != null && typeof value !== "string")
                 || (token.equivalents != null && (!Array.isArray(token.equivalents)
                     || token.equivalents.some(value => typeof value !== "string")))
