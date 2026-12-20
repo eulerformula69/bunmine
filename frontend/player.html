@@ -76,15 +76,11 @@
     </div>
 
 	<div class="control-cluster player-action-controls">
-      <button id="miningModeToggle" type="button" class="icon-btn" aria-pressed="false" data-i18n-title="miningMode" data-i18n-aria-label="miningMode" title="Mining mode" aria-label="Mining mode">★</button>
       <button id="updateLastCardBtn" type="button" data-i18n="updateLastCard">Update last card</button>
-	<div id="subtitleVisibilityControl" class="subtitle-visibility-control" role="group" aria-labelledby="subtitleVisibilityLabel">
-	  <span id="subtitleVisibilityLabel" class="subtitle-visibility-label" data-i18n="subtitleDisplay">Subtitles</span>
-	  <div class="subtitle-visibility-options">
-	    <button type="button" data-subtitle-visible="false" data-i18n="subtitlesOff">Off</button>
-	    <button type="button" data-subtitle-visible="true" data-i18n="subtitlesOn">On</button>
-	  </div>
-	</div>
+	<button id="subtitleVisibilityControl" type="button" aria-pressed="true">
+	  <span data-i18n="subtitleDisplay">Subtitles</span>
+	  <span id="subtitleVisibilityState" data-i18n="subtitlesOn">On</span>
+	</button>
 	<input type="checkbox" id="subtitlesVisible" class="hidden-input" checked>
 	<button id="fullscreenBtn" type="button" class="icon-btn" title="Fullscreen" aria-label="Fullscreen">
 	  ⛶
@@ -104,7 +100,6 @@
 </div>
 
     <div id="subtitleOverlay"></div>
-    <div id="miningRecommendationHint" class="mining-recommendation-hint hidden" role="status" aria-live="polite"></div>
     <div id="comprehensionLevelBadge" class="comprehension-level-badge hidden"></div>
     <img id="screenshotPreview" src="" alt="" hidden>
   </div>

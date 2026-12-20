@@ -36,9 +36,6 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #progress::-webkit-slider-runnable-track { height: 5px; background: var(--bm-border-strong); }
 #progress::-webkit-slider-thumb { background: var(--bm-accent); border-color: #e4e1ff; }
 .slider::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-accent); }
-.subtitle-visibility-control { border-radius: 10px; backdrop-filter: none; box-shadow: none; }
-#controls .subtitle-visibility-options button.is-selected,
-#controls .subtitle-visibility-options button.is-selected:hover { background: var(--bm-accent) !important; color: #161422; }
 #sidebar {
   width: 350px;
   min-width: 260px;
@@ -94,42 +91,3 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 }
 @media (prefers-reduced-transparency: reduce) { #controls { --control-surface: var(--bm-surface); --control-surface-hover: var(--bm-surface-selected); } }
 @media (prefers-reduced-motion: reduce) { #sidebar, .subtitle { transition: none; } }
-
-#miningModeToggle.active { color: #f6c453; border-color: rgba(246, 196, 83, 0.55); }
-#miningModeToggle[aria-busy="true"] { opacity: 0.65; }
-.mining-recommendation-hint {
-  position: absolute;
-  left: 50%;
-  top: 16px;
-  transform: translateX(-50%);
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(18, 20, 28, 0.9);
-  border: 1px solid rgba(246, 196, 83, 0.4);
-  color: #f4f6fb;
-  font-size: 13px;
-  backdrop-filter: blur(8px);
-  max-width: min(92vw, 720px);
-  box-sizing: border-box;
-  cursor: default;
-}
-.mining-recommendation-hint.hidden { display: none; }
-.mining-hint-label { color: #f4f6fb; font-weight: 600; white-space: nowrap; }
-.mining-hint-word { color: #f6c453; white-space: nowrap; }
-.mining-hint-meta { color: rgba(244, 246, 251, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mining-hint-btn {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.mining-hint-save { background: rgba(246, 196, 83, 0.2); border-color: rgba(246, 196, 83, 0.55); }
-.mining-hint-close { background: transparent; border: 0; color: rgba(244, 246, 251, 0.7); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }

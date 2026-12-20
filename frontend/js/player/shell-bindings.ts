@@ -46,13 +46,24 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     };
     videoContainer.addEventListener("click", (event) => {
         const target = event.target;
-        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, #miningRecommendationHint")) return;
+        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line")) return;
         if (video.paused) void playMedia(video); else video.pause();
     });
 
     bindSettingsModal();
 
     bindProgressSlider(video, progress);
+    const setControlsVisible = (visible: boolean) => {
+        controls.style.opacity = visible ? "1" : "0";
+        controls.style.pointerEvents = visible ? "auto" : "none";
+        videoContainer.classList.toggle("controls-visible", visible);
+    };
+    const updateControlsHeight = () => {
+        if (controls.offsetHeight) videoContainer.style.setProperty("--player-controls-height", `${controls.offsetHeight}px`);
+    };
+    updateControlsHeight();
+    new ResizeObserver(updateControlsHeight).observe(controls);
+    setControlsVisible(true);
     let cursorTimer: ReturnType<typeof setTimeout> | undefined;
     let pointerOverVideo = false;
     const showCursor = () => {
@@ -66,18 +77,16 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     };
     videoContainer.addEventListener("mousemove", (event) => {
         const target = event.target;
-        pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, #miningRecommendationHint"));
+        pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line"));
         scheduleCursorHide();
         const rect = videoContainer.getBoundingClientRect();
         const isBottom = event.clientY - rect.top >= rect.height - Math.max(120, controls.offsetHeight + 12);
-        controls.style.opacity = isBottom ? "1" : "0";
-        controls.style.pointerEvents = isBottom ? "auto" : "none";
+        setControlsVisible(isBottom);
     });
     const leaveVideo = () => {
         pointerOverVideo = false;
         showCursor();
-        controls.style.opacity = "0";
-        controls.style.pointerEvents = "none";
+        setControlsVisible(false);
     };
     videoContainer.addEventListener("mouseleave", leaveVideo);
     document.documentElement.addEventListener("mouseleave", leaveVideo);
@@ -88,8 +97,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     video.addEventListener("ended", showCursor);
 
     controls.addEventListener("focusin", () => {
-        controls.style.opacity = "1";
-        controls.style.pointerEvents = "auto";
+        setControlsVisible(true);
     });
 
     document.addEventListener("visibilitychange", () => {

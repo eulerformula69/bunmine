@@ -3,6 +3,7 @@ import { ToastType } from "../types/runtime-types.js";
 export interface ToastActionButton {
   label: string;
   onClick?: () => void | Promise<void>;
+  dismissOnClick?: boolean;
 }
 
 export function showToast(message: string, type: ToastType = "info", timeout = 3000): HTMLDivElement {
@@ -67,11 +68,12 @@ export function showActionToast(message: string, actions: ToastActionButton[] = 
       try {
         action.onClick?.();
       } finally {
-        toast.classList.add("mp-toast-removing");
-
-        setTimeout(() => {
-          toast.remove();
-        }, 180);
+        if (action.dismissOnClick !== false) {
+          toast.classList.add("mp-toast-removing");
+          setTimeout(() => {
+            toast.remove();
+          }, 180);
+        }
       }
     });
 

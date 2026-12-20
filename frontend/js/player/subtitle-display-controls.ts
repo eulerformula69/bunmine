@@ -3,6 +3,7 @@ import {
     normalizeSubtitleComprehensionMinimum
 } from "../subtitles/comprehension-level.js";
 import type { SubtitleComprehensionLevel } from "../subtitles/comprehension-level.js";
+import { t } from "../core/translate.js";
 
 const initializedControls = new WeakSet<Element>();
 
@@ -16,11 +17,14 @@ export function updateSubtitleDisplayControls(): void {
     const subtitlesVisible = visibilityInput?.checked !== false;
     document.body.classList.toggle("subtitles-hidden", !subtitlesVisible);
 
-    document.querySelectorAll<HTMLButtonElement>("[data-subtitle-visible]").forEach((button) => {
-        const selected = button.dataset.subtitleVisible === String(subtitlesVisible);
-        button.classList.toggle("is-selected", selected);
-        button.setAttribute("aria-pressed", String(selected));
-    });
+    const visibilityControl = document.getElementById("subtitleVisibilityControl");
+    const visibilityState = document.getElementById("subtitleVisibilityState");
+    visibilityControl?.setAttribute("aria-pressed", String(subtitlesVisible));
+    if (visibilityState) {
+        const key = subtitlesVisible ? "subtitlesOn" : "subtitlesOff";
+        visibilityState.dataset.i18n = key;
+        visibilityState.textContent = t(key);
+    }
 
     const thresholdInput = document.getElementById("subtitleComprehensionMinimum") as HTMLInputElement | null;
     const threshold = normalizeSubtitleComprehensionMinimum(
@@ -41,10 +45,8 @@ export function initSubtitleDisplayControls(): void {
     const visibilityControl = document.getElementById("subtitleVisibilityControl");
     if (visibilityInput && visibilityControl && !initializedControls.has(visibilityControl)) {
         initializedControls.add(visibilityControl);
-        visibilityControl.addEventListener("click", (event) => {
-            const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-subtitle-visible]");
-            if (!button) return;
-            visibilityInput.checked = button.dataset.subtitleVisible === "true";
+        visibilityControl.addEventListener("click", () => {
+            visibilityInput.checked = !visibilityInput.checked;
             updateSubtitleDisplayControls();
             dispatchControlChange(visibilityInput);
         });

@@ -67,15 +67,6 @@ export function createCandidatePanel(options: {
     tabs.append(subtitleTab, candidateTab);
     options.sidebar.querySelector(".subtitle-sidebar-header")!.after(tabs);
     options.sidebar.append(panel);
-    const counter = document.createElement("button");
-    counter.type = "button";
-    counter.id = "candidateCount";
-    counter.title = t("candidateOpen");
-    document.getElementById("toggleSubs")?.after(counter);
-    counter.onclick = () => {
-        if (options.sidebar.classList.contains("hidden")) document.getElementById("toggleSubs")?.click();
-        showCandidates(true);
-    };
     let candidates: MiningCandidate[] = [];
     let active: MiningCandidate | undefined;
     let selecting = false;
@@ -105,12 +96,10 @@ export function createCandidatePanel(options: {
     function render(): void {
         subtitleTab.textContent = t("subtitlesPanelTitle");
         panel.setAttribute("aria-label", t("candidateTitle"));
-        counter.title = t("candidateOpen");
         manual.textContent = t("candidateManualAdd");
         actions.setAttribute("aria-busy", String(adding || skipping));
         skip.textContent = t("candidateSkip");
         candidateTab.textContent = `${t("candidateTitle")} · ${candidates.length}`;
-        counter.textContent = `${t("candidateTitle")}: ${candidates.length}`;
         const listScroll = list.scrollTop;
         list.replaceChildren();
         list.dataset.empty = String(!candidates.length);

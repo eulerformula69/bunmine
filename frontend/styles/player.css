@@ -66,7 +66,7 @@ video {
   color: white;
   -webkit-text-stroke: 8px black;
   paint-order: stroke fill;
-  pointer-events: auto;
+  pointer-events: none;
   user-select: auto;
 }
 
@@ -74,6 +74,7 @@ video {
   display: table;
   margin: 0 auto 0.12em;
   cursor: pointer;
+  pointer-events: auto;
   max-width: 94%;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -118,6 +119,10 @@ video {
   bottom: 4%;
   display: flex;
   flex-direction: column-reverse;
+}
+
+#videoContainer.controls-visible .subtitle-overlay-region-bottom {
+  bottom: max(4%, var(--player-controls-height, 120px));
 }
 
 .subtitle-overlay-region-top {
@@ -237,6 +242,7 @@ body.subtitles-hidden #comprehensionLevelBadge {
   --control-text: rgba(255, 255, 255, 0.88);
 
   position: absolute;
+  z-index: 6;
   bottom: 0;
   left: 0;
   width: 100%;
@@ -345,62 +351,17 @@ body.subtitles-hidden #comprehensionLevelBadge {
   font-size: 12px;
 }
 
-.subtitle-visibility-control {
+#controls #subtitleVisibilityControl {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: var(--control-height);
-  padding: 0 3px 0 9px;
-  box-sizing: border-box;
-  border: 1px solid var(--control-border);
-  border-radius: 7px;
-  background: var(--control-surface);
-  backdrop-filter: blur(12px) saturate(135%);
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.24);
+  gap: 6px;
 }
 
-.subtitle-visibility-label {
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+#subtitleVisibilityState { color: var(--bm-muted); }
+#subtitleVisibilityControl[aria-pressed="true"] #subtitleVisibilityState {
+  color: var(--bm-accent-text);
 }
 
-.subtitle-visibility-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-#controls .subtitle-visibility-options button {
-  min-width: 38px;
-  height: 22px;
-  min-height: 22px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.62);
-  box-shadow: none;
-  backdrop-filter: none;
-  transition: background-color 120ms ease-out, color 120ms ease-out, transform 80ms ease-out;
-}
-
-#controls .subtitle-visibility-options button:hover {
-  background: rgba(255, 255, 255, 0.09) !important;
-}
-
-#controls .subtitle-visibility-options button.is-selected,
-#controls .subtitle-visibility-options button.is-selected:hover {
-  background: #7430a8 !important;
-  color: #ffffff;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28);
-}
-
-#controls .subtitle-visibility-options button:active,
 .comprehension-threshold-control button:active {
   transform: scale(0.96);
 }
@@ -928,8 +889,7 @@ body[data-subtitle-depth-drag-kind="forward"]
   }
 
   #controls button,
-  #controls select,
-  .subtitle-visibility-control {
+  #controls select {
     background: #18131b;
     backdrop-filter: none;
   }
@@ -946,8 +906,7 @@ body[data-subtitle-depth-drag-kind="forward"]
   }
 
   #controls button,
-  #controls select,
-  .subtitle-visibility-control {
+  #controls select {
     border-color: rgba(255, 255, 255, 0.62);
   }
 }
@@ -972,7 +931,6 @@ body[data-subtitle-depth-drag-kind="forward"]
 #controls button { box-shadow:none; backdrop-filter:none; border-radius:8px; }
 #controls button:focus-visible { outline:2px solid var(--bm-accent, #b49ade); outline-offset:2px; }
 #controls svg { width:18px; height:18px; flex-shrink:0; }
-.subtitle-visibility-control { box-shadow:none; backdrop-filter:none; }
 .subtitle .time-container { display:flex; justify-content:space-between; gap:16px; margin-bottom:8px; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; color:var(--bm-muted, #b3a8c2); }
 .subtitle.active { background:var(--bm-surface-selected, #332644); }
 .subtitle.active::before { background:var(--bm-accent, #b49ade); }

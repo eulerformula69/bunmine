@@ -86,7 +86,7 @@ function showCandidateReviewStatus(message: string): void {
                 candidateReviewToast = null;
             }
         }], "info", 0);
-        candidateReviewToast.classList.add("candidate-waiting-toast");
+        candidateReviewToast.classList.add("mp-toast-action-inline");
         return;
     }
     candidateReviewToast = showToast(message, "info", 0);

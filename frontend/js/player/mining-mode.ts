@@ -5,7 +5,7 @@ import { t } from "../core/translate.js";
 import { captureCandidate } from "./candidate-bindings.js";
 import { writeMachineSettings } from "../core/machine-settings.js";
 import { reportError } from "./toast.js";
-import { showToast } from "./ui.js";
+import { showActionToast, showToast } from "./ui.js";
 
 export interface PlayerMiningRecommendation {
     id: string;
@@ -78,45 +78,28 @@ export function createMiningModeController() {
     const source = () => state.currentLibraryEpisodeId && state.currentLibrarySubtitleFileId
         ? `${state.currentLibraryEpisodeId}:${state.currentLibrarySubtitleFileId}` : "";
 
-    const toggleBtn = document.getElementById("miningModeToggle") as HTMLButtonElement | null;
     const settingsCheckbox = document.getElementById("miningHintsEnabled") as HTMLInputElement | null;
-    const hintBox = document.getElementById("miningRecommendationHint") as HTMLElement | null;
+    let hintBox: HTMLDivElement | null = null;
 
     const hideHint = () => {
-        if (hintBox) {
-            hintBox.classList.add("hidden");
-            hintBox.replaceChildren();
-        }
+        hintBox?.remove();
+        hintBox = null;
         activeRecId = null;
     };
 
     const renderHint = (rec: PlayerMiningRecommendation) => {
-        if (!hintBox) return;
+        hideHint();
         activeRecId = rec.id;
-        hintBox.replaceChildren();
-
-        const label = document.createElement("span");
-        label.className = "mining-hint-label";
-        label.textContent = t("miningHintTitle");
-
-        const wordEl = document.createElement("strong");
-        wordEl.className = "mining-hint-word";
-        wordEl.textContent = rec.reading && rec.reading !== rec.word
+        const word = rec.reading && rec.reading !== rec.word
             ? `${rec.word} (${rec.reading})`
             : rec.word;
 
         const reasonText = rec.reasons.slice(0, 2).map(formatReason);
         reasonText.push(`${rec.seriesCount}×`);
         reasonText.push(`${Math.round(rec.score)}/100`);
-        const metaEl = document.createElement("span");
-        metaEl.className = "mining-hint-meta";
-        metaEl.textContent = reasonText.join(" · ");
+        const message = [t("miningHintTitle"), word, ...reasonText].join(" · ");
 
-        const saveBtn = document.createElement("button");
-        saveBtn.type = "button";
-        saveBtn.className = "mining-hint-btn mining-hint-save";
-        saveBtn.textContent = t("miningSave");
-        saveBtn.addEventListener("click", () => {
+        const save = () => {
             if (source() !== loadedSource) return;
             const savingSource = loadedSource;
             const cueTolerance = 0.06;
@@ -137,28 +120,17 @@ export function createMiningModeController() {
                     if (activeRecId === rec.id) hideHint();
                 })
                 .catch((error) => { saveBtn.disabled = false; reportError(error); });
-        });
-
-        const nextBtn = document.createElement("button");
-        nextBtn.type = "button";
-        nextBtn.className = "mining-hint-btn";
-        nextBtn.textContent = t("miningNext");
-        nextBtn.addEventListener("click", () => {
-            jumpToNext();
-        });
-
-        const closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.className = "mining-hint-close";
-        closeBtn.setAttribute("aria-label", t("close"));
-        closeBtn.textContent = "×";
-        closeBtn.addEventListener("click", () => {
-            dismissedRangeId = rec.id;
-            hideHint();
-        });
-
-        hintBox.append(label, wordEl, metaEl, saveBtn, nextBtn, closeBtn);
-        hintBox.classList.remove("hidden");
+        };
+        hintBox = showActionToast(message, [
+            {label: t("miningSave"), onClick: save, dismissOnClick: false},
+            {label: t("miningNext"), onClick: jumpToNext, dismissOnClick: false},
+            {label: t("close"), onClick: () => { dismissedRangeId = rec.id; hideHint(); }, dismissOnClick: false}
+        ]);
+        hintBox.id = "miningRecommendationHint";
+        hintBox.classList.add("mp-toast-action-inline");
+        hintBox.setAttribute("role", "status");
+        hintBox.setAttribute("aria-live", "polite");
+        const saveBtn = hintBox.querySelector<HTMLButtonElement>(".mp-toast-action-button")!;
     };
 
     const available = () => recommendations.filter((r) => !savedTargets.has(r.targetId));
@@ -192,7 +164,6 @@ export function createMiningModeController() {
         const controller = new AbortController();
         loading = controller;
         loadingSource = key;
-        toggleBtn?.setAttribute("aria-busy", "true");
         try {
             const { response, data } = await apiJson<PlayerRecommendationsResponse>(
                 `/library/episodes/${encodeURIComponent(epId!)}/mining-recommendations`,
@@ -212,7 +183,6 @@ export function createMiningModeController() {
         } finally {
             if (loading === controller) {
                 loading = undefined;
-                toggleBtn?.removeAttribute("aria-busy");
             }
         }
     };
@@ -237,14 +207,11 @@ export function createMiningModeController() {
 
     const setEnabled = (next: boolean, options: { silent?: boolean; persist?: boolean } = {}) => {
         enabled = next;
-        toggleBtn?.setAttribute("aria-pressed", String(enabled));
-        toggleBtn?.classList.toggle("active", enabled);
         if (settingsCheckbox) settingsCheckbox.checked = enabled;
         if (options.persist) writeMachineSettings({ miningHintsEnabled: enabled });
         if (!enabled) {
             loading?.abort();
             loading = undefined;
-            toggleBtn?.removeAttribute("aria-busy");
             loadedSource = "";
             recommendations = [];
             dismissedRangeId = null;
@@ -261,9 +228,7 @@ export function createMiningModeController() {
         setEnabled(settingsCheckbox.checked, { silent: true });
     };
 
-    toggleBtn?.addEventListener("click", () => setEnabled(!enabled, { persist: true }));
     settingsCheckbox?.addEventListener("change", () => setEnabled(settingsCheckbox.checked, { silent: true, persist: true }));
-    hintBox?.addEventListener("click", event => event.stopPropagation());
     video.addEventListener("timeupdate", onTimeUpdate);
     video.addEventListener("loadedmetadata", onTimeUpdate);
     document.addEventListener("subtitle-track-changed", () => {
@@ -274,7 +239,6 @@ export function createMiningModeController() {
             failedSource = "";
             recommendations = [];
             dismissedRangeId = null;
-            toggleBtn?.removeAttribute("aria-busy");
             hideHint();
             return;
         }

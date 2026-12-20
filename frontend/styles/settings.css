@@ -247,7 +247,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   #controls button,
-  #controls .subtitle-visibility-options button,
   .comprehension-threshold-control button {
     transition: none;
   }

@@ -83,7 +83,7 @@
   transform: scale(0.96);
 }
 
-.candidate-waiting-toast {
+.mp-toast-action-inline {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -91,21 +91,24 @@
   text-align: left;
 }
 
-.candidate-waiting-toast .mp-toast-action-message {
+.mp-toast-action-inline .mp-toast-action-message {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.candidate-waiting-toast .mp-toast-action-buttons {
+.mp-toast-action-inline .mp-toast-action-buttons {
   flex: 0 0 auto;
   margin-top: 0;
 }
 
 @media (max-width: 560px) {
-  .candidate-waiting-toast {
+  .mp-toast-action-inline {
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
   }
+  .mp-toast-action-inline .mp-toast-action-buttons { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

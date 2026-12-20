@@ -116,7 +116,7 @@ export function collectSettings(): PlayerSettings {
     if (!getSettingsInput("volume")) delete settings.playerVolume;
     if (!document.getElementById("sidebar")) delete settings.sidebarWidth;
     if (!getSettingsInput("subtitlesVisible")) delete settings.subtitlesVisible;
-    if (!document.getElementById("miningModeToggle")) delete settings.miningHintsEnabled;
+    if (!document.getElementById("video")) delete settings.miningHintsEnabled;
     return settings;
 }
 

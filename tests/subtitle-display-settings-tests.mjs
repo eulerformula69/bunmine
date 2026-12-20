@@ -22,14 +22,16 @@ assert.equal(element("subtitlesVisible").checked, true);
 assert.equal(element("subtitleAnnotationsVisible").checked, true);
 assert.equal(element("subtitleComprehensionMinimum").value, "i+1");
 assert.equal(element("subtitleComprehensionCountKana").checked, false);
-assert.equal(document.querySelector('[data-subtitle-visible="true"]').getAttribute("aria-pressed"), "true");
+assert.equal(element("subtitleVisibilityControl").getAttribute("aria-pressed"), "true");
+assert.equal(element("subtitleVisibilityState").textContent, "On");
 assert.equal(document.querySelector('[data-comprehension-minimum="i+1"]').getAttribute("aria-pressed"), "true");
 assert.equal(comprehension.shouldShowSubtitleForComprehensionLevel("i+0"), false);
 assert.equal(comprehension.shouldShowSubtitleForComprehensionLevel("i+1"), true);
 
-document.querySelector('[data-subtitle-visible="false"]').click();
+element("subtitleVisibilityControl").click();
 assert.equal(element("subtitlesVisible").checked, false);
 assert.equal(document.body.classList.contains("subtitles-hidden"), true);
+assert.equal(element("subtitleVisibilityState").textContent, "Off");
 
 document.querySelector('[data-comprehension-minimum="i+3"]').click();
 assert.equal(element("subtitleComprehensionMinimum").value, "i+3");

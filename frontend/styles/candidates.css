@@ -32,14 +32,6 @@
     transform: scale(0.97);
 }
 #candidatePanel button:disabled { opacity: 0.5; cursor: default; }
-#candidateCount {
-    padding: 0 9px;
-    border: 1px solid var(--control-border);
-    border-radius: 8px;
-    background: var(--control-surface);
-    color: var(--control-text);
-    font-size: 12px;
-}
 .candidate-tabs button[aria-selected="true"],
 .candidate-tabs button[aria-selected="true"]:hover {
     background: var(--bm-surface-selected, #332644);
