@@ -54,18 +54,14 @@ librarySortSelect.addEventListener("change", () => {
 
 const toolNavigation = document.querySelector<HTMLElement>(".tools-navigation");
 let selectedTool = "coverage";
-let selectedVocabulary = "coverage";
 try {
     const saved = localStorage.getItem("bunmine.library.selectedTool");
-    if (saved === "coverage" || saved === "preparation") selectedTool = selectedVocabulary = saved;
+    if (saved === "coverage" || saved === "preparation") selectedTool = saved;
     else if (saved) selectedTool = "catalog";
 } catch { /* Storage is optional. */ }
 function selectTool(tool: string, notify = true) {
     selectedTool = tool;
-    if (tool !== "catalog") selectedVocabulary = tool;
-    document.querySelector<HTMLElement>(".vocabulary-tool-tabs")?.classList.toggle("hidden", tool === "catalog");
-    document.getElementById("tool-nav-vocabulary")?.setAttribute("aria-pressed", String(tool !== "catalog"));
-    document.querySelectorAll<HTMLButtonElement>(".tools-navigation [data-tool], .vocabulary-tool-tabs [data-tool]").forEach(button => {
+    document.querySelectorAll<HTMLButtonElement>(".tools-navigation [data-tool]").forEach(button => {
         button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
     });
     document.querySelectorAll<HTMLElement>("[data-tool-panel]").forEach(panel => {
@@ -75,11 +71,6 @@ function selectTool(tool: string, notify = true) {
     if (notify) document.dispatchEvent(new Event(tool === "coverage" ? "coverage-tools-opened" : tool === "preparation" ? "preparation-tools-opened" : "other-tool-opened"));
 }
 toolNavigation?.addEventListener("click", event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
-    if (button?.dataset.tool) selectTool(button.dataset.tool);
-});
-document.getElementById("tool-nav-vocabulary")?.addEventListener("click", () => selectTool(selectedVocabulary));
-document.querySelector(".vocabulary-tool-tabs")?.addEventListener("click", event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
     if (button?.dataset.tool) selectTool(button.dataset.tool);
 });

@@ -18,8 +18,8 @@ export function bindVocabularyPreparation() {
     if (!status) return;
     const jobProgress = byId<HTMLProgressElement>("preparationJobProgress");
     const results = byId("preparationResults"), body = byId("preparationRows"), details = byId("preparationDetails");
-    const start = byId<HTMLInputElement>("preparationStart"), count = byId<HTMLInputElement>("preparationCount");
-    const sort = byId<HTMLSelectElement>("preparationSort"), minimum = byId<HTMLInputElement>("preparationMinimum");
+    const start = byId<HTMLInputElement>("preparationStart"), end = byId<HTMLInputElement>("preparationEnd");
+    const minimum = byId<HTMLInputElement>("preparationMinimum");
     const loadButton = byId<HTMLButtonElement>("preparationLoad"), preview = byId<HTMLButtonElement>("preparationPreview");
     const refresh = byId<HTMLButtonElement>("preparationRefresh");
     const simulate = byId<HTMLButtonElement>("preparationSimulate"), selection = byId("preparationSelection");
@@ -31,6 +31,11 @@ export function bindVocabularyPreparation() {
     const detailsClose = byId<HTMLButtonElement>("preparationDetailsClose");
     let report: Report | undefined, active: AbortController | undefined, plan: SavedPlan | undefined;
     let selected = new Set<string>();
+    let sort = "frequency";
+    const sortButtons = document.querySelectorAll<HTMLButtonElement>("[data-preparation-sort]");
+    function readScope(): Scope {
+        return {start: Number(start.value), count: end.value ? Number(end.value) - Number(start.value) + 1 : 0};
+    }
     let scope: Scope = {start: 1, count: 0};
     let detailsMode: "simulate" | "preview" | "apply" | undefined;
     let lastPreviewId: string | undefined;
@@ -50,6 +55,7 @@ export function bindVocabularyPreparation() {
     }
     let addonCheck: AbortController | undefined;
     function setAnkiStatus(key: "preparationAnkiUnchecked" | "preparationAnkiReady" | "preparationAnkiUnavailable" | "preparationAddonChecking" | "preparationAddonDisconnected", state: string) {
+        ankiStatus.dataset.i18n = key;
         ankiStatus.textContent = lt(key);
         ankiStatus.dataset.state = state;
     }
@@ -83,8 +89,8 @@ export function bindVocabularyPreparation() {
     const rangeKey = () => `bunmine.preparation.range.${currentOpenedSeriesState.value?.id}`;
     const planKey = () => `bunmine.preparation.plan.${currentOpenedSeriesState.value?.id}`;
     const visible = () => (report?.rows || []).filter(row => row.count >= Number(minimum.value)).sort((a, b) => {
-        if (sort.value === "episodes") return b.episodes.length - a.episodes.length || b.count - a.count;
-        if (sort.value === "first") return a.firstOrder - b.firstOrder || a.firstStart - b.firstStart;
+        if (sort === "episodes") return b.episodes.length - a.episodes.length || b.count - a.count;
+        if (sort === "first") return a.firstOrder - b.firstOrder || a.firstStart - b.firstStart;
         return b.count - a.count || b.episodes.length - a.episodes.length;
     });
     const selectedRows = () => visible().filter(row => selected.has(row.id));
@@ -100,9 +106,9 @@ export function bindVocabularyPreparation() {
         progress.max = Math.max(1, tracked.total);
         progress.value = tracked.learned;
         progressText.textContent = `${tracked.learned} / ${tracked.total}`;
-        selection.textContent = `${lt("preparationSelected")} ${rows.length} · ${lt("preparationCachedCards")} ${cardCount}`;
+        selection.textContent = `${lt("preparationSelected")} ${rows.length}`;
         if (plan && report) {
-            selection.textContent += ` · ${lt("preparationRemaining")} ${tracked.remaining}/${tracked.total} · ${lt("preparationLearned")} ${tracked.learned}/${tracked.total}`;
+            selection.textContent += ` · ${lt("preparationRemaining")} ${tracked.remaining}/${tracked.total}`;
         }
         planStatus.textContent = unchanged ? lt("preparationSavedLocally") : "";
         preview.disabled = Boolean(active) || !rows.length || Boolean(report?.stale);
@@ -111,6 +117,10 @@ export function bindVocabularyPreparation() {
         if (invalidateDetails) hideDetails();
     }
     function render() {
+        sortButtons.forEach(button => {
+            const activeSort = button.dataset.preparationSort === sort;
+            button.closest("th")?.setAttribute("aria-sort", activeSort ? (sort === "first" ? "ascending" : "descending") : "none");
+        });
         body.replaceChildren();
         const rows = visible();
         const visibleIds = new Set(rows.map(row => row.id));
@@ -130,11 +140,15 @@ export function bindVocabularyPreparation() {
                 const example = document.createElement("details"), label = document.createElement("summary");
                 example.className = "preparation-example";
                 label.textContent = lt("preparationExample");
+                tr.classList.add("preparation-expandable");
                 const exampleText = document.createElement("div"); exampleText.className = "preparation-example-text"; exampleText.textContent = row.example;
                 example.append(label, exampleText); word.append(example);
+                tr.addEventListener("click", event => {
+                    if (!(event.target as HTMLElement).closest("input, details, button, a")) example.open = !example.open;
+                });
             }
             const deckCell = tr.insertCell(), deck = document.createElement("span");
-            deck.className = "preparation-deck"; deck.textContent = row.deck; deck.title = row.deck;
+            deck.className = "preparation-deck"; deck.textContent = row.deck.split("::").pop() || row.deck; deck.title = row.deck;
             deckCell.append(deck);
             for (const value of [row.count, row.episodes.length, row.firstEpisode]) tr.insertCell().textContent = String(value);
             body.append(tr);
@@ -153,21 +167,30 @@ export function bindVocabularyPreparation() {
         try { plan = JSON.parse(localStorage.getItem(planKey()) || "null") || undefined; } catch { /* storage unavailable */ }
         let lastRange: Scope | undefined;
         try { lastRange = JSON.parse(localStorage.getItem(rangeKey()) || "null") || undefined; } catch { /* optional storage */ }
-        start.value = String(lastRange?.start ?? plan?.scope.start ?? 1); count.value = String(lastRange?.count ?? plan?.scope.count ?? 0); daily.value = String(plan?.daily ?? 10);
-        scope = {start: Number(start.value), count: Number(count.value)};
+        scope = lastRange ?? plan?.scope ?? {start: 1, count: 0};
+        start.value = String(scope.start);
+        end.min = start.value;
+        end.value = scope.count ? String(scope.start + scope.count - 1) : "";
+        const series = currentOpenedSeriesState.value;
+        const totalEpisodes = series?.totalEpisodes || series?.episodesCount;
+        if (totalEpisodes) delete end.dataset.i18nPlaceholder;
+        else end.dataset.i18nPlaceholder = "preparationAll";
+        end.placeholder = String(totalEpisodes || lt("preparationAll"));
+        daily.value = String(plan?.daily ?? 10);
         savedSelectionSignature = plan ? JSON.stringify({scope: plan.scope, selected: [...plan.selected].sort(), daily: plan.daily}) : "";
         if (document.getElementById("toolsTab") && !document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-preparation")?.classList.contains("hidden")) openPreparation();
     }
     async function run(operation: string, previewJobId?: string) {
         const series = currentOpenedSeriesState.value;
-        if (!series || !start.reportValidity() || !count.reportValidity()) return;
+        end.min = start.value;
+        if (!series || !start.reportValidity() || !end.reportValidity()) return;
         if (operation === "apply" && (!previewJobId || previewJobId !== lastPreviewId || detailsMode !== "preview" || active || !report || report.stale || !selectedRows().length)) return;
         active?.abort(); const controller = new AbortController(); active = controller;
         if (operation === "report" || operation === "refresh" || operation === "preview") hideDetails();
         if (operation === "preview") addonCheck?.abort();
         const signal = controller.signal;
         if (operation === "report" || operation === "refresh") {
-            scope = {start: Number(start.value), count: Number(count.value)};
+            scope = readScope();
             report = undefined; results.classList.add("hidden"); hideDetails();
         }
         const payload = {...scope, revision: report?.revision, previewJobId, selected: operation === "report" || operation === "refresh" ? plan?.selected || [] : selectedRows().map(row => row.id)};
@@ -293,13 +316,29 @@ export function bindVocabularyPreparation() {
         }
     }
     document.addEventListener("preparation-tools-opened", openPreparation);
-    start.addEventListener("change", () => { active?.abort(); jobProgress.classList.add("hidden"); status.textContent = ""; report = undefined; results.classList.add("hidden"); hideDetails(); loadButton.disabled = false; refresh.disabled = false; });
-    count.addEventListener("change", () => { active?.abort(); jobProgress.classList.add("hidden"); status.textContent = ""; report = undefined; results.classList.add("hidden"); hideDetails(); loadButton.disabled = false; refresh.disabled = false; });
+    function invalidateScope() {
+        end.min = start.value;
+        active?.abort();
+        active = undefined;
+        jobProgress.classList.add("hidden");
+        status.textContent = "";
+        report = undefined;
+        results.classList.add("hidden");
+        hideDetails();
+        loadButton.disabled = false;
+        refresh.disabled = false;
+    }
+    start.addEventListener("change", invalidateScope);
+    end.addEventListener("change", invalidateScope);
     loadButton.addEventListener("click", () => void run("report"));
     refresh.addEventListener("click", () => void run("refresh"));
     preview.addEventListener("click", () => void run("preview"));
     simulate.addEventListener("click", () => void run("simulate"));
-    sort.addEventListener("change", render); minimum.addEventListener("change", render);
+    sortButtons.forEach(button => button.addEventListener("click", () => {
+        sort = button.dataset.preparationSort || "frequency";
+        render();
+    }));
+    minimum.addEventListener("change", render);
     daily.addEventListener("input", () => updateSelection());
     detailsClose.addEventListener("click", hideDetails);
     document.querySelectorAll<HTMLButtonElement>("[data-preparation-select]").forEach(button => button.addEventListener("click", () => {

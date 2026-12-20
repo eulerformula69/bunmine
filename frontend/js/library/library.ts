@@ -35,6 +35,12 @@ export function applyLibraryLanguage(language = loadLibraryLanguage()) {
         const key = element.dataset.i18n;
         if (key && isTranslationKey(key)) element.textContent = lt(key);
     });
+    for (const attribute of ["aria-label", "title"]) {
+        document.querySelectorAll<HTMLElement>(`[data-i18n-${attribute}]`).forEach(element => {
+            const key = element.getAttribute(`data-i18n-${attribute}`);
+            if (key) element.setAttribute(attribute, lt(key as Parameters<typeof lt>[0]));
+        });
+    }
     document.querySelectorAll<HTMLInputElement>("[data-i18n-placeholder]").forEach((element) => {
         const key = element.dataset.i18nPlaceholder || "";
         if (isTranslationKey(key)) element.placeholder = lt(key);
