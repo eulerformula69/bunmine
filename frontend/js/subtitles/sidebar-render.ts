@@ -164,9 +164,18 @@ export function renderSubtitles() {
     if (!list) return;
 
     const annotationsVisible = areSubtitleAnnotationsVisible();
-    if (renderedSubtitleSourceState.value === state.subtitles && renderedSubtitleDelayState.value === state.globalSubDelay &&
+    if (renderedSubtitleSourceState.value === state.subtitles &&
         renderedSubtitleAnnotationsVisibleState.value === annotationsVisible &&
         renderedSubtitleListState.value === list && state.subtitleElements.length === state.subtitles.length) {
+        if (renderedSubtitleDelayState.value !== state.globalSubDelay) {
+            for (const { div, sub } of state.subtitleElements) {
+                const times = div.firstElementChild;
+                if (!times?.firstElementChild || !times.lastElementChild) continue;
+                times.firstElementChild.textContent = formatTime(sub.start + state.globalSubDelay);
+                times.lastElementChild.textContent = formatTime(sub.end + state.globalSubDelay);
+            }
+            renderedSubtitleDelayState.value = state.globalSubDelay;
+        }
         refreshSubtitleRows();
         return;
     }

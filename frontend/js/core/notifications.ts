@@ -24,10 +24,10 @@ export function showToast(message: string, type: ToastType = "info", timeout = 3
   container.appendChild(toast);
 
   if (timeout > 0) {
-    setTimeout(() => {
+    window.setTimeout(() => {
       toast.classList.add("mp-toast-removing");
 
-      setTimeout(() => {
+      window.setTimeout(() => {
         toast.remove();
       }, 180);
     }, timeout);
@@ -70,7 +70,7 @@ export function showActionToast(message: string, actions: ToastActionButton[] = 
       } finally {
         if (action.dismissOnClick !== false) {
           toast.classList.add("mp-toast-removing");
-          setTimeout(() => {
+          window.setTimeout(() => {
             toast.remove();
           }, 180);
         }
@@ -85,10 +85,10 @@ export function showActionToast(message: string, actions: ToastActionButton[] = 
   container.appendChild(toast);
 
   if (timeout > 0) {
-    setTimeout(() => {
+    window.setTimeout(() => {
       toast.classList.add("mp-toast-removing");
 
-      setTimeout(() => {
+      window.setTimeout(() => {
         toast.remove();
       }, 180);
     }, timeout);

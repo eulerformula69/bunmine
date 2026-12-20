@@ -1,7 +1,17 @@
+import { performance } from "node:perf_hooks";
+const profiling = process.env.BUNMINE_PROFILE_TESTS === "1";
+let checkpoint = performance.now();
+function mark(label) {
+    if (!profiling) return;
+    const now = performance.now();
+    console.log(`[profile] ${label}: ${(now - checkpoint).toFixed(1)} ms`);
+    checkpoint = now;
+}
 import assert from 'node:assert/strict';
 import {installDom} from './dom-environment.mjs';
 
 const dom = installDom('library');
+mark("DOM setup");
 const calls = [];
 globalThis.fetch = async (url, options = {}) => {
     calls.push({url: String(url), options});
@@ -18,6 +28,7 @@ const signal = new AbortController().signal;
 await api.librarySelectEpisodeSubtitle(12, {filename: 'test.srt'}, signal);
 assert.equal(calls.at(-1).options.signal, signal);
 assert.deepEqual(JSON.parse(calls.at(-1).options.body), {filename: 'test.srt'});
+mark("API contract");
 await import('../dist/esm/library/library-bindings.js');
 const scan = document.getElementById('scanLibraryBtn');
 scan.click();
@@ -31,6 +42,7 @@ assert.equal(scans.length, 1);
 assert.equal(scans[0].options.method, 'POST');
 assert.ok(calls.some(call => call.url.endsWith('/library/jobs/scan-1')));
 assert.ok(calls.filter(call => call.url.endsWith('/library/series')).length >= 2);
+mark("Initial scan and bindings");
 const state = await import('../dist/esm/library/library-state.js');
 state.librarySeriesState.value = [
     {id: 1, title: 'Zebra', episodesCount: 10, completedEpisodes: 2},
@@ -56,6 +68,7 @@ for (const language of ['ru', 'ja', 'en']) {
     assert.equal(sortSelect.options.length, 5);
     assert.equal(sortSelect.value, 'progress');
 }
+mark("Catalog sorting and language");
 const episodesTab = document.getElementById('episodesTabButton');
 const filesTab = document.getElementById('filesTabButton');
 const toolsTab = document.getElementById('toolsTabButton');
@@ -73,6 +86,7 @@ filesTab.click();
 assert.equal(filesTab.tabIndex, 0);
 assert.equal(episodesTab.tabIndex, -1);
 assert.equal(filesTab.getAttribute('aria-selected'), 'true');
+mark("Tab navigation");
 const libraryView = await import('../dist/esm/library/library.js');
 document.querySelector('[data-filter="all"]').click();
 sortSelect.value = 'last-watched';
@@ -114,6 +128,7 @@ assert.deepEqual([...document.querySelectorAll('.series-card h3')].map(el => el.
 sortSelect.value = 'last-watched';
 sortSelect.dispatchEvent(new Event('change', {bubbles: true}));
 
+mark("Fixed ordering");
 let ignored = false;
 let rejectIgnore = false;
 let ignoreRequests = 0;
@@ -169,6 +184,7 @@ const episode = {id: 1, title: 'Episode 1', hasVideo: true, currentTimeSeconds: 
 assert.equal(libraryView.renderEpisodeRow(episode).querySelector('.episode-main p').textContent.includes('/ 0m'), false,
     'Unknown duration must not look like a zero-minute episode');
 assert.ok(libraryView.renderEpisodeRow({...episode, durationSeconds: 600}).querySelector('.episode-main p').textContent.includes('2m / 10m'));
+mark("Ignore and restore episode");
 let hasSubtitle = true;
 globalThis.fetch = async (url) => {
     const path = String(url);
@@ -191,6 +207,7 @@ for (let run = 0; run < 2; run += 1) {
     assert.equal(state.currentOpenedEpisodesState.value[0].hasSubtitle, false);
     assert.equal(document.querySelector('.subtitle-filename').textContent.includes('Show.srt'), false);
 }
+mark("Repeated scans");
 const navigation = {href: ''};
 const nextEpisodeUrl = '/player?serialID=24&episodeId=11';
 Object.defineProperty(globalThis, 'location', {configurable: true, value: navigation});
@@ -216,4 +233,7 @@ for (const completedEpisodes of [0, 1]) {
     }
     assert.equal(navigation.href, nextEpisodeUrl, 'The playback button opens the next episode even without saved time');
 }
+mark("Playback navigation");
 dom.window.close();
+mark("DOM teardown");
+if (profiling) process.once("beforeExit", () => mark("Event loop drain"));

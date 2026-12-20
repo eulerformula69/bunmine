@@ -1,8 +1,15 @@
 """Dictionary-backed spelling equivalents, disambiguated by reading and POS."""
+import json
+import logging
+import os
 import re
+import tempfile
 import unicodedata
 from collections import defaultdict
+from contextlib import suppress
 from functools import lru_cache
+from hashlib import file_digest, sha256
+from importlib.metadata import version
 from itertools import pairwise
 from pathlib import Path
 from threading import Lock
@@ -37,24 +44,84 @@ def _identity(morpheme):
     return (morpheme.normalized_form(), morpheme.reading_form(), morpheme.part_of_speech()[:5])
 
 
+_logger = logging.getLogger(__name__)
+
+
+def _index_cache_path():
+    # Include the dictionary bytes and both sources that define index semantics.
+    with SYSTEM_DICT.open("rb") as stream:
+        digest = file_digest(stream, "sha256").hexdigest()
+    key = sha256()
+    for value in (digest, version("sudachipy"), unicodedata.unidata_version):
+        key.update(value.encode("utf-8"))
+        key.update(b"\\0")
+    key.update(Path(__file__).read_bytes())
+    key.update((Path(__file__).resolve().parents[1] / "text_processing.py").read_bytes())
+    return Path(__file__).resolve().parents[2] / "tmp" / f"sudachi-variants-{key.hexdigest()}.json"
+
+
+def _load_index_cache(path):
+    try:
+        groups, spellings = json.loads(path.read_text(encoding="utf-8"))
+        return (
+            {(canonical, reading, tuple(pos)): set(words) for canonical, reading, pos, words in groups},
+            {key: set(words) for key, words in spellings},
+        )
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _save_index_cache(path, groups, spellings):
+    temporary = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(
+                ([(canonical, reading, pos, sorted(words))
+                  for (canonical, reading, pos), words in groups.items()],
+                 [(key, sorted(words)) for key, words in spellings.items()]),
+                stream, ensure_ascii=False, separators=(",", ":"),
+            )
+        os.replace(temporary, path)
+    except OSError:
+        _logger.debug("Could not save Sudachi variant index", exc_info=True)
+    finally:
+        if temporary is not None:
+            with suppress(OSError):
+                temporary.unlink(missing_ok=True)
+
+
 def _index():
     global _variants, _normalized_spellings, _variant_surfaces, _max_variant_length
     dictionary = get_dictionary()
     with _lock:
         if _variants is None:
-            groups = defaultdict(set)
-            spellings = defaultdict(set)
-            for entry in dictionary.entries():
-                surface = entry.surface()
-                if _NORMALIZED_CHAR.search(surface) or not unicodedata.is_normalized("NFKC", surface):
-                    key = normalize_key(surface)
-                    if key != surface:
-                        spellings[key].add(surface)
-                if surface == entry.normalized_form() or surface != entry.dictionary_form():
-                    continue
-                identity = _identity(entry)
-                if identity[2][0] in _LEXICAL_POS:
-                    groups[identity].add(surface)
+            try:
+                cache_path = _index_cache_path()
+            except OSError:
+                cache_path = None
+            cached = _load_index_cache(cache_path) if cache_path is not None else None
+            if cached is not None:
+                groups, spellings = cached
+            else:
+                groups = defaultdict(set)
+                spellings = defaultdict(set)
+                for entry in dictionary.entries():
+                    surface = entry.surface()
+                    if _NORMALIZED_CHAR.search(surface) or not unicodedata.is_normalized("NFKC", surface):
+                        key = normalize_key(surface)
+                        if key != surface:
+                            spellings[key].add(surface)
+                    if surface == entry.normalized_form() or surface != entry.dictionary_form():
+                        continue
+                    identity = _identity(entry)
+                    if identity[2][0] in _LEXICAL_POS:
+                        groups[identity].add(surface)
+                if cache_path is not None:
+                    _save_index_cache(cache_path, groups, spellings)
             variant_surfaces = {word for words in groups.values() for word in words if len(word) > 1}
             max_variant_length = max(map(len, variant_surfaces), default=0)
             _normalized_spellings = spellings

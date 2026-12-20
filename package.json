@@ -15,10 +15,12 @@
     "test:player": "npm run build && node tests/known-basic-actions-tests.mjs && node tests/selection-button-tests.mjs && node tests/runtime-prefetch-tests.mjs && node tests/anki-furigana-tests.mjs && node tests/episode-navigation-tests.mjs && node tests/playback-restore-tests.mjs && node tests/candidate-controller-tests.mjs && node tests/candidate-panel-tests.mjs && node tests/candidate-media-tests.mjs && node tests/image-subtitle-settings-tests.mjs && node tests/subtitle-display-settings-tests.mjs && node tests/candidate-context-tests.mjs && node tests/candidate-loop-tests.mjs && node tests/candidate-export-tests.mjs && node tests/player-flow-tests.mjs",
     "test:refactor": "npm run build:ts && node tests/refactor-model-tests.mjs && node tests/module-startup-tests.mjs player && node tests/module-startup-tests.mjs library",
     "test:frontend": "node tools/run-frontend-tests.mjs",
-    "test:python": "node tools/run-python.mjs -m pytest -q",
+    "test:python": "node tools/run-python.mjs -m pytest -q -n 4 --dist loadfile -o cache_dir=tmp/pytest-cache",
+    "test:python:serial": "node tools/run-python.mjs -m pytest -q -o cache_dir=tmp/pytest-cache",
     "lint": "node tools/run-python.mjs -m ruff check backend/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run test:frontend && npm run test:python"
+    "check": "node tools/run-check.mjs",
+    "check:serial": "npm run lint && npm run test:frontend && npm run test:python:serial"
   },
   "devDependencies": {
     "esbuild": "0.25.6",

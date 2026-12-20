@@ -1,3 +1,12 @@
+import { performance } from "node:perf_hooks";
+const profiling = process.env.BUNMINE_PROFILE_TESTS === "1";
+let checkpoint = performance.now();
+function mark(label) {
+    if (!profiling) return;
+    const now = performance.now();
+    console.log(`[profile] ${label}: ${(now - checkpoint).toFixed(1)} ms`);
+    checkpoint = now;
+}
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { installDom } from "./dom-environment.mjs";
@@ -5,6 +14,7 @@ const dom = installDom();
 
 import { execFileSync } from "node:child_process";
 
+mark("DOM setup");
 const corpus = [
     "南極まで来て　足手まといは嫌でしょ",
     "足手まとい",
@@ -67,9 +77,11 @@ const corpus = [
     "しくじる", "失敗る", "ふてぶてしい", "太々しい", "ふてぶてしかった", "掛ける", "賭ける", "かざす", "翳す",
     "しばれる", "しばれた", "凍れる"
 ];
+mark("Corpus setup");
 const items = JSON.parse(execFileSync(process.execPath, ["tools/run-python.mjs", "tests/analyze_corpus.py"], {
     input: JSON.stringify(corpus), encoding: "utf8"
 }));
+mark("Python and Sudachi corpus");
 globalThis.fetch = async () => Response.json({ items });
 const client = await import("../dist/esm/japanese/backend-analysis.js");
 await client.prefetchJapaneseAnalysis(corpus);
@@ -77,6 +89,7 @@ await client.prefetchJapaneseAnalysis(corpus);
 const context = Object.assign({}, ...await Promise.all([
     "highlighter/anki-highlighter", "highlighter/word-status-store", "highlighter/anki-match-model", "subtitles/comprehension-level"
 ].map(name => import('../dist/esm/' + name + '.js'))));
+mark("Frontend imports and prefetch");
 // A complete Sudachi result is not sufficient until both status indexes are loaded.
 const readinessText = "買わなかった";
 assert.equal(context.ankiSubtitleHighlighter.canAnalyze(readinessText), false);
@@ -97,6 +110,7 @@ for (const { text, tokens, spans, statuses, result } of items) {
     assert.deepEqual(result.learned, [...context.learnedIndices(matches)].sort((a, b) => a - b), text);
 }
 
+mark("Backend/frontend parity assertions");
 const { createKnownBasicActions } = await import("../dist/esm/player/known-basic-actions.js");
 const known = createKnownBasicActions({ tokenize: async text => client.getJapaneseAnalysisSync(text).tokens });
 for (const [text, expected] of [
@@ -104,6 +118,7 @@ for (const [text, expected] of [
     ["食べさせられた", "食べる"], ["雨が降りそうだ", "雨が降りそうだ"], ["気をつけた", "気をつけた"]
 ]) assert.equal(await known.dictionaryForm(text), expected, text);
 
+mark("Dictionary form checks");
 function resetKnownWords(...words) {
     context.clearRuntimeWordStatuses();
 
@@ -333,6 +348,7 @@ for (const [text, known, expectedMatches, unknown] of [
 }
 
 {
+    mark("Matching regression cases");
     const fixture = JSON.parse(readFileSync(new URL("./fixtures/lexical-sudachi.json", import.meta.url), "utf8"));
     const { prefetchJapaneseAnalysis } = await import("../dist/esm/japanese/backend-analysis.js");
     const { getLexicalAnalysis, findLexicalMatches, selectLexicalHighlights } =
@@ -530,6 +546,9 @@ for (const [word, reading, other] of [["人気", "にんき", "ひとけ"], ["�
     assert.deepEqual(context.findAnkiMatchesInText("しばれる"), [], "Same written lemma can refer to multiple dictionary entries");
     assert.deepEqual(context.findAnkiMatchesInText("しばれた"), []);
 }
+mark("Remaining matching assertions");
 console.log("Highlighter match tests passed");
 
 dom.window.close();
+mark("DOM teardown");
+if (profiling) process.once("beforeExit", () => mark("Event loop drain"));

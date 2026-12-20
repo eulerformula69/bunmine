@@ -1,3 +1,5 @@
+import time
+from backend.services.job_service import get_job
 import json
 import math
 
@@ -202,7 +204,14 @@ def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatc
 
     started = client.post("/library/series/1/mining-recommendations", json={"mode": "tools", "maxExamples": 3})
     assert started.status_code == 202
-    assert json.loads(started.data)["job"]["id"]
+    job_id = json.loads(started.data)["job"]["id"]
+    deadline = time.monotonic() + 30
+    job = get_job(job_id)
+    while job["status"] in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+        job = get_job(job_id)
+    assert job["status"] == "completed", job
+    assert job["result"]["ok"] is True
 
     # Invalid filter returns 400
     bad = client.post("/library/series/1/mining-recommendations", json={"mode": "invalid"})
