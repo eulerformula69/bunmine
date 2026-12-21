@@ -80,6 +80,7 @@
               <button type="button" id="tool-nav-coverage" data-tool="coverage" aria-controls="tool-panel-coverage" aria-pressed="false" data-i18n="coverageTab">Coverage</button>
               <button type="button" id="tool-nav-recommendations" data-tool="recommendations" aria-controls="tool-panel-recommendations" aria-pressed="false" data-i18n="recommendationsTab">Recommendations</button>
               <button type="button" id="tool-nav-preparation" data-tool="preparation" aria-controls="tool-panel-preparation" aria-pressed="true" data-i18n="preparationTab">Preparation</button>
+              <button type="button" id="tool-nav-simulation" data-tool="simulation" aria-controls="tool-panel-simulation" aria-pressed="false" data-i18n="simulationTab">Simulation</button>
               <button type="button" id="tool-nav-catalog" data-tool="catalog" aria-controls="tool-panel-catalog" aria-pressed="false" data-i18n="toolsCatalog">Other tools</button>
             </nav>
             <div class="tools-content">
@@ -112,7 +113,7 @@
         <div class="preparation-controls preparation-filters">
           <label><span data-i18n="preparationMinimum">Minimum occurrences</span> <input id="preparationMinimum" type="number" min="1" value="1"></label>
           <div class="preparation-quick-select" role="group" aria-label="Select top words"><span data-i18n="preparationSelectTop">Select</span>
-            <button type="button" class="button secondary" data-preparation-select="10">10</button><button type="button" class="button secondary" data-preparation-select="20">20</button><button type="button" class="button secondary" data-preparation-select="50">50</button><button type="button" class="button secondary" data-preparation-select="0" data-i18n="preparationClear">Clear</button>
+            <button type="button" class="button secondary" data-preparation-select="10">10</button><button type="button" class="button secondary" data-preparation-select="20">20</button><button type="button" class="button secondary" data-preparation-select="50">50</button><button type="button" class="button secondary" data-preparation-select="all" data-i18n="preparationAll">All</button><input id="preparationCustomCount" type="number" min="1" step="1" required aria-label="Custom selection count" placeholder="75"><button id="preparationCustomSelect" type="button" class="button secondary" data-i18n="preparationSelectTop">Select</button><button type="button" class="button secondary" data-preparation-select="0" data-i18n="preparationClear">Clear</button>
           </div>
         </div>
         <div class="preparation-table" role="region" aria-label="Vocabulary selection" tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col" data-i18n="preparationWord">Word / reading</th><th scope="col" data-i18n="preparationDeck">Deck</th><th scope="col"><button type="button" data-preparation-sort="frequency" data-i18n="preparationFrequency">Frequency</button></th><th scope="col"><button type="button" data-preparation-sort="episodes" data-i18n="preparationSpread">Episode count</button></th><th scope="col"><button type="button" data-preparation-sort="first" data-i18n="preparationFirst">First appearance</button></th></tr></thead><tbody id="preparationRows"></tbody></table></div>
@@ -125,8 +126,6 @@
           <p class="muted preparation-action-hint" data-i18n="preparationSaveHint">Save local plan does not change Anki. Reposition requires preview and confirmation.</p>
         </div>
         <div class="preparation-progress">
-          <div class="preparation-progress-heading"><strong data-i18n="preparationLearningProgress">Learning progress</strong><span id="preparationProgressText">0 / 0</span></div>
-          <progress id="preparationProgress" max="1" value="0"></progress>
           <label class="preparation-daily"><span data-i18n="preparationDaily">Daily new-word target</span><input id="preparationDaily" type="number" min="1" value="10"></label>
           <p class="muted preparation-hint" data-i18n="preparationDailyHint">Words per day, not the Anki new-card limit.</p>
         </div>
@@ -139,13 +138,39 @@
         </section>
       </div>
     </section>
+    <section id="tool-panel-simulation" data-tool-panel="simulation" class="tool-group coverage-panel simulation-panel hidden" aria-labelledby="simulationTitle">
+      <h2 id="simulationTitle" data-i18n="simulationTitle">Vocabulary simulation</h2>
+      <p class="muted" data-i18n="simulationHint">Estimate lexical coverage if selected words become known. This does not change Anki.</p>
+      <div class="simulation-modes" role="group" aria-label="Simulation scenario">
+        <button id="simulationModeDeck" type="button" class="button secondary" aria-pressed="true" data-i18n="simulationDeck">Learn Anki New cards</button>
+        <button id="simulationModeMining" type="button" class="button secondary" aria-pressed="false" data-i18n="simulationMining">Mine unknown words</button>
+      </div>
+      <div id="simulationDeckOptions">
+        <p class="muted" data-i18n="simulationDeckHint">Uses words selected in Preparation. Analyze and select them there first.</p>
+        <button id="simulationGoPreparation" type="button" class="button secondary" data-i18n="simulationGoPreparation">Go to Preparation</button>
+        <p id="simulationDeckSelection" class="muted" aria-live="polite"></p>
+      </div>
+      <div id="simulationMiningOptions" class="hidden">
+        <p class="muted" data-i18n="simulationMiningHint">Uses ranked mining candidates from Recommendations, filtered by difficulty, score and quality.</p>
+        <div class="recommendations-filters">
+          <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="simulationMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
+          <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="simulationMinScore" type="number" min="0" max="100" value="0"></label>
+          <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="simulationMinQ" type="number" min="0" max="100" value="0"></label>
+          <label><span data-i18n="simulationCount">Words to mine</span> <input id="simulationMiningCount" type="number" min="1" step="1" value="20"></label>
+        </div>
+        <p class="muted" data-i18n="simulationMiningOrder">The highest-ranked distinct words are selected first.</p>
+      </div>
+      <div class="simulation-actions"><button id="simulationRun" type="button" class="button primary" data-i18n="preparationSimulate">Simulate</button></div>
+      <p id="simulationStatus" class="muted" role="status" aria-live="polite"></p>
+      <div id="simulationOutput" class="preparation-details-panel hidden" aria-live="polite"></div>
+    </section>
     <section id="tool-panel-coverage" data-tool-panel="coverage" class="tool-group coverage-panel hidden" aria-labelledby="vocabularyCoverageTitle">
       <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" aria-label="Refresh">↻</button></div>
       <p class="muted" data-i18n="coverageHint">Young, Mature and Known Basic; lexical units including kana. i+0 is lexical coverage, not guaranteed comprehension.</p>
       <div id="vocabularyCoverageOutput" aria-live="polite"></div>
     </section>
     <section id="tool-panel-recommendations" data-tool-panel="recommendations" class="tool-group coverage-panel recommendations-panel hidden" aria-labelledby="recommendationsTitle">
-      <div class="modal-header"><h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2><button id="recommendationsLoad" type="button" class="button primary" data-i18n="recommendationsLoad">Analyze</button></div>
+      <div class="modal-header"><h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2><button id="recommendationsLoad" type="button" class="button primary" data-i18n="recommendationsLoad">Analyze</button><button id="recommendationsSimulate" type="button" class="button secondary" data-i18n="simulationMiningAction">Simulate mining</button></div>
       <p class="muted" data-i18n="recommendationsHint">Ranked candidate sentences using i+N difficulty, text quality, and frequency.</p>
       <div class="recommendations-filters">
         <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="recommendationsMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>

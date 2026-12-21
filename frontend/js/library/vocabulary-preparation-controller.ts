@@ -21,7 +21,7 @@ export function bindVocabularyPreparation() {
     const simulate = byId<HTMLButtonElement>("preparationSimulate"), selection = byId("preparationSelection");
     const save = byId<HTMLButtonElement>("preparationSave"), daily = byId<HTMLInputElement>("preparationDaily");
     const metricWords = byId("preparationMetricWords"), metricCards = byId("preparationMetricCards"), metricDays = byId("preparationMetricDays");
-    const progress = byId<HTMLProgressElement>("preparationProgress"), progressText = byId("preparationProgressText");
+    const customCount = byId<HTMLInputElement>("preparationCustomCount");
     const planStatus = byId("preparationPlanStatus"), ankiStatus = byId("preparationAnkiStatus");
     const detailsPanel = byId("preparationDetailsPanel"), detailsTitle = byId("preparationDetailsTitle");
     const detailsClose = byId<HTMLButtonElement>("preparationDetailsClose");
@@ -76,6 +76,11 @@ export function bindVocabularyPreparation() {
     const storage = () => preparationStorage(currentOpenedSeriesState.value?.id);
     const visible = () => visibleRows(report, Number(minimum.value), sort);
     const selectedRows = () => visible().filter(row => selected.has(row.id));
+    function publishSelection() {
+        document.dispatchEvent(new CustomEvent("simulation-preparation-selection", {
+            detail: {scope, revision: report?.revision, selected: selectedRows().map(row => row.id), count: selectedRows().length},
+        }));
+    }
     function updateSelection(invalidateDetails = true) {
         const rows = selectedRows();
         const cardCount = new Set(rows.flatMap(row => row.cardIds)).size;
@@ -85,9 +90,6 @@ export function bindVocabularyPreparation() {
         metricWords.textContent = String(rows.length);
         metricCards.textContent = String(cardCount);
         metricDays.textContent = String(estimate);
-        progress.max = Math.max(1, tracked.total);
-        progress.value = tracked.learned;
-        progressText.textContent = `${tracked.learned} / ${tracked.total}`;
         selection.textContent = `${lt("preparationSelected")} ${rows.length}`;
         if (plan && report) {
             selection.textContent += ` · ${lt("preparationRemaining")} ${tracked.remaining}/${tracked.total}`;
@@ -110,12 +112,14 @@ export function bindVocabularyPreparation() {
         renderPreparationRows(body, rows, selected, (id, checked) => {
             if (checked) selected.add(id); else selected.delete(id);
             updateSelection();
+            publishSelection();
         });
         document.querySelectorAll<HTMLButtonElement>("[data-preparation-select]").forEach(button => {
-            const size = Number(button.dataset.preparationSelect);
+            const size = button.dataset.preparationSelect === "all" ? rows.length : Number(button.dataset.preparationSelect);
             button.setAttribute("aria-pressed", String(size > 0 && selected.size === size && rows.slice(0, size).every(row => selected.has(row.id))));
         });
         updateSelection();
+        publishSelection();
     }
     function displayReport(value: Report, restoreSelection: boolean) {
         report = value;
@@ -131,6 +135,7 @@ export function bindVocabularyPreparation() {
     function reset() {
         active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false; report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
         hideDetails(); addonCheck?.abort(); planStatus.textContent = "";
+        publishSelection();
 
         plan = storage().loadPlan();
         const lastRange = storage().loadRange();
@@ -256,6 +261,7 @@ export function bindVocabularyPreparation() {
         jobProgress.classList.add("hidden");
         status.textContent = "";
         report = undefined;
+        publishSelection();
         results.classList.add("hidden");
         hideDetails();
         loadButton.disabled = false;
@@ -266,7 +272,13 @@ export function bindVocabularyPreparation() {
     loadButton.addEventListener("click", () => void run("report"));
     refresh.addEventListener("click", () => void run("refresh"));
     preview.addEventListener("click", () => void run("preview"));
-    simulate.addEventListener("click", () => void run("simulate"));
+    simulate.addEventListener("click", () => {
+        if (!report || !selectedRows().length) return;
+        document.dispatchEvent(new CustomEvent("simulation-preparation-selection", {
+            detail: {scope, revision: report.revision, selected: selectedRows().map(row => row.id), count: selectedRows().length, open: true},
+        }));
+        document.querySelector<HTMLButtonElement>('[data-tool="simulation"]')?.click();
+    });
     sortButtons.forEach(button => button.addEventListener("click", () => {
         sort = button.dataset.preparationSort || "frequency";
         render();
@@ -275,8 +287,19 @@ export function bindVocabularyPreparation() {
     daily.addEventListener("input", () => updateSelection());
     detailsClose.addEventListener("click", hideDetails);
     document.querySelectorAll<HTMLButtonElement>("[data-preparation-select]").forEach(button => button.addEventListener("click", () => {
-        selected = new Set(visible().slice(0, Number(button.dataset.preparationSelect)).map(row => row.id)); render();
+        const rows = visible();
+        const count = button.dataset.preparationSelect === "all" ? rows.length : Number(button.dataset.preparationSelect);
+        selected = new Set(rows.slice(0, count).map(row => row.id)); render();
     }));
+    function selectCustom() {
+        if (!customCount.reportValidity()) return;
+        selected = new Set(visible().slice(0, Number(customCount.value)).map(row => row.id));
+        render();
+    }
+    byId<HTMLButtonElement>("preparationCustomSelect").addEventListener("click", selectCustom);
+    customCount.addEventListener("keydown", event => {
+        if (event.key === "Enter") { event.preventDefault(); selectCustom(); }
+    });
     save.addEventListener("click", () => {
         if (!daily.reportValidity()) return;
         plan = {scope, selected: selectedRows().map(row => row.id), daily: Number(daily.value)};

@@ -21,6 +21,7 @@ from backend.services.vocabulary_report_service import (
 )
 from backend.settings import current_settings
 from backend.services.vocabulary_preparation import collect_preparation, preparation_revision, simulate_preparation
+from backend.services.mining_simulation import simulate_mining
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
 from backend.services.vocabulary_preparation_queue import (
@@ -219,6 +220,22 @@ def get_preparation_revision(series_id):
         return jsonify(preparation_revision(current_settings(), series_id, scope))
     except (ValueError, RuntimeError, OSError) as error:
         return error_response(str(error), 409, "PREPARATION_SOURCE_UNAVAILABLE")
+
+
+@vocabulary_report_bp.post("/library/series/<int:series_id>/mining-simulation")
+def start_mining_simulation(series_id):
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return error_response("Invalid simulation options", 400, "INVALID_SIMULATION_OPTIONS")
+    settings = current_settings()
+
+    def worker():
+        try:
+            return simulate_mining(settings, series_id, payload)
+        except (ValueError, RuntimeError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    return jsonify({"ok": True, "job": start_job("mining-simulation", worker)}), 202
 
 
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-preparation/<operation>")

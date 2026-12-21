@@ -21,6 +21,7 @@ import { renderBulkSubtitlePlan,updateBulkSubtitleConfirmState } from "./bulk-su
 import { bindVocabularyPreparation } from "./vocabulary-preparation-controller.js";
 import { bindVocabularyReportController } from "./vocabulary-report-controller.js";
 import { bindMiningRecommendations } from "./mining-recommendations-controller.js";
+import { bindVocabularySimulation } from "./vocabulary-simulation-controller.js";
 
 scanLibraryBtn.addEventListener("click", async () => {
     scanLibraryBtn.disabled = true;
@@ -57,7 +58,7 @@ const toolNavigation = document.querySelector<HTMLElement>(".tools-navigation");
 let selectedTool = "coverage";
 try {
     const saved = localStorage.getItem("bunmine.library.selectedTool");
-    if (saved === "coverage" || saved === "preparation" || saved === "recommendations") selectedTool = saved;
+    if (saved === "coverage" || saved === "preparation" || saved === "recommendations" || saved === "simulation") selectedTool = saved;
     else if (saved) selectedTool = "catalog";
 } catch { /* Storage is optional. */ }
 function selectTool(tool: string, notify = true) {
@@ -74,6 +75,7 @@ function selectTool(tool: string, notify = true) {
             tool === "coverage" ? "coverage-tools-opened"
             : tool === "preparation" ? "preparation-tools-opened"
             : tool === "recommendations" ? "recommendations-tools-opened"
+            : tool === "simulation" ? "simulation-tools-opened"
             : "other-tool-opened";
         document.dispatchEvent(new Event(eventName));
     }
@@ -186,5 +188,6 @@ document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", 
 bindVocabularyReportController();
 bindVocabularyPreparation();
 bindMiningRecommendations();
+bindVocabularySimulation();
 
 loadLibrarySeries().catch((error) => { logger.error(error); librarySummary.textContent = error.message; });
