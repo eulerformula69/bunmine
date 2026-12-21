@@ -93,6 +93,7 @@
         <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
         <span id="preparationAnkiStatus" class="preparation-indicator" role="status" data-i18n="preparationAnkiUnchecked">Bunmine Anki addon: checking…</span>
       </header>
+      <p class="muted tool-hint" data-i18n="preparationHint">Choose episodes to find new Anki cards and plan which words to learn first.</p>
       <div class="preparation-controls preparation-scope">
         <fieldset class="preparation-range"><legend data-i18n="episodes">Episodes</legend>
           <input id="preparationStart" type="number" min="1" value="1" required data-i18n-aria-label="preparationStart" aria-label="Start episode">
@@ -139,24 +140,23 @@
       </div>
     </section>
     <section id="tool-panel-simulation" data-tool-panel="simulation" class="tool-group coverage-panel simulation-panel hidden" aria-labelledby="simulationTitle">
-      <h2 id="simulationTitle" data-i18n="simulationTitle">Vocabulary simulation</h2>
-      <p class="muted" data-i18n="simulationHint">Estimate lexical coverage if selected words become known. This does not change Anki.</p>
+      <h2 id="simulationTitle" data-i18n="simulationTitle">Coverage forecast</h2>
+      <p class="muted tool-hint" data-i18n="simulationHint">See how much of the subtitles you could read after learning these words. Anki stays unchanged.</p>
       <div class="simulation-modes" role="group" aria-label="Simulation scenario">
-        <button id="simulationModeDeck" type="button" class="button secondary" aria-pressed="true" data-i18n="simulationDeck">Learn Anki New cards</button>
-        <button id="simulationModeMining" type="button" class="button secondary" aria-pressed="false" data-i18n="simulationMining">Mine unknown words</button>
+        <button id="simulationModeDeck" type="button" class="button secondary" aria-pressed="true" data-i18n="simulationDeck">Anki cards</button>
+        <button id="simulationModeMining" type="button" class="button secondary" aria-pressed="false" data-i18n="simulationMining">Recommended words</button>
       </div>
       <div id="simulationDeckOptions">
-        <p class="muted" data-i18n="simulationDeckHint">Uses words selected in Preparation. Analyze and select them there first.</p>
-        <button id="simulationGoPreparation" type="button" class="button secondary" data-i18n="simulationGoPreparation">Go to Preparation</button>
         <p id="simulationDeckSelection" class="muted" aria-live="polite"></p>
+        <button id="simulationGoPreparation" type="button" class="button primary" data-i18n="simulationGoPreparation">Choose words</button>
       </div>
       <div id="simulationMiningOptions" class="hidden">
-        <p class="muted" data-i18n="simulationMiningHint">Uses ranked mining candidates from Recommendations, filtered by difficulty, score and quality.</p>
+        <p class="muted" data-i18n="simulationMiningHint">Set the number of words to learn from Recommendations.</p>
         <div class="recommendations-filters">
           <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="simulationMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
           <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="simulationMinScore" type="number" min="0" max="100" value="0"></label>
           <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="simulationMinQ" type="number" min="0" max="100" value="0"></label>
-          <label><span data-i18n="simulationCount">Words to mine</span> <input id="simulationMiningCount" type="number" min="1" step="1" value="20"></label>
+          <label><span data-i18n="simulationCount">Words to learn</span> <input id="simulationMiningCount" type="number" min="1" step="1" value="20"></label>
         </div>
         <p class="muted" data-i18n="simulationMiningOrder">The highest-ranked distinct words are selected first.</p>
       </div>
@@ -170,12 +170,14 @@
       <div id="vocabularyCoverageOutput" aria-live="polite"></div>
     </section>
     <section id="tool-panel-recommendations" data-tool-panel="recommendations" class="tool-group coverage-panel recommendations-panel hidden" aria-labelledby="recommendationsTitle">
-      <div class="modal-header"><h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2><button id="recommendationsLoad" type="button" class="button primary" data-i18n="recommendationsLoad">Analyze</button><button id="recommendationsSimulate" type="button" class="button secondary" data-i18n="simulationMiningAction">Simulate mining</button></div>
-      <p class="muted" data-i18n="recommendationsHint">Ranked candidate sentences using i+N difficulty, text quality, and frequency.</p>
+      <h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2>
+      <p class="muted tool-hint" data-i18n="recommendationsHint">Find sentences for new cards. Limit unknown words per sentence and filter by score and text quality.</p>
       <div class="recommendations-filters">
         <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="recommendationsMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
         <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="recommendationsMinScore" type="number" min="0" max="100" value="0"></label>
         <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="recommendationsMinQ" type="number" min="0" max="100" value="0"></label>
+        <button id="recommendationsLoad" type="button" class="button primary" data-i18n="recommendationsLoad">Refresh results</button>
+        <button id="recommendationsSimulate" type="button" class="button secondary" data-i18n="simulationMiningAction">Preview coverage</button>
       </div>
       <p id="recommendationsStatus" class="muted" aria-live="polite"></p>
       <div id="recommendationsOutput" aria-live="polite"></div>

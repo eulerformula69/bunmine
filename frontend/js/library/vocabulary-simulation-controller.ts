@@ -34,24 +34,35 @@ export function bindVocabularySimulation() {
         status.textContent = "";
     }
     function renderSelection() {
+        const ready = Boolean(preparation?.revision && preparation.selected.length);
+        runButton.classList.toggle("hidden", mode === "deck" && !ready);
+        byId("simulationGoPreparation").classList.toggle("primary", !ready);
+        byId("simulationGoPreparation").classList.toggle("secondary", ready);
         deckSelection.textContent = preparation?.count
             ? `${lt("preparationSelected")} ${preparation.count}`
             : lt("simulationNoSelection");
     }
     function setMode(next: "deck" | "mining") {
-        active?.abort();
-        active = undefined;
-        runButton.disabled = false;
         mode = next;
+        invalidate();
+        renderSelection();
         deckButton.setAttribute("aria-pressed", String(mode === "deck"));
         miningButton.setAttribute("aria-pressed", String(mode === "mining"));
         deckOptions.classList.toggle("hidden", mode !== "deck");
         miningOptions.classList.toggle("hidden", mode !== "mining");
+    }
+    function invalidate() {
+        active?.abort();
+        active = undefined;
+        runButton.disabled = false;
         resetOutput();
     }
-    deckButton.addEventListener("click", () => setMode("deck"));
-    miningButton.addEventListener("click", () => setMode("mining"));
+    deckButton.addEventListener("click", () => mode !== "deck" && setMode("deck"));
+    miningButton.addEventListener("click", () => mode !== "mining" && setMode("mining"));
     byId<HTMLButtonElement>("recommendationsSimulate").addEventListener("click", () => {
+        maxUnknown.value = byId<HTMLSelectElement>("recommendationsMaxUnknown").value;
+        minScore.value = byId<HTMLInputElement>("recommendationsMinScore").value;
+        minQ.value = byId<HTMLInputElement>("recommendationsMinQ").value;
         setMode("mining");
         document.querySelector<HTMLButtonElement>('[data-tool="simulation"]')?.click();
     });
@@ -61,8 +72,10 @@ export function bindVocabularySimulation() {
     document.addEventListener("simulation-preparation-selection", event => {
         preparation = (event as CustomEvent<PreparationSelection>).detail;
         if (preparation.open) setMode("deck");
-        renderSelection();
-        resetOutput();
+        else if (mode === "deck") {
+            invalidate();
+            renderSelection();
+        }
     });
     document.addEventListener("coverage-series-changed", () => {
         const id = String(currentOpenedSeriesState.value?.id ?? "");
@@ -82,7 +95,7 @@ export function bindVocabularySimulation() {
     });
 
     for (const element of [count, minScore, minQ, maxUnknown]) {
-        element.addEventListener("change", resetOutput);
+        element.addEventListener("input", invalidate);
     }
     runButton.addEventListener("click", async () => {
         const series = currentOpenedSeriesState.value;
