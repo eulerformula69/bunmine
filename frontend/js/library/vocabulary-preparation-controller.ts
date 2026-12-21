@@ -1,16 +1,12 @@
+import { preparationStorage } from "./vocabulary-preparation-storage.js";
+import { runPreparationJob, type PreparationOperation } from "./vocabulary-preparation-api.js";
 import { lt } from "./library-i18n.js";
-import { libraryStartJob } from "./library-api.js";
-import { pollLibraryJob } from "./job-polling.js";
 import { currentOpenedSeriesState } from "./library-state.js";
-import { LibraryJobData } from "./library-types.js";
-import { apiJson, getApiErrorMessage } from "../core/api.js";
+import { apiJson } from "../core/api.js";
 
-type Row = { id: string; word: string; reading: string; deck: string; count: number; episodes: number[];
-    firstEpisode: string; firstEpisodeId: number; firstStart: number; firstOrder: number; example: string; cardIds: number[] };
-type Report = { cached?: boolean; rows: Row[]; revision: string; episodeCount: number; subtitleEpisodeCount: number; analyzedEpisodeCount?: number; incompleteCueCount?: number; stale: boolean; planStatuses?: Record<string, string>; updatedAt: string | null };
-type Scope = { start: number; count: number };
-type Totals = { known: number; total: number; bins: number[] };
-type SavedPlan = { scope: Scope; selected: string[]; daily: number };
+import type { Report, Scope, SavedPlan } from "./vocabulary-preparation-model.js";
+import { visibleRows, planProgress } from "./vocabulary-preparation-model.js";
+import { renderPreparationRows, renderSimulation, renderPreview, renderApply } from "./vocabulary-preparation-view.js";
 
 export function bindVocabularyPreparation() {
     const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -76,25 +72,9 @@ export function bindVocabularyPreparation() {
             if (!controller.signal.aborted) setAnkiStatus("preparationAnkiUnchecked", "unknown");
         }
     }
-    function getProgress() {
-        if (!plan || !report) return {total: 0, learned: 0, remaining: 0};
-        const snapshot = report;
-        const statuses = plan.selected.map(id => snapshot.planStatuses?.[id] || (snapshot.rows.some(row => row.id === id) ? "new" : "unknown"));
-        return {
-            total: statuses.length,
-            learned: statuses.filter(value => ["young", "mature", "known_basic"].includes(value)).length,
-            remaining: statuses.filter(value => value === "new").length,
-        };
-    }
-    const rangeKey = () => `bunmine.preparation.range.${currentOpenedSeriesState.value?.id}`;
-    const planKey = () => `bunmine.preparation.plan.${currentOpenedSeriesState.value?.id}`;
-    const reportKey = () => `bunmine.preparation.report.v1.${currentOpenedSeriesState.value?.id}.${scope.start}.${scope.count}`;
-    const planIds = () => JSON.stringify([...(plan?.selected || [])].sort());
-    const visible = () => (report?.rows || []).filter(row => row.count >= Number(minimum.value)).sort((a, b) => {
-        if (sort === "episodes") return b.episodes.length - a.episodes.length || b.count - a.count;
-        if (sort === "first") return a.firstOrder - b.firstOrder || a.firstStart - b.firstStart;
-        return b.count - a.count || b.episodes.length - a.episodes.length;
-    });
+    const getProgress = () => planProgress(plan, report);
+    const storage = () => preparationStorage(currentOpenedSeriesState.value?.id);
+    const visible = () => visibleRows(report, Number(minimum.value), sort);
     const selectedRows = () => visible().filter(row => selected.has(row.id));
     function updateSelection(invalidateDetails = true) {
         const rows = selectedRows();
@@ -127,34 +107,10 @@ export function bindVocabularyPreparation() {
         const rows = visible();
         const visibleIds = new Set(rows.map(row => row.id));
         selected = new Set([...selected].filter(id => visibleIds.has(id)));
-        for (const row of rows) {
-            const tr = document.createElement("tr");
-            const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = selected.has(row.id);
-            checkbox.setAttribute("aria-label", row.word);
-            checkbox.addEventListener("change", () => { if (checkbox.checked) selected.add(row.id); else selected.delete(row.id); updateSelection(); });
-            const first = tr.insertCell(); first.append(checkbox);
-            const word = tr.insertCell();
-            const spelling = document.createElement("span"); spelling.className = "preparation-word"; spelling.textContent = row.word; word.append(spelling);
-            if (row.reading) {
-                const reading = document.createElement("small"); reading.className = "preparation-reading"; reading.textContent = row.reading; word.append(reading);
-            }
-            if (row.example) {
-                const example = document.createElement("details"), label = document.createElement("summary");
-                example.className = "preparation-example";
-                label.textContent = lt("preparationExample");
-                tr.classList.add("preparation-expandable");
-                const exampleText = document.createElement("div"); exampleText.className = "preparation-example-text"; exampleText.textContent = row.example;
-                example.append(label, exampleText); word.append(example);
-                tr.addEventListener("click", event => {
-                    if (!(event.target as HTMLElement).closest("input, details, button, a")) example.open = !example.open;
-                });
-            }
-            const deckCell = tr.insertCell(), deck = document.createElement("span");
-            deck.className = "preparation-deck"; deck.textContent = row.deck.split("::").pop() || row.deck; deck.title = row.deck;
-            deckCell.append(deck);
-            for (const value of [row.count, row.episodes.length, row.firstEpisode]) tr.insertCell().textContent = String(value);
-            body.append(tr);
-        }
+        renderPreparationRows(body, rows, selected, (id, checked) => {
+            if (checked) selected.add(id); else selected.delete(id);
+            updateSelection();
+        });
         document.querySelectorAll<HTMLButtonElement>("[data-preparation-select]").forEach(button => {
             const size = Number(button.dataset.preparationSelect);
             button.setAttribute("aria-pressed", String(size > 0 && selected.size === size && rows.slice(0, size).every(row => selected.has(row.id))));
@@ -176,10 +132,8 @@ export function bindVocabularyPreparation() {
         active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false; report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
         hideDetails(); addonCheck?.abort(); planStatus.textContent = "";
 
-        plan = undefined;
-        try { plan = JSON.parse(localStorage.getItem(planKey()) || "null") || undefined; } catch { /* storage unavailable */ }
-        let lastRange: Scope | undefined;
-        try { lastRange = JSON.parse(localStorage.getItem(rangeKey()) || "null") || undefined; } catch { /* optional storage */ }
+        plan = storage().loadPlan();
+        const lastRange = storage().loadRange();
         scope = lastRange ?? plan?.scope ?? {start: 1, count: 0};
         start.value = String(scope.start);
         end.min = start.value;
@@ -193,7 +147,7 @@ export function bindVocabularyPreparation() {
         savedSelectionSignature = plan ? JSON.stringify({scope: plan.scope, selected: [...plan.selected].sort(), daily: plan.daily}) : "";
         if (document.getElementById("toolsTab") && !document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-preparation")?.classList.contains("hidden")) openPreparation();
     }
-    async function run(operation: string, previewJobId?: string) {
+    async function run(operation: PreparationOperation, previewJobId?: string) {
         const series = currentOpenedSeriesState.value;
         end.min = start.value;
         if (!series || !start.reportValidity() || !end.reportValidity()) return;
@@ -209,10 +163,7 @@ export function bindVocabularyPreparation() {
             const previous = sameScope ? report : undefined;
             scope = nextScope;
             if (operation === "report") {
-                try {
-                    const saved = JSON.parse(localStorage.getItem(reportKey()) || "null");
-                    if (saved?.planIds === planIds() && Array.isArray(saved.report?.rows) && typeof saved.report.revision === "string") cachedReport = saved.report;
-                } catch { /* Optional storage. */ }
+                cachedReport = storage().loadReport(scope, plan);
                 if (previous && cachedReport?.revision === previous.revision) cachedReport = previous;
             }
             if (cachedReport) displayReport({...cachedReport, cached: true}, !previous);
@@ -236,13 +187,8 @@ export function bindVocabularyPreparation() {
             }
             jobProgress.classList.remove("hidden");
             status.textContent = lt("preparingReport");
-            const {response, data} = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-preparation/${operation}`, {
-                method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload), signal,
-            });
-            const job = data.job as LibraryJobData["job"];
-            if (!response.ok || !job?.id) throw new Error(getApiErrorMessage(data, lt("reportFailed")));
-            const result = await pollLibraryJob(job.id, {failureMessage: lt("reportFailed"), signal,
-                onProgress: ({processed, total}) => {
+            const {job, result} = await runPreparationJob(series.id, operation, payload, signal,
+                ({processed, total}) => {
                     if (active !== controller || signal.aborted) return;
                     if (total !== null && total > 0) {
                         jobProgress.max = total;
@@ -252,14 +198,12 @@ export function bindVocabularyPreparation() {
                         jobProgress.removeAttribute("value");
                         status.textContent = lt("preparingReport");
                     }
-                },
-            });
+                });
             if (signal.aborted || !result) return;
             if (operation === "report" || operation === "refresh") {
                 if (!Array.isArray(result.rows)) throw new Error(lt("reportFailed"));
                 const nextReport = result as unknown as Report;
-                try { localStorage.setItem(rangeKey(), JSON.stringify(scope)); } catch { /* optional storage */ }
-                try { localStorage.setItem(reportKey(), JSON.stringify({report: nextReport, planIds: planIds()})); } catch { /* optional storage */ }
+                storage().saveReport(scope, plan, nextReport);
                 displayReport(nextReport, !cachedReport);
                 if (operation === "refresh") void checkAddon();
             } else {
@@ -270,59 +214,15 @@ export function bindVocabularyPreparation() {
                 updateSelection(false);
                 if (operation === "simulate") {
                     showDetails("simulate");
-                    const before = result.before as Totals, after = result.after as Totals;
-                    const pct = (value: Totals) => value.total ? `${(100 * value.known / value.total).toFixed(1)}%` : "?";
-                    const heading = document.createElement("p"); heading.textContent = `${lt("preparationSimulation")} ${pct(before)} → ${pct(after)}`;
-                    details.append(heading);
-                    const list = document.createElement("ul");
-                    before.bins.forEach((value, index) => {const li = document.createElement("li"); li.textContent = `i+${index}${index === 5 ? "+" : ""}: ${value} → ${after.bins[index]}`; list.append(li);});
-                    details.append(list, document.createTextNode(lt("preparationComprehension")));
+                    renderSimulation(details, result);
                 } else if (operation === "preview") {
                     showDetails("preview");
-                    const cards = result.cards as {word: string; deck: string; due: number; targetDue?: number}[];
                     setAnkiStatus(result.available ? "preparationAnkiReady" : "preparationAnkiUnavailable", result.available ? "ready" : "error");
-                    const summary = document.createElement("p"); summary.textContent = `${lt("preparationActualCards")} ${cards.length} · ${lt("preparationSkipped")} ${(result.skipped as string[]).length}`;
-                    const list = document.createElement("ol"); list.className = "preparation-preview-list";
-                    for (const card of cards) {
-                        const li = document.createElement("li");
-                        li.textContent = `${card.word} · ${card.deck} · #${card.due}${card.targetDue === undefined ? "" : ` → #${card.targetDue}`}`;
-                        list.append(li);
-                    }
-                    details.append(summary, list);
-                    const queuePlan = result.queuePlan as {overlapCount: number; otherDeckOverlapCount: number; alreadyPositioned: boolean} | null;
-                    if (queuePlan) {
-                        const policy = document.createElement("p"); policy.textContent = lt("preparationQueuePolicy");
-                        const overlap = document.createElement("p"); overlap.textContent = lt("preparationQueueOverlap", {same: queuePlan.overlapCount, other: queuePlan.otherDeckOverlapCount});
-                        details.append(policy, overlap);
-                        if (queuePlan.alreadyPositioned) details.append(document.createTextNode(lt("preparationAlreadyPositioned")));
-                    }
-                    if (result.reason) {
-                        const reason = document.createElement("p"); reason.className = "preparation-preview-meta"; reason.textContent = String(result.reason); details.append(reason);
-                    }
-                    const actions = document.createElement("div"); actions.className = "preparation-preview-actions";
-                    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "button secondary"; cancel.textContent = lt("cancel");
-                    cancel.addEventListener("click", hideDetails); actions.append(cancel);
-                    if (result.canApply) {
-                        lastPreviewId = job.id;
-                        const confirm = document.createElement("button"); confirm.type = "button"; confirm.className = "button primary";
-                        confirm.textContent = lt("preparationConfirmReposition");
-                        confirm.addEventListener("click", () => { confirm.disabled = true; void run("apply", job.id); });
-                        actions.append(confirm);
-                    }
-                    details.append(actions);
+                    if (result.canApply) lastPreviewId = job.id;
+                    renderPreview(details, result, hideDetails, () => { void run("apply", job.id); });
                 } else if (operation === "apply") {
                     showDetails("apply");
-                    const cards = result.cards as {word: string; deck: string; targetDue: number; actualDue: number | null; verified: boolean}[];
-                    const summary = document.createElement("p");
-                    summary.textContent = lt(result.status === "applied" ? "preparationRepositionApplied" : "preparationRepositionUncertain", {verified: result.verified ?? 0, total: cards.length});
-                    const list = document.createElement("ol");
-                    for (const card of cards) {
-                        const li = document.createElement("li");
-                        li.textContent = `${card.verified ? "✓" : "?"} ${card.word} · ${card.deck} · #${card.actualDue ?? "?"}`;
-                        list.append(li);
-                    }
-                    details.append(summary, list);
-                    if (result.errorDetail) details.append(document.createTextNode(String(result.errorDetail)));
+                    renderApply(details, result);
                 }
                 status.textContent = "";
             }
@@ -344,8 +244,7 @@ export function bindVocabularyPreparation() {
     function openPreparation() {
         void checkAddon();
         if (!active && currentOpenedSeriesState.value) {
-            let saved = false;
-            try { saved = Boolean(localStorage.getItem(rangeKey()) || localStorage.getItem(planKey())); } catch { /* optional storage */ }
+            const saved = storage().hasSavedPlanOrRange();
             if (report || saved) void run("report");
         }
     }
@@ -382,7 +281,7 @@ export function bindVocabularyPreparation() {
         if (!daily.reportValidity()) return;
         plan = {scope, selected: selectedRows().map(row => row.id), daily: Number(daily.value)};
         try {
-            localStorage.setItem(planKey(), JSON.stringify(plan));
+            storage().savePlan(plan);
             savedSelectionSignature = selectionSignature();
             updateSelection(false);
             status.textContent = lt("preparationSavedLocally");
