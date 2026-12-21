@@ -6,6 +6,7 @@ import { libraryStartJob } from "./library-api.js";
 import { lt } from "./library-i18n.js";
 import { currentOpenedSeriesState } from "./library-state.js";
 import { LibraryJobData } from "./library-types.js";
+import { bindLibraryKnownBasicSelection } from "./known-basic-selection.js";
 
 export interface MiningRecommendation {
     id: string;
@@ -198,6 +199,7 @@ export function bindMiningRecommendations(): void {
     const minScoreInput = document.getElementById("recommendationsMinScore") as HTMLInputElement | null;
     const minQInput = document.getElementById("recommendationsMinQ") as HTMLInputElement | null;
     if (!output) return;
+    bindLibraryKnownBasicSelection(output);
 
     let active: AbortController | undefined;
     let lastGroups: MiningRecommendationGroup[] = [];
@@ -227,6 +229,15 @@ export function bindMiningRecommendations(): void {
             renderRecommendations(output, lastGroups.filter(g => !excludedNames.has(normalizeHighlightWord(g.word))), minScore, minQ, maxUnknown, excludeName);
         }
     };
+
+    document.addEventListener("library-known-basic-added", () => {
+        if (String(currentOpenedSeriesState.value?.id ?? "") !== lastSeriesId || !lastRevision) return;
+        pendingChanges++;
+        updatePending();
+        active?.abort();
+        active = undefined;
+        void load(true);
+    });
 
     const load = async (force = false) => {
         const series = currentOpenedSeriesState.value;

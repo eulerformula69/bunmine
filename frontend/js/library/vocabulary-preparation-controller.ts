@@ -7,6 +7,7 @@ import { apiJson } from "../core/api.js";
 import type { Report, Scope, SavedPlan } from "./vocabulary-preparation-model.js";
 import { visibleRows, planProgress } from "./vocabulary-preparation-model.js";
 import { renderPreparationRows, renderSimulation, renderPreview, renderApply } from "./vocabulary-preparation-view.js";
+import { bindLibraryKnownBasicSelection } from "./known-basic-selection.js";
 
 export function bindVocabularyPreparation() {
     const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,6 +15,7 @@ export function bindVocabularyPreparation() {
     if (!status) return;
     const jobProgress = byId<HTMLProgressElement>("preparationJobProgress");
     const results = byId("preparationResults"), body = byId("preparationRows"), details = byId("preparationDetails");
+    bindLibraryKnownBasicSelection(body);
     const start = byId<HTMLInputElement>("preparationStart"), end = byId<HTMLInputElement>("preparationEnd");
     const minimum = byId<HTMLInputElement>("preparationMinimum");
     const loadButton = byId<HTMLButtonElement>("preparationLoad"), preview = byId<HTMLButtonElement>("preparationPreview");
@@ -254,6 +256,16 @@ export function bindVocabularyPreparation() {
         }
     }
     document.addEventListener("preparation-tools-opened", openPreparation);
+    document.addEventListener("library-known-basic-added", () => {
+        if (!report || !currentOpenedSeriesState.value) return;
+        report = {...report, stale: true};
+        hideDetails();
+        preview.disabled = true;
+        status.textContent = lt("preparationStale");
+        active?.abort();
+        active = undefined;
+        void run("refresh");
+    });
     function invalidateScope() {
         end.min = start.value;
         active?.abort();

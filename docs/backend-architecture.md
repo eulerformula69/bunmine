@@ -61,7 +61,7 @@ API errors use `{ok: false, error: {code, message}}`. The response helper can ad
 Unexpected errors use a neutral message and a logged request ID. Input errors return 400. Upstream errors return 502.
 The response normalizer accepts older service payloads and returns the same error shape.
 
-The job service limits stored jobs by age and count. Active jobs remain available.
+The job service limits stored jobs by age and count. Active jobs remain available. A shared ThreadPoolExecutor runs at most four workers; additional jobs wait. Coverage, recommendation analysis and preparation reports deduplicate matching active requests by operation and scope/options. Mutating operations and exports are not deduplicated. Deduplication is process-local and does not guarantee identical input revisions.
 Browser job polling has a deadline and supports cancellation. Cancellation does not undo accepted server work.
 
 ## Derived data caches
@@ -71,3 +71,31 @@ Validate revisions cheaply before starting jobs. Metadata checks are not content
 Render saved aggregates before validation and skip jobs when revisions match. Use atomic disk writes. Manual refresh may bypass aggregates while retaining morphology. Prevent duplicate work and stale responses; browser cancellation alone does not provide server-wide deduplication.
 
 Coverage currently uses JSON files under coverage-cache and browser localStorage, not SQLite aggregate storage. Validation still fetches the full word snapshot; a changed revision transfers all cues. See [Vocabulary coverage](vocabulary-coverage.md) and [UI guidelines](ui-guidelines.md).
+
+## Shared subtitle analysis and feature boundaries
+
+`repositories/subtitle_analysis_repository.py` selects eligible text subtitle sources for coverage and recommendations. Candidate and episode queries belong to their respective repositories. Series name management belongs to library routes, not recommendation routes.
+
+`services/subtitle_analysis.py` owns shared subtitle parsing, morphology cache, vocabulary inputs, coverage source selection and coverage input revisions. Coverage, preparation and recommendations consume this infrastructure rather than importing implementation details from another feature service. Feature-specific ranking, simulation and report formatting remain in their own services. Preserve existing compatibility aliases until callers and tests can be migrated deliberately.
+
+Coverage and preparation use the same series-name exclusions, including simulation and revision invalidation. Player and Tools use the same recommendation engine. Candidate database read failures abort recommendation analysis and are logged; never publish an aggregate computed with silently missing exclusions.
+
+Each Excel export owns a unique temporary path even when its download filename matches another export.
+
+## Frontend architecture
+
+Keep the existing TypeScript modules and Flask API; no framework migration is required. Controllers coordinate state, lifecycle, user events and asynchronous operations. Pure transformations belong in model modules, DOM rendering in view modules, network job handling in API modules, and persistence in storage modules when the feature warrants that separation.
+
+Vocabulary preparation is the reference example: `frontend/js/library/vocabulary-preparation-{controller,model,view,api,storage}.ts`. Preserve the existing storage keys and API contracts unless a deliberate migration is planned. Keep Reposition preview, confirmation and server-side revalidation intact. Do not duplicate business rules between Player and Tools or move authoritative lexical decisions into the browser.
+
+Library Recommendations and Preparation share `library/known-basic-selection.ts` for selected vocabulary. It reuses the Player known-basic action and backend Japanese analysis. After a successful save, the `library-known-basic-added` event triggers report refreshes and invalidates the preparation preview. Both backend report revisions already include known-basic vocabulary; morphology caches remain reusable. The user confirmed that tests passed for this change.
+
+## Data ownership and change checklist
+
+SQLite owns library and candidate records; Anki owns card state, with local word snapshots for analysis. Series names and saved learning plans are user data, not disposable caches. Plans currently live in browser localStorage. Jobs are transient process-local state. Derived JSON caches and browser report snapshots are rebuildable, not authoritative.
+
+For a new feature, identify the owning layer, reuse shared analysis and job infrastructure, specify persistence and invalidation, handle failures explicitly, preserve existing API contracts, and run `npm run check`. Add regression coverage for changed behavior; do not weaken existing assertions to accommodate a refactor. Verify browser and real Anki workflows separately where relevant.
+
+## Refactoring checkpoint (2026-12-21)
+
+The architecture refactoring through commit `2bc82bb` is complete for the identified immediate changes; the user confirmed the full check suite passed. This is not a claim that every legacy path or concurrency edge case has been audited. Remaining investigations and deferred work are tracked in [NEXT.md](../NEXT.md#architecture-follow-up).
