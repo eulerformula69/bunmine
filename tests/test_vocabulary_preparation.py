@@ -1,10 +1,14 @@
 from copy import deepcopy
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+from threading import Thread
 from time import monotonic, sleep
 
 import pytest
 
 from backend.services import vocabulary_preparation as service
 from backend.services import vocabulary_preparation_queue as queue
+from backend.services.anki_highlight_store import write_anki_highlight_settings
 from backend.services.anki_readings import vocabulary_index
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_report_service import VocabularyReportError
@@ -92,6 +96,45 @@ def test_preview_live_cards_and_unsupported_action(temporary_settings, monkeypat
     assert result["skipped"] == ["dog"] and not result["canApply"]
     assert calls == ["apiReflect", "findCards", "findNotes", "notesInfo"]
     assert queue.preview_reposition(temporary_settings, 1, payload) == result
+
+
+@pytest.mark.parametrize("hostname", ["localhost", "127.0.0.1"])
+def test_addon_status_connects_directly_with_proxy_enabled(temporary_settings, monkeypatch, hostname):
+    from backend.app import create_app
+
+    class AnkiHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != "/":
+                # Reject proxy requests by closing the connection without a response.
+                self.close_connection = True
+                return
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if payload["action"] != "apiReflect" or payload["version"] != 6:
+                self.send_error(400)
+                return
+            response = json.dumps({"error": None, "result": {"actions": [
+                "bunmineRepositionPreview", "bunmineRepositionApply",
+            ]}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(response)
+
+    with HTTPServer(("127.0.0.1", 0), AnkiHandler) as server:
+        port = server.server_port
+        monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{port}")
+        monkeypatch.setenv("no_proxy", "")
+        write_anki_highlight_settings({"ankiUrl": f"http://{hostname}:{port}"}, temporary_settings)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            client = create_app(temporary_settings, initialize=False).test_client()
+            response = client.get("/library/vocabulary-preparation/addon-status")
+            assert response.status_code == 200
+            assert response.json == {"ok": True, "status": "ready"}
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_apply_route_requires_preview(temporary_settings):
