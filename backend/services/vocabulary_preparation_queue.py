@@ -9,7 +9,7 @@ from backend.services.anki_readings import note_reading
 from backend.services.anki_word_sync_service import _fetch_cards_info
 from backend.services.vocabulary_preparation import collect_preparation
 from backend.services.job_service import get_job
-from backend.services.vocabulary_report_service import VocabularyReportError
+from backend.services.subtitle_analysis import VocabularyReportError
 from backend.text_processing import normalize_key
 
 

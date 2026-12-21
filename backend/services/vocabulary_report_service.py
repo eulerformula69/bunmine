@@ -3,10 +3,7 @@ import json
 import re
 from datetime import date
 from itertools import chain
-from importlib.metadata import version
 from pathlib import Path
-
-import pysubs2
 
 from backend.repositories.connection import get_db
 from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
@@ -16,22 +13,19 @@ from backend.services.anki_highlight_store import (
     read_known_anki_data,
     read_words_file,
     known_basic_words_path,
-    write_json_atomic,
 )
-from backend.services.japanese_analysis_service import (
-    ANALYSIS_VERSION, analysis_units, dictionary_version, tokenize, token_candidates,
-)
-from backend.services.anki_readings import vocabulary_index
 from backend.services.vocabulary_coverage import calculate_coverage
 from backend.services.series_names import read_series_names
 from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
 from backend.services.vocabulary_report_workbook import create_workbook
+from backend.services.subtitle_analysis import (
+    VocabularyReportError as VocabularyReportError,
+    analysis_revision as _analysis_revision,
+    analyze_subtitles as _analyze_subtitles,
+    cached_cues as _cached_cues,
+    coverage_words,
+)
 from backend.settings import Settings
-from backend.text_processing import strip_html
-
-
-class VocabularyReportError(ValueError):
-    pass
 
 
 def safe_report_filename(title: str) -> str:
@@ -62,45 +56,6 @@ def _series_files(settings: Settings, series_id: int):
     return dict(series), files
 
 
-def _report_token(token: dict) -> dict:
-    pos, detail = token["pos"]
-    return {
-        "surface": token["surface"],
-        "role": token["role"],
-        "basic": token["dict"],
-        "reading": token["reading"],
-        "pos": "記号" if pos in {"補助記号", "空白"} else pos,
-        "posDetail": "数" if detail == "数詞" else detail,
-        "position": token["start"],
-        "candidates": token_candidates(token),
-    }
-
-
-def _analyze_subtitles(files: list[dict], *, coverage=False):
-    for item in files:
-        try:
-            extension = Path(item["path"]).suffix.lower().removeprefix(".")
-            format_name = extension if extension in {"srt", "vtt", "ass", "ssa"} else None
-            subtitles = pysubs2.load(item["path"], encoding="utf-8-sig", format_=format_name)
-        except (OSError, UnicodeError, pysubs2.Pysubs2Error) as error:
-            raise VocabularyReportError(f"Could not read subtitles: {Path(item['path']).name}") from error
-
-        for cue in subtitles:
-            if not cue.is_text:
-                continue
-            sentence = strip_html(re.sub(r"<br\s*/?>", "\n", cue.plaintext, flags=re.I), decode_entities=False).strip()
-            if sentence:
-                start = max(0, cue.start) / 1000
-                yield {
-                    **({} if coverage else {"units": analysis_units(sentence)}),
-                    "episodeId": item["episodeId"], "episode": item["episode"],
-                    "start": start, "end": max(start, cue.end / 1000), "sentence": sentence,
-                    "tokens": (
-                        analysis_units(sentence) if coverage else [_report_token(token) for token in tokenize(sentence)]
-                    ),
-                }
-
-
 def _coverage_sources(settings: Settings, series_id: int):
     series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id)
     if series is None:
@@ -111,13 +66,8 @@ def _coverage_sources(settings: Settings, series_id: int):
     return series, eligible, files
 
 
-def _analysis_revision():
-    return f"{ANALYSIS_VERSION}:{dictionary_version()}:{version('SudachiPy')}"
-
-
 def _coverage_words(settings):
-    return vocabulary_index(read_known_anki_data(settings).get("words", {}),
-                            read_words_file(known_basic_words_path(settings)))
+    return coverage_words(settings, known_data=read_known_anki_data(settings))
 
 
 def _coverage_revision(eligible, files, words, ignored_names=()):
@@ -154,23 +104,6 @@ def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
         "episodeCount": len(eligible), "subtitleEpisodeCount": len(files),
         **summary, "revision": revision,
     }
-
-
-def _cached_cues(settings, files):
-    for item in files:
-        path = Path(item["path"])
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        key = hashlib.sha256(f"coverage-v2:{_analysis_revision()}:{digest}:{path.suffix.lower()}".encode()).hexdigest()
-        cache = settings.data_dir / "coverage-cache" / f"{key}.json"
-        try:
-            rows = json.loads(cache.read_text(encoding="utf-8"))
-            if not isinstance(rows, list):
-                raise ValueError("Invalid cache")
-        except (OSError, ValueError):
-            rows = list(_analyze_subtitles([item], coverage=True))
-            write_json_atomic(cache, rows)
-        for row in rows:
-            yield {**row, "episodeId": item["episodeId"], "episode": item["episode"]}
 
 
 def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict):

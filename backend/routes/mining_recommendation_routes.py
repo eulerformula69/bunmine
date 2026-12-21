@@ -11,7 +11,7 @@ from backend.services.mining_recommendations import (
     collect_recommendations,
     recommendations_revision,
 )
-from backend.services.vocabulary_report_service import VocabularyReportError
+from backend.services.subtitle_analysis import VocabularyReportError
 from backend.settings import current_settings
 
 mining_recommendation_bp = Blueprint("mining-recommendations", __name__)

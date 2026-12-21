@@ -22,11 +22,11 @@ from backend.services.mining_sentence_quality import (
     _cached_quality, _clean_jp_length, _cue_looks_incomplete, _load_quality_cache_bundle,
     _save_quality_cache_bundle, cached_merged_units, evaluate_sentence_quality as evaluate_sentence_quality,
 )
-from backend.services.vocabulary_report_service import (
+from backend.services.subtitle_analysis import (
     VocabularyReportError,
-    _analysis_revision,
-    _cached_cues,
-    _coverage_words,
+    analysis_revision as _analysis_revision,
+    cached_cues as _cached_cues,
+    coverage_words as _coverage_words,
 )
 from backend.settings import Settings
 from backend.text_processing import normalize_key
