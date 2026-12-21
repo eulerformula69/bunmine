@@ -108,3 +108,69 @@ def test_apply_route_requires_preview(temporary_settings):
         sleep(0.01)
     assert job["status"] == "failed"
     assert job["error"] == "Preview is required before Reposition"
+
+
+def test_series_name_exclusions_invalidate_preparation_and_match_simulation(
+    temporary_settings, tmp_path, monkeypatch,
+):
+    from backend.services.series_names import save_series_names
+
+    path = tmp_path / "episode.srt"
+    path.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\n猫、犬\n",
+        encoding="utf-8",
+    )
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
+    snapshot = {
+        "words": {"猫": {"status": "new"}, "犬": {"status": "new"}},
+        "updatedAt": "2026-01-01",
+        "decks": ["A"],
+        "wordFields": ["Word"],
+    }
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: snapshot)
+    monkeypatch.setattr(
+        service, "read_anki_highlight_settings", lambda *_: {"decks": ["A"], "wordFields": ["Word"]}
+    )
+
+    initial = service.collect_preparation(temporary_settings, 1, {})
+    assert {row["key"] for row in initial["rows"]} == {"猫", "犬"}
+    save_series_names(temporary_settings, 1, ["犬"])
+
+    updated = service.collect_preparation(temporary_settings, 1, {})
+    assert updated["revision"] != initial["revision"]
+    assert {row["key"] for row in updated["rows"]} == {"猫"}
+    assert updated["cached"] is False
+    assert service.preparation_revision(temporary_settings, 1, {})["revision"] == updated["revision"]
+
+    with pytest.raises(VocabularyReportError, match="stale"):
+        service.simulate_preparation(temporary_settings, 1, {
+            "revision": initial["revision"], "selected": [initial["rows"][0]["id"]],
+        })
+
+    result = service.simulate_preparation(temporary_settings, 1, {
+        "revision": updated["revision"], "selected": [updated["rows"][0]["id"]],
+    })
+    assert result["before"]["total"] == result["after"]["total"] == 1
+    assert result["after"]["known"] == 1
+
+
+def test_series_names_route_stays_available_after_moving_to_library(temporary_settings):
+    from backend.app import create_app
+    from backend.repositories.connection import get_db
+
+    temporary_settings.library_db_path.parent.mkdir(parents=True, exist_ok=True)
+    with get_db(temporary_settings.library_db_path) as conn:
+        conn.execute("CREATE TABLE series (id INTEGER PRIMARY KEY, title TEXT)")
+        conn.execute("INSERT INTO series VALUES (1, 'Show')")
+
+    client = create_app(temporary_settings, initialize=False).test_client()
+    path = "/library/series/1/names"
+    assert client.get(path).json["names"] == []
+    added = client.post(path, json={"name": "猫"})
+    assert added.status_code == 200 and added.json["names"] == ["猫"]
+    saved = client.put(path, json={"names": ["犬"]})
+    assert saved.status_code == 200 and saved.json["names"] == ["犬"]
+    assert client.get(path).json["names"] == ["犬"]
+    assert client.get("/library/series/999/names").status_code == 404
+    assert client.put(path, json={"names": "not a list"}).status_code == 400

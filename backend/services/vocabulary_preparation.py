@@ -8,6 +8,7 @@ from backend.services.anki_highlight_store import (
 )
 from backend.services.anki_readings import card_reading, note_reading, vocabulary_index
 from backend.services.lexical_matching import match_units
+from backend.services.series_names import read_series_names
 from backend.services.vocabulary_coverage import calculate_coverage, _complete, _eligible_indices
 from backend.services.vocabulary_report_service import (
     VocabularyReportError, _cached_cues, _coverage_sources, _coverage_revision, write_json_atomic,
@@ -28,8 +29,9 @@ def _scope(settings, series_id, payload):
     snapshot = read_known_anki_data(settings)
     config = read_anki_highlight_settings(settings)
     words = vocabulary_index(snapshot["words"], read_words_file(known_basic_words_path(settings)))
-    revision = _coverage_revision(selected, files, (words, snapshot, config))
-    return series, selected, files, snapshot, config, words, revision
+    ignored_names = read_series_names(settings, series_id)
+    revision = _coverage_revision(selected, files, (words, snapshot, config), ignored_names)
+    return series, selected, files, snapshot, config, words, revision, ignored_names
 
 
 def _identity(match, units, readings):
@@ -49,7 +51,7 @@ def _metadata(words, key, reading):
     return candidates[0]
 
 
-def preparation_rows(cues, words, statuses, readings, *, observe=None):
+def preparation_rows(cues, words, statuses, readings, *, observe=None, ignored_names=()):
     rows = {}
     index = defaultdict(list)
     for word, info in words.items():
@@ -58,7 +60,7 @@ def preparation_rows(cues, words, statuses, readings, *, observe=None):
     for sequence, cue in enumerate(cues):
         units = cue["tokens"]
         complete = _complete(cue["sentence"], units)
-        eligible = set(_eligible_indices(cue["sentence"], units)) if complete else set()
+        eligible = set(_eligible_indices(cue["sentence"], units, ignored_names)) if complete else set()
         if observe is not None:
             observe(cue, complete, eligible)
         if not eligible:
@@ -102,12 +104,12 @@ def _plan_statuses(identities, statuses, readings):
 
 
 def preparation_revision(settings, series_id, payload):
-    *_, revision = _scope(settings, series_id, payload)
+    *_, revision, _ = _scope(settings, series_id, payload)
     return {"ok": True, "revision": revision}
 
 
 def collect_preparation(settings, series_id, payload):
-    series, selected, files, snapshot, config, words, revision = _scope(settings, series_id, payload)
+    series, selected, files, snapshot, config, words, revision, ignored_names = _scope(settings, series_id, payload)
     cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"
     cache_key = hashlib.sha256(cache_scope.encode()).hexdigest()
     cache = settings.data_dir / "preparation-cache" / f"{cache_key}.json"
@@ -128,8 +130,9 @@ def collect_preparation(settings, series_id, payload):
         elif eligible:
             analyzed.add(cue["episodeId"])
 
-    rows = preparation_rows(_cached_cues(settings, files), snapshot["words"], *words, observe=observe)
-    if revision != _scope(settings, series_id, payload)[-1]:
+    rows = preparation_rows(_cached_cues(settings, files), snapshot["words"], *words,
+                            observe=observe, ignored_names=ignored_names)
+    if revision != _scope(settings, series_id, payload)[-2]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh the report")
     result = {"ok": True, "seriesId": series_id, "title": series["title"], "revision": revision,
             "episodeCount": len(selected), "subtitleEpisodeCount": len(files), "updatedAt": snapshot.get("updatedAt"),
@@ -146,11 +149,11 @@ def collect_preparation(settings, series_id, payload):
 
 
 def simulate_preparation(settings, series_id, payload):
-    _, _, files, snapshot, _, words, revision = _scope(settings, series_id, payload)
+    _, _, files, snapshot, _, words, revision, ignored_names = _scope(settings, series_id, payload)
     if revision != payload.get("revision"):
         raise VocabularyReportError("Report is stale; refresh before simulation")
     cues = list(_cached_cues(settings, files))
-    rows = preparation_rows(cues, snapshot["words"], *words)
+    rows = preparation_rows(cues, snapshot["words"], *words, ignored_names=ignored_names)
     selected = set(payload.get("selected", []))
     statuses, readings = deepcopy(words)
     for row in rows:
@@ -161,8 +164,8 @@ def simulate_preparation(settings, series_id, payload):
             readings[key][reading] = "young"
         else:
             statuses[key] = "young"
-    before = calculate_coverage(cues, *words)
-    after = calculate_coverage(cues, statuses, readings)
-    if revision != _scope(settings, series_id, payload)[-1]:
+    before = calculate_coverage(cues, *words, ignored_names=ignored_names)
+    after = calculate_coverage(cues, statuses, readings, ignored_names=ignored_names)
+    if revision != _scope(settings, series_id, payload)[-2]:
         raise VocabularyReportError("Report is stale; refresh before simulation")
     return {"ok": True, "before": before["total"], "after": after["total"]}

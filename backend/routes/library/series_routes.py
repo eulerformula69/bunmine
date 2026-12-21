@@ -1,7 +1,7 @@
 """Library series routes."""
 from pathlib import Path
 
-from backend.api_response import exception_response
+from backend.api_response import error_response, exception_response
 
 from flask import Blueprint, jsonify, request
 
@@ -9,9 +9,11 @@ from backend.repositories.library_repository import (
     get_library_series_debug,
     get_library_series_detail,
     get_library_series_files_debug,
+    library_series_exists,
 )
 from backend.library_deletion import delete_library_series
 from backend.services.library_service import list_visible_library_series, relink_library_series_files
+from backend.services.series_names import add_series_name, read_series_names, save_series_names
 from backend.settings import current_settings
 from backend.utils_validation import is_within
 
@@ -81,3 +83,23 @@ def library_series_relink(series_id):
     if not result.get("found"):
         return jsonify({"error": "Series not found"}), 404
     return jsonify({"ok": True, **result})
+
+
+@library_series_bp.route("/library/series/<int:series_id>/names", methods=["GET", "PUT", "POST"])
+def library_series_names(series_id):
+    settings = current_settings()
+    if not library_series_exists(settings.library_db_path, series_id):
+        return error_response("Series not found", 404, "SERIES_NOT_FOUND")
+    try:
+        if request.method == "GET":
+            names = read_series_names(settings, series_id)
+        else:
+            payload = request.get_json(silent=True)
+            data = payload if isinstance(payload, dict) else {}
+            if request.method == "PUT":
+                names = save_series_names(settings, series_id, data.get("names"))
+            else:
+                names = add_series_name(settings, series_id, data.get("name"))
+        return jsonify({"ok": True, "names": names})
+    except (ValueError, OSError) as error:
+        return error_response(str(error), 400, "INVALID_SERIES_NAMES")

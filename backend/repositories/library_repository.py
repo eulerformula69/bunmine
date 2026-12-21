@@ -20,6 +20,12 @@ def init_library_db(db_path: Path) -> None:
     run_migrations(db_path)
 
 
+def library_series_exists(db_path: Path, series_id: int) -> bool:
+    """Return whether the series exists without loading its detail view."""
+    with get_db(db_path) as conn:
+        return conn.execute("SELECT 1 FROM series WHERE id = ?", (series_id,)).fetchone() is not None
+
+
 def get_library_db_status(db_path: Path) -> dict:
     """Get database status information."""
     exists = db_path.exists()
