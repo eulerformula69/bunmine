@@ -1,3 +1,5 @@
+import json
+
 from flask import Blueprint, jsonify, request
 
 from backend.api_response import error_response
@@ -85,7 +87,13 @@ def start_mining_recommendations(series_id):
         except (VocabularyReportError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
-    return jsonify({"ok": True, "job": start_job("mining-recommendations", worker)}), 202
+    dedupe_key = json.dumps(
+        [str(settings.library_db_path), series_id, sorted(set(episode_ids)) if episode_ids else None,
+         mode, max_examples, min_score, min_q, max_unknown, include_known],
+        separators=(",", ":"),
+    )
+    return jsonify({"ok": True, "job": start_job("mining-recommendations", worker,
+                                                 dedupe_key=dedupe_key)}), 202
 
 
 @mining_recommendation_bp.get("/library/episodes/<int:episode_id>/mining-recommendations")

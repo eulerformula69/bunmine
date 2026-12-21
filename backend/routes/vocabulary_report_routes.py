@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 import tempfile
@@ -146,7 +147,8 @@ def start_vocabulary_coverage(series_id):
         except VocabularyReportError as error:
             return {"ok": False, "error": str(error)}
 
-    return jsonify({"ok": True, "job": start_job("vocabulary-coverage", worker)}), 202
+    return jsonify({"ok": True, "job": start_job("vocabulary-coverage", worker,
+                                                  dedupe_key=f"{settings.library_db_path}:{series_id}")}), 202
 
 
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-report")
@@ -249,4 +251,11 @@ def start_vocabulary_preparation(series_id, operation):
         except (ValueError, RuntimeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
-    return jsonify({"ok": True, "job": start_job(f"vocabulary-preparation-{operation}", worker)}), 202
+    dedupe_key = None
+    if operation == "report":
+        dedupe_key = json.dumps(
+            [str(settings.library_db_path), series_id, payload],
+            sort_keys=True, ensure_ascii=False,
+        )
+    return jsonify({"ok": True, "job": start_job(f"vocabulary-preparation-{operation}", worker,
+                                                dedupe_key=dedupe_key)}), 202
