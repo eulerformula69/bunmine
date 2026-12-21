@@ -1,5 +1,7 @@
 import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterator
+from urllib.parse import urlsplit
 from backend.http_client import post_json
 from backend.text_processing import split_word_field
 
@@ -14,9 +16,14 @@ def chunked(items: list, size: int) -> Iterator[list]:
 
 
 def _post(anki_url: str, action: str, params: dict | None):
+    # Local AnkiConnect must remain reachable when the system uses a proxy.
+    hostname = urlsplit(anki_url).hostname
+    opener = None
+    if hostname in {"localhost", "127.0.0.1", "::1"}:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     return post_json(
         anki_url, {"action": action, "version": 6, "params": params or {}},
-        timeout=60, max_bytes=16 * 1024 * 1024,
+        timeout=60, max_bytes=16 * 1024 * 1024, opener=opener,
     )
 
 

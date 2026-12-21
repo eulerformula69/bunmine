@@ -18,6 +18,12 @@ def test_request_uses_anki_connect_protocol(monkeypatch):
     captured = {}
 
     class Response:
+        code = 200
+        msg = "OK"
+
+        def info(self):
+            return {}
+
         def __enter__(self):
             return self
 
@@ -27,15 +33,19 @@ def test_request_uses_anki_connect_protocol(monkeypatch):
         def read(self, size=-1):
             return json.dumps({"error": None, "result": [1, 2]}).encode()
 
-    def fake_urlopen(request, timeout):
+    def fake_open(self, request):
         captured["request"] = request
-        captured["timeout"] = timeout
+        captured["timeout"] = request.timeout
         return Response()
 
-    monkeypatch.setattr(anki_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setattr(anki_client.urllib.request.HTTPHandler, "http_open", fake_open)
 
     assert anki_client.request("http://localhost:8765", "findCards", {"query": "deck:Mining"}) == [1, 2]
     assert captured["timeout"] == 60
+    assert captured["request"].host == "localhost:8765"
+    assert not captured["request"].has_proxy()
     assert json.loads(captured["request"].data) == {
         "action": "findCards",
         "version": 6,
