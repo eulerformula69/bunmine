@@ -12,3 +12,9 @@ def set_episode_ignored(db_path: Path, episode_id: int, ignored: bool) -> bool:
             (int(ignored), episode_id),
         )
         return result.rowcount > 0
+
+
+def episode_series_id(db_path: Path, episode_id: int) -> int | None:
+    with get_db(db_path) as conn:
+        row = conn.execute("SELECT series_id FROM episodes WHERE id=?", (episode_id,)).fetchone()
+    return row["series_id"] if row else None

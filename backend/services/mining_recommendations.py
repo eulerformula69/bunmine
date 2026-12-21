@@ -7,8 +7,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from backend.repositories.connection import get_db
-from backend.repositories.playback_repository import subtitle_tracks
+from backend.repositories.candidate_repository import recommendation_candidate_rows, recommendation_candidate_revisions
+from backend.repositories.episode_repository import episode_series_id
+from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.services.anki_highlight_store import write_json_atomic
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_coverage import analyze_cue
@@ -63,10 +64,7 @@ def _candidate_filters(db_path: Path) -> tuple[set[tuple], set[tuple]]:
     pending_keys: set[tuple] = set()
     rejected_pairs: set[tuple] = set()
     try:
-        with get_db(db_path) as conn:
-            rows = conn.execute(
-                "SELECT episode_id, status, snapshot FROM mining_candidates WHERE status IN ('pending', 'rejected')"
-            ).fetchall()
+        rows = recommendation_candidate_rows(db_path)
     except Exception:
         return pending_keys, rejected_pairs
 
@@ -92,36 +90,9 @@ def _recommendation_sources(
     series_id: int,
     episode_ids: list[int] | None = None,
 ):
-    with get_db(settings.library_db_path) as conn:
-        series = conn.execute("SELECT id, title FROM series WHERE id=?", (series_id,)).fetchone()
-        if not series:
-            raise VocabularyReportError("Series not found")
-        if episode_ids:
-            placeholders = ",".join("?" for _ in episode_ids)
-            episodes = conn.execute(
-                f"""SELECT id, title, episode_number FROM episodes
-                    WHERE series_id=? AND is_ignored=0 AND id IN ({placeholders})
-                    ORDER BY COALESCE(season_number,1), episode_number, id""",
-                (series_id, *episode_ids),
-            ).fetchall()
-        else:
-            episodes = conn.execute(
-                """SELECT id, title, episode_number FROM episodes
-                   WHERE series_id=? AND is_ignored=0
-                   ORDER BY COALESCE(season_number,1), episode_number, id""",
-                (series_id,),
-            ).fetchall()
-        eligible = [row["id"] for row in episodes]
-        files = []
-        for row in episodes:
-            text, _ = subtitle_tracks(conn, row["id"])
-            if text and Path(text["path"]).is_file():
-                files.append({
-                    "episodeId": row["id"],
-                    "episode": row["title"] or f"Episode {row['episode_number']}",
-                    "trackId": text["id"],
-                    "path": text["path"],
-                })
+    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id, episode_ids)
+    if series is None:
+        raise VocabularyReportError("Series not found")
     if not files:
         raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
     return dict(series), eligible, files
@@ -153,10 +124,7 @@ def _recommendation_revision(eligible, files, words, freq_meta, candidates_sig) 
 
 def _candidates_signature(db_path: Path) -> str:
     try:
-        with get_db(db_path) as conn:
-            rows = conn.execute(
-                "SELECT id, status, revision FROM mining_candidates WHERE status IN ('pending', 'rejected') ORDER BY id"
-            ).fetchall()
+        rows = recommendation_candidate_revisions(db_path)
         raw = json.dumps([(r["id"], r["status"], r["revision"]) for r in rows])
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
     except Exception:
@@ -640,11 +608,10 @@ def collect_episode_recommendations(
     min_q: float = PLAYER_MIN_Q,
     max_unknown: int = 2,
 ) -> dict:
-    with get_db(settings.library_db_path) as conn:
-        row = conn.execute("SELECT series_id FROM episodes WHERE id=?", (episode_id,)).fetchone()
-    if not row:
+    series_id = episode_series_id(settings.library_db_path, episode_id)
+    if series_id is None:
         raise VocabularyReportError("Episode not found")
-    result = collect_recommendations(settings, row["series_id"])
+    result = collect_recommendations(settings, series_id)
     recommendations = [rec for rec in result["recommendations"]
                        if rec["episodeId"] == episode_id and rec["score"] >= min_score
                        and rec["Q"] >= min_q and rec["unknownCount"] <= max_unknown

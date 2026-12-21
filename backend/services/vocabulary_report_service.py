@@ -9,7 +9,7 @@ from pathlib import Path
 import pysubs2
 
 from backend.repositories.connection import get_db
-from backend.repositories.playback_repository import subtitle_tracks
+from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.repositories.episode_file_query import primary_file_id_sql
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings,
@@ -102,24 +102,10 @@ def _analyze_subtitles(files: list[dict], *, coverage=False):
 
 
 def _coverage_sources(settings: Settings, series_id: int):
-    with get_db(settings.library_db_path) as conn:
-        series = conn.execute("SELECT id, title FROM series WHERE id=?", (series_id,)).fetchone()
-        if not series:
-            raise VocabularyReportError("Series not found")
-        episodes = conn.execute(
-            """SELECT id, title, episode_number FROM episodes WHERE series_id=? AND is_ignored=0
-               ORDER BY COALESCE(season_number,1), episode_number, id""", (series_id,)
-        ).fetchall()
-        eligible = [row["id"] for row in episodes]
-        files = []
-        for row in episodes:
-            text, _ = subtitle_tracks(conn, row["id"])
-            if text and Path(text["path"]).is_file():
-                files.append({
-                    "episodeId": row["id"],
-                    "episode": row["title"] or f"Episode {row['episode_number']}",
-                    "path": text["path"],
-                })
+    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id)
+    if series is None:
+        raise VocabularyReportError("Series not found")
+    files = [{key: value for key, value in item.items() if key != "trackId"} for item in files]
     if not files:
         raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
     return series, eligible, files

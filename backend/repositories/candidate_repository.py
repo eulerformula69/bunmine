@@ -133,3 +133,17 @@ def update_context(db_path, candidate_id, revision, transform):
             (json.dumps(updated, ensure_ascii=False), candidate_id),
         )
         return decode(conn.execute("SELECT * FROM mining_candidates WHERE id = ?", (candidate_id,)).fetchone())
+
+
+def recommendation_candidate_rows(db_path):
+    with get_db(db_path) as conn:
+        return conn.execute(
+            "SELECT episode_id, status, snapshot FROM mining_candidates WHERE status IN ('pending', 'rejected')"
+        ).fetchall()
+
+
+def recommendation_candidate_revisions(db_path):
+    with get_db(db_path) as conn:
+        return conn.execute(
+            "SELECT id, status, revision FROM mining_candidates WHERE status IN ('pending', 'rejected') ORDER BY id"
+        ).fetchall()
