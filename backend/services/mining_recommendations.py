@@ -5,6 +5,8 @@ import bisect
 import contextlib
 import hashlib
 import json
+import logging
+import sqlite3
 from pathlib import Path
 
 from backend.repositories.candidate_repository import recommendation_candidate_rows, recommendation_candidate_revisions
@@ -65,8 +67,9 @@ def _candidate_filters(db_path: Path) -> tuple[set[tuple], set[tuple]]:
     rejected_pairs: set[tuple] = set()
     try:
         rows = recommendation_candidate_rows(db_path)
-    except Exception:
-        return pending_keys, rejected_pairs
+    except (sqlite3.Error, OSError) as error:
+        logging.getLogger(__name__).exception("Could not read mining candidate filters")
+        raise VocabularyReportError("Mining candidates unavailable; retry recommendations") from error
 
     for row in rows:
         try:
@@ -127,8 +130,9 @@ def _candidates_signature(db_path: Path) -> str:
         rows = recommendation_candidate_revisions(db_path)
         raw = json.dumps([(r["id"], r["status"], r["revision"]) for r in rows])
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-    except Exception:
-        return ""
+    except (sqlite3.Error, OSError) as error:
+        logging.getLogger(__name__).exception("Could not read mining candidate revision")
+        raise VocabularyReportError("Mining candidates unavailable; retry recommendations") from error
 
 
 def _build_range_variants(cues: list[dict], jp_lengths: list[int], index: int) -> list[tuple[int, int]]:

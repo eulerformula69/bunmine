@@ -2,10 +2,14 @@ import time
 from backend.services.job_service import get_job
 import json
 import math
+import sqlite3
+
+import pytest
 
 from backend.app import create_app
 from backend.routes import mining_recommendation_routes as rec_routes
 from backend.repositories.connection import get_db
+from backend.repositories.candidate_repository import migrate_candidates, migrate_candidate_revisions
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.mining_recommendations import (
     GENERAL_FREQ_UNKNOWN,
@@ -150,6 +154,8 @@ def test_collect_and_quality_cache_independent_of_anki(temporary_settings, tmp_p
     monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({k: "mature" for k in words}, {}))
     temporary_settings.data_dir.mkdir(parents=True, exist_ok=True)
     with get_db(temporary_settings.library_db_path) as conn:
+        migrate_candidates(conn)
+        migrate_candidate_revisions(conn)
         conn.execute("CREATE TABLE episodes (id INTEGER, series_id INTEGER)")
         conn.execute("INSERT INTO episodes VALUES (1, 1)")
 
@@ -191,6 +197,10 @@ def test_collect_and_quality_cache_independent_of_anki(temporary_settings, tmp_p
 
 
 def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatch):
+    temporary_settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with get_db(temporary_settings.library_db_path) as conn:
+        migrate_candidates(conn)
+        migrate_candidate_revisions(conn)
     client = create_app(temporary_settings, initialize=False).test_client()
     srt = tmp_path / "ep1.srt"
     srt.write_text("1\n00:00:01,000 --> 00:00:03,000\nもう覚悟はできている。\n", encoding="utf-8")
@@ -222,3 +232,26 @@ def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatc
     ep = client.get("/library/episodes/1/mining-recommendations")
     assert ep.status_code == 200
     assert json.loads(ep.data)["ok"] is True
+
+
+@pytest.mark.parametrize("repository_function", ["recommendation_candidate_rows", "recommendation_candidate_revisions"])
+def test_candidate_read_failure_does_not_cache_recommendations(
+    repository_function, temporary_settings, tmp_path, monkeypatch
+):
+    srt = tmp_path / "ep1.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫を見る。\n", encoding="utf-8")
+    files = [{"episodeId": 1, "episode": "Ep 1", "trackId": 10, "path": str(srt)}]
+    monkeypatch.setattr(mr, "_recommendation_sources", lambda *_, **__: ({"id": 1, "title": "Show"}, [1], files))
+    monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({}, {}))
+    temporary_settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with get_db(temporary_settings.library_db_path) as conn:
+        migrate_candidates(conn)
+        migrate_candidate_revisions(conn)
+
+    def unavailable(*args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(mr, repository_function, unavailable)
+    with pytest.raises(mr.VocabularyReportError, match="Mining candidates unavailable"):
+        collect_recommendations(temporary_settings, 1)
+    assert not list((temporary_settings.data_dir / "recommendation-result-cache").glob("*.json"))
