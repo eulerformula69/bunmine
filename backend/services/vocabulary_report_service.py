@@ -1,12 +1,9 @@
-import hashlib
-import json
 import re
 from datetime import date
 from itertools import chain
 from pathlib import Path
 
 from backend.repositories.connection import get_db
-from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.repositories.episode_file_query import primary_file_id_sql
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings,
@@ -20,7 +17,8 @@ from backend.services.vocabulary_report_model import STATUSES, build_report_rows
 from backend.services.vocabulary_report_workbook import create_workbook
 from backend.services.subtitle_analysis import (
     VocabularyReportError as VocabularyReportError,
-    analysis_revision as _analysis_revision,
+    coverage_sources as _coverage_sources,
+    coverage_input_revision as _coverage_revision,
     analyze_subtitles as _analyze_subtitles,
     cached_cues as _cached_cues,
     coverage_words,
@@ -56,31 +54,8 @@ def _series_files(settings: Settings, series_id: int):
     return dict(series), files
 
 
-def _coverage_sources(settings: Settings, series_id: int):
-    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id)
-    if series is None:
-        raise VocabularyReportError("Series not found")
-    files = [{key: value for key, value in item.items() if key != "trackId"} for item in files]
-    if not files:
-        raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
-    return series, eligible, files
-
-
 def _coverage_words(settings):
     return coverage_words(settings, known_data=read_known_anki_data(settings))
-
-
-def _coverage_revision(eligible, files, words, ignored_names=()):
-    fingerprints = []
-    for item in files:
-        path = Path(item["path"])
-        stat = path.stat()
-        fingerprints.append([
-            item["episodeId"], item["episode"], str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
-        ])
-    payload = json.dumps(["coverage-v5", _analysis_revision(), sorted(eligible), fingerprints, words, ignored_names],
-                         ensure_ascii=False, sort_keys=True)
-    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def coverage_revision(settings: Settings, series_id: int) -> dict:

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pysubs2
 
+from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
+from backend.settings import Settings
 from backend.services.anki_highlight_store import (
     read_known_anki_data, read_words_file, known_basic_words_path, write_json_atomic,
 )
@@ -88,3 +90,24 @@ def cached_cues(settings, files):
             yield {**row, "episodeId": item["episodeId"], "episode": item["episode"]}
 
 
+def coverage_sources(settings: Settings, series_id: int):
+    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id)
+    if series is None:
+        raise VocabularyReportError("Series not found")
+    files = [{key: value for key, value in item.items() if key != "trackId"} for item in files]
+    if not files:
+        raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
+    return series, eligible, files
+
+
+def coverage_input_revision(eligible, files, words, ignored_names=()):
+    fingerprints = []
+    for item in files:
+        path = Path(item["path"])
+        stat = path.stat()
+        fingerprints.append([
+            item["episodeId"], item["episode"], str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
+        ])
+    payload = json.dumps(["coverage-v5", analysis_revision(), sorted(eligible), fingerprints, words, ignored_names],
+                         ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()

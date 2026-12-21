@@ -4,16 +4,15 @@ import json
 import hashlib
 
 from backend.services.anki_highlight_store import (
-    read_anki_highlight_settings, read_known_anki_data, read_words_file, known_basic_words_path,
+    read_anki_highlight_settings, read_known_anki_data, read_words_file, known_basic_words_path, write_json_atomic,
 )
 from backend.services.anki_readings import card_reading, note_reading, vocabulary_index
 from backend.services.lexical_matching import match_units
 from backend.services.series_names import read_series_names
 from backend.services.vocabulary_coverage import calculate_coverage, _complete, _eligible_indices
-from backend.services.subtitle_analysis import VocabularyReportError, cached_cues as _cached_cues
-from backend.services.anki_highlight_store import write_json_atomic
-from backend.services.vocabulary_report_service import (
-    _coverage_sources, _coverage_revision,
+from backend.services.subtitle_analysis import (
+    VocabularyReportError, cached_cues as _cached_cues,
+    coverage_sources as _coverage_sources, coverage_input_revision as _coverage_revision,
 )
 from backend.text_processing import normalize_key
 
