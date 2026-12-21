@@ -7,6 +7,7 @@ from pathlib import Path
 from time import monotonic
 from unicodedata import normalize
 from urllib.parse import urlencode
+from uuid import uuid4
 from flask import Blueprint, jsonify, request, send_file
 
 from backend.api_response import error_response
@@ -166,7 +167,7 @@ def start_vocabulary_report(series_id):
 
     def worker():
         stream, filename = generate_vocabulary_report(settings, series_id, payload)
-        target = Path(tempfile.gettempdir()) / f"bunmine-{filename}"
+        target = Path(tempfile.gettempdir()) / f"bunmine-{uuid4().hex}-{filename}"
         target.write_bytes(stream.getvalue())
         return {"ok": True, "filename": filename, "path": str(target)}
 

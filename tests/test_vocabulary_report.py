@@ -279,3 +279,34 @@ def test_expression_export_and_known_basic_precedence(tmp_path):
         )
         assert [(row["word"], row["surface"]) for row in rows] == [("気をつける", "気をつけた")] * 2
         assert totals["known_basic"] == summary[0]["count"] == 2
+
+
+def test_exports_of_same_series_have_independent_downloads(monkeypatch, tmp_path, temporary_settings):
+    jobs = {}
+
+    def start_job(kind, worker):
+        job_id = str(len(jobs) + 1)
+        job = {"id": job_id, "kind": kind, "status": "completed", "result": worker()}
+        jobs[job_id] = job
+        return job
+
+    monkeypatch.setattr(vocabulary_report_routes, "start_job", start_job)
+    monkeypatch.setattr(vocabulary_report_routes, "get_job", jobs.get)
+    monkeypatch.setattr(vocabulary_report_routes.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(vocabulary_report_routes, "generate_vocabulary_report",
+                        lambda settings, series_id, payload: (
+                            BytesIO(payload["statuses"][0].encode()), "same-series.xlsx"))
+    client = create_app(settings=temporary_settings, initialize=False).test_client()
+    for status in ("new", "mature"):
+        response = client.post("/library/series/1/vocabulary-report",
+                               json={"statuses": [status], "sheets": {"summary": True}})
+        assert response.status_code == 202
+
+    assert jobs["1"]["result"]["path"] != jobs["2"]["result"]["path"]
+    for job_id, expected in (("1", b"new"), ("2", b"mature")):
+        response = client.get(f"/library/vocabulary-report/{job_id}/download")
+        assert response.status_code == 200
+        assert response.data == expected
+        assert "same-series.xlsx" in response.headers["Content-Disposition"]
+        response.close()
+    assert not list(tmp_path.glob("bunmine-*.xlsx"))
