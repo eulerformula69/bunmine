@@ -4,6 +4,7 @@ import json
 import math
 import sqlite3
 
+from backend.services import vocabulary_context as context
 import pytest
 
 from backend.app import create_app
@@ -151,7 +152,7 @@ def test_collect_and_quality_cache_independent_of_anki(temporary_settings, tmp_p
     monkeypatch.setattr(mr, "_recommendation_sources", lambda *_, **__: ({"id": 1, "title": "Show"}, [1], files))
 
     words = {"できる": {"status": "mature"}}
-    monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({k: "mature" for k in words}, {}))
+    monkeypatch.setattr(context, "coverage_words", lambda *_, **kw: ({k: "mature" for k in words}, {}))
     temporary_settings.data_dir.mkdir(parents=True, exist_ok=True)
     with get_db(temporary_settings.library_db_path) as conn:
         migrate_candidates(conn)
@@ -168,7 +169,7 @@ def test_collect_and_quality_cache_independent_of_anki(temporary_settings, tmp_p
         raise AssertionError("An unchanged report must reuse its complete result")
 
     with monkeypatch.context() as cache_check:
-        cache_check.setattr(mr, "_cached_cues", unexpected_analysis)
+        cache_check.setattr(context, "cached_cues", unexpected_analysis)
         cache_check.setattr(mr, "rank_cues", unexpected_analysis)
         repeated = collect_recommendations(temporary_settings, 1)
         assert repeated["cached"] is True
@@ -185,7 +186,7 @@ def test_collect_and_quality_cache_independent_of_anki(temporary_settings, tmp_p
     mtime_before = cache_files[0].stat().st_mtime_ns
 
     # Changing Anki knowledge changes revision and recommendations without rewriting quality cache
-    monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({"できる": "mature", "覚悟": "mature"}, {}))
+    monkeypatch.setattr(context, "coverage_words", lambda *_, **kw: ({"できる": "mature", "覚悟": "mature"}, {}))
     rev1 = first["revision"]
     rev2 = recommendations_revision(temporary_settings, 1)["revision"]
     assert rev1 != rev2
@@ -206,7 +207,7 @@ def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatc
     srt.write_text("1\n00:00:01,000 --> 00:00:03,000\nもう覚悟はできている。\n", encoding="utf-8")
     files = [{"episodeId": 1, "episode": "Ep 1", "trackId": 10, "path": str(srt)}]
     monkeypatch.setattr(mr, "_recommendation_sources", lambda *_, **__: ({"id": 1, "title": "Show"}, [1], files))
-    monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({"できる": "mature"}, {}))
+    monkeypatch.setattr(context, "coverage_words", lambda *_, **kw: ({"できる": "mature"}, {}))
 
     rev = client.get("/library/series/1/mining-recommendations/revision")
     assert rev.status_code == 200
@@ -254,7 +255,7 @@ def test_candidate_read_failure_does_not_cache_recommendations(
     srt.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫を見る。\n", encoding="utf-8")
     files = [{"episodeId": 1, "episode": "Ep 1", "trackId": 10, "path": str(srt)}]
     monkeypatch.setattr(mr, "_recommendation_sources", lambda *_, **__: ({"id": 1, "title": "Show"}, [1], files))
-    monkeypatch.setattr(mr, "_coverage_words", lambda *_: ({}, {}))
+    monkeypatch.setattr(context, "coverage_words", lambda *_, **kw: ({}, {}))
     temporary_settings.data_dir.mkdir(parents=True, exist_ok=True)
     with get_db(temporary_settings.library_db_path) as conn:
         migrate_candidates(conn)

@@ -1,22 +1,20 @@
-import logging
+from concurrent.futures import Future
+from threading import Lock
+import json
 from time import monotonic
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from backend.http_client import ResponseTooLargeError
+from backend.services.anki_snapshot import fetch_snapshot, fetch_cards_info, fetch_notes
 from backend.settings import Settings
 from backend.services.anki_client import (
     AnkiConnectionError,
-    build_deck_query as _build_deck_query,
-    chunked as _chunked,
-    extract_words_from_note,
-    note_card_ids as _note_card_ids,
     request as _anki_request,
 )
-from backend.services.anki_readings import merge_reading, note_reading, reading_statuses
+from backend.services.anki_readings import merge_reading, reading_statuses, vocabulary_index
 from backend.services.anki_highlight_store import (
-    serialized_store_update,
+    serialized_store_update, store_lock,
+    read_analysis_snapshot,
     normalize_highlight_settings,
-    enrich_cached_word_metadata as _enrich_cached_word_metadata,
     known_anki_words_path as _known_anki_words_path,
     merge_refresh_payload_with_saved_settings as _merge_refresh_payload_with_saved_settings,
     read_anki_highlight_settings as _read_anki_highlight_settings,
@@ -25,7 +23,6 @@ from backend.services.anki_highlight_store import (
     write_known_anki_data as _write_known_anki_data,
 )
 from backend.services.anki_word_model import (
-    _card_status,
     _is_auto_refresh_stale,
     _normalize_highlight_word,
     _pick_better_status,
@@ -41,7 +38,6 @@ class RefreshRequest:
     sentence_fields: list[str]
     auto_refresh: str
     full_rebuild: bool
-    preparation_fast: bool = False
 
     @classmethod
     def parse(cls, payload: dict) -> "RefreshRequest":
@@ -54,116 +50,14 @@ class RefreshRequest:
             if not normalized[key]:
                 raise ValueError(message)
         return cls(normalized["ankiUrl"], normalized["decks"], normalized["wordFields"],
-                   normalized["sentenceFields"], normalized["autoRefresh"], bool(payload.get("fullRebuild")),
-                   bool(payload.get("preparationFast")))
+                   normalized["sentenceFields"], normalized["autoRefresh"], bool(payload.get("fullRebuild")))
 
 
-@dataclass
-class RefreshNote:
-    words: list[str]
-    card_ids: list[int]
-    fields: dict = field(default_factory=dict)
-    status: str | None = None
-    deck: str = ""
+def _fetch_cards_info(url, ids):
+    return fetch_cards_info(_anki_request, url, ids)
 
 
-def _fetch_notes(request: RefreshRequest, previous_words: dict, next_words: dict):
-    anki_url, deck_names = request.anki_url, request.decks
-    word_fields, full_rebuild = request.word_fields, request.full_rebuild
-    deck_query = _build_deck_query(deck_names)
-    note_ids = _anki_request(anki_url, "findNotes", {"query": f"({deck_query})"}) or []
-
-    notes: dict[str, RefreshNote] = {}
-    card_to_note: dict[int, str] = {}
-    candidate_card_ids: list[int] = []
-    discovered_words = 0
-    preserved_locked_words = 0
-
-    for note_chunk in _chunked(note_ids, 250):
-        notes_info = _anki_request(anki_url, "notesInfo", {"notes": note_chunk}) or []
-        for note in notes_info:
-            note_id = str(note.get("noteId") or "").strip()
-            if not note_id:
-                continue
-
-            words = extract_words_from_note(note, word_fields, _normalize_highlight_word)
-            if not words:
-                continue
-
-            card_ids = _note_card_ids(note)
-            fields = note.get("fields") if isinstance(note.get("fields"), dict) else {}
-            notes[note_id] = RefreshNote(words, card_ids, fields)
-            discovered_words += len(words)
-
-            needs_status_check = full_rebuild
-            if not needs_status_check:
-                for word in words:
-                    old_info = previous_words.get(word) if isinstance(previous_words.get(word), dict) else {}
-                    reading = note_reading(fields)
-                    locked = old_info.get("locked") is True and old_info.get("status") == "mature"
-                    if request.preparation_fast:
-                        locked = (locked and old_info.get("noteId") == note.get("noteId")
-                                  and old_info.get("cardIds") == card_ids
-                                  and old_info.get("fields") == fields)
-                    if locked and (not reading or reading_statuses(old_info).get(reading) == "mature"):
-                        next_words[word] = _enrich_cached_word_metadata(old_info, card_ids, fields)
-                        preserved_locked_words += 1
-                    else:
-                        needs_status_check = True
-
-            if not needs_status_check:
-                continue
-
-            for card_id in card_ids:
-                card_to_note[card_id] = note_id
-                candidate_card_ids.append(card_id)
-
-    return notes, len(note_ids), card_to_note, candidate_card_ids, discovered_words, preserved_locked_words
-
-
-def _fetch_card_statuses(anki_url: str, notes: dict[str, RefreshNote], card_to_note: dict[int, str],
-                         candidate_card_ids: list[int]) -> None:
-    for card_chunk in _chunked(candidate_card_ids, 500):
-        cards_info = _fetch_cards_info(anki_url, card_chunk)
-        for card in cards_info:
-            try:
-                card_id = int(card.get("cardId") or card.get("id"))
-            except (TypeError, ValueError):
-                # Some AnkiConnect versions omit cardId in cardsInfo. Fall back to the note id in payload.
-                card_id = None
-
-            note_id = ""
-            if card_id is not None:
-                note_id = card_to_note.get(card_id, "")
-            if not note_id:
-                note_id = str(card.get("note") or "").strip()
-            if note_id not in notes:
-                continue
-            note = notes[note_id]
-
-            note.status = _pick_better_status(note.status, _card_status(card))
-            deck_name = str(card.get("deckName") or "").strip()
-            if deck_name and (not note.deck or deck_name < note.deck):
-                note.deck = deck_name
-
-
-def _fetch_cards_info(anki_url: str, card_ids: list[int]) -> list[dict]:
-    if not card_ids:
-        return []
-    try:
-        return _anki_request(anki_url, "cardsInfo", {"cards": card_ids}) or []
-    except ResponseTooLargeError:
-        if len(card_ids) == 1:
-            raise
-        midpoint = len(card_ids) // 2
-        return [
-            *_fetch_cards_info(anki_url, card_ids[:midpoint]),
-            *_fetch_cards_info(anki_url, card_ids[midpoint:]),
-        ]
-
-
-def _merge_words(notes: dict[str, RefreshNote], previous_words: dict, next_words: dict,
-                 full_rebuild: bool, checked_at: str) -> tuple[int, int, int]:
+def _merge_words(notes, next_words, checked_at):
     imported_words = 0
     skipped_locked_words = 0
     status_checked_notes = 0
@@ -177,16 +71,6 @@ def _merge_words(notes: dict[str, RefreshNote], previous_words: dict, next_words
         status_checked_notes += 1
         status = note.status
         for word in words:
-            old_info = previous_words.get(word) if isinstance(previous_words.get(word), dict) else {}
-            if (old_info.get("locked") and old_info.get("status") == "mature"
-                    and not full_rebuild and not note_reading(note.fields)):
-                next_words[word] = _enrich_cached_word_metadata(
-                    old_info,
-                    note.card_ids,
-                    note.fields,
-                )
-                continue
-
             old_next_info = next_words.get(word) if isinstance(next_words.get(word), dict) else {}
             best_status = _pick_better_status(old_next_info.get("status"), status)
 
@@ -211,6 +95,33 @@ def _merge_words(notes: dict[str, RefreshNote], previous_words: dict, next_words
     return imported_words, skipped_locked_words, status_checked_notes
 
 
+_pending = {}
+_pending_lock = Lock()
+
+
+def refresh_vocabulary(settings, options):
+    """Share concurrent manual requests before taking the store lock."""
+    key = (settings.anki_highlight_dir, json.dumps(options, sort_keys=True))
+    with _pending_lock:
+        existing = _pending.get(key)
+        if existing is None:
+            _pending[key] = future = Future()
+    if existing is not None:
+        return existing.result()
+    try:
+        with store_lock:
+            payload = _merge_refresh_payload_with_saved_settings(options, settings)
+            result = _refresh_known_anki_words_from_anki(payload, settings)
+        future.set_result(result)
+        return result
+    except BaseException as error:
+        future.set_exception(error)
+        raise
+    finally:
+        with _pending_lock:
+            del _pending[key]
+
+
 @serialized_store_update
 def _refresh_known_anki_words_from_anki(payload: dict, settings: Settings | None = None) -> dict:
     request = RefreshRequest.parse(payload)
@@ -223,29 +134,12 @@ def _refresh_known_anki_words_from_anki(payload: dict, settings: Settings | None
 
     checked_at = _utc_now_iso()
     saved_settings = _read_anki_highlight_settings(settings)
-    previous = _read_known_anki_data(settings)
-    previous_words = previous.get("words", {}) if isinstance(previous.get("words"), dict) else {}
-    if request.preparation_fast:
-        # Rebuild the word map from current notes, even when reusing mature statuses.
-        # A changed configuration must never reuse the previous snapshot.
-        if any(previous.get(key) != value for key, value in (
-            ("decks", deck_names), ("wordFields", word_fields), ("sentenceFields", sentence_fields),
-        )):
-            previous_words = {}
-        next_words = {}
-    else:
-        next_words = {} if full_rebuild else dict(previous_words)
-
-    started = monotonic()
-    notes, note_count, card_to_note, candidate_card_ids, discovered_words, preserved_locked_words = _fetch_notes(
-        request, previous_words, next_words,
-    )
-    logging.getLogger(__name__).info("Anki notes: %d in %.2fs", note_count, monotonic() - started)
-    started = monotonic()
-    _fetch_card_statuses(anki_url, notes, card_to_note, candidate_card_ids)
-    logging.getLogger(__name__).info("Anki cards: %d in %.2fs", len(candidate_card_ids), monotonic() - started)
+    refresh_started = monotonic()
+    previous = read_analysis_snapshot(settings)
+    next_words = {}
+    batch = fetch_snapshot(request, _anki_request)
     imported_words, skipped_locked_words, status_checked_notes = _merge_words(
-        notes, previous_words, next_words, full_rebuild or request.preparation_fast, checked_at,
+        batch.notes, next_words, checked_at,
     )
 
     result_data = _write_known_anki_data(
@@ -256,7 +150,7 @@ def _refresh_known_anki_words_from_anki(payload: dict, settings: Settings | None
             "sentenceFields": sentence_fields,
             "words": next_words,
         },
-        settings,
+        settings, notes=batch.notes,
     )
 
     _write_anki_highlight_settings(
@@ -276,17 +170,33 @@ def _refresh_known_anki_words_from_anki(payload: dict, settings: Settings | None
         settings,
     )
 
+    old_statuses, old_readings = vocabulary_index(previous.get("words", {}), [])
+    new_statuses, new_readings = vocabulary_index(result_data["words"], [])
+    old_keys, new_keys = set(old_statuses), set(new_statuses)
+    changed = sum(
+        old_statuses[key] != new_statuses[key] or old_readings.get(key) != new_readings.get(key)
+        for key in old_keys & new_keys
+    )
+    total_seconds = monotonic() - refresh_started
     return {
         "ok": True,
+        "changes": {"added": len(new_keys - old_keys), "removed": len(old_keys - new_keys),
+                    "changed": changed},
+        "cardMode": batch.mode,
+        "timings": {"snapshotSeconds": round(batch.notes_seconds + batch.cards_seconds, 3),
+                    "notesSeconds": None if batch.mode == "addon-snapshot" else round(batch.notes_seconds, 3),
+                    "cardsSeconds": None if batch.mode == "addon-snapshot" else round(batch.cards_seconds, 3),
+                    "otherSeconds": round(total_seconds - batch.notes_seconds - batch.cards_seconds, 3),
+                    "totalSeconds": round(total_seconds, 3)},
         "updatedAt": checked_at,
         "source": _known_anki_words_path(settings).name,
         "count": len(result_data["words"]),
-        "notesFound": note_count,
+        "notesFound": batch.count,
         "notesChecked": status_checked_notes,
-        "cardsChecked": len(candidate_card_ids),
-        "discoveredWords": discovered_words,
+        "cardsChecked": batch.card_count,
+        "discoveredWords": imported_words,
         "importedWords": imported_words,
-        "preservedLockedWords": preserved_locked_words,
+        "preservedLockedWords": 0,
         "skippedLockedWords": skipped_locked_words,
         "fullRebuild": full_rebuild,
         "optimized": True,
@@ -431,30 +341,18 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
 
     checked_at = _utc_now_iso()
 
-    note_info = None
+    note = None
     if note_id is not None:
-        notes_info = _anki_request(anki_url, "notesInfo", {"notes": [note_id]}) or []
-        if notes_info:
-            note_info = notes_info[0]
-
-    words: list[str] = []
-    if note_info:
-        words = extract_words_from_note(note_info, word_fields, _normalize_highlight_word)
+        batch = fetch_notes(anki_url, [note_id], word_fields, _anki_request, monotonic(), single=True)
+        note = batch.notes[str(note_id)]
+    words = note.words if note else []
     if explicit_word and explicit_word not in words:
         words.append(explicit_word)
-
     if not words:
         raise ValueError("Could not find a word for this Anki note")
 
-    card_ids = _note_card_ids(note_info or {})
-    status = "unknown"
-    cards_checked = 0
-    if card_ids:
-        cards_info = _fetch_cards_info(anki_url, card_ids)
-        cards_checked = len(cards_info)
-        for card in cards_info:
-            status = _pick_better_status(status, _card_status(card))
-
+    status = note.status if note else "unknown"
+    cards_checked = len(note.card_ids) if note else 0
     data = _read_known_anki_data()
     known_words = data.get("words", {}) if isinstance(data.get("words"), dict) else {}
 
@@ -464,7 +362,8 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
         best_status = _pick_better_status(old_info.get("status"), status)
         known_words[word] = {
             **old_info,
-            **merge_reading(old_info, (note_info or {}).get("fields"), status),
+            **merge_reading(old_info, note.fields if note else {}, status),
+            **({"fields": note.fields, "cardIds": note.card_ids, "deck": note.deck} if note else {}),
             "status": best_status,
             "noteId": note_id,
             "lastCheckedAt": checked_at,

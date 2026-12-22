@@ -27,12 +27,10 @@ from backend.services.mining_sentence_quality import (
 from backend.services.subtitle_analysis import (
     VocabularyReportError,
     analysis_revision as _analysis_revision,
-    cached_cues as _cached_cues,
-    coverage_words as _coverage_words,
 )
 from backend.settings import Settings
 from backend.text_processing import normalize_key
-from backend.services.series_names import read_series_names
+from backend.services.vocabulary_context import load_context
 
 HEURISTICS_VERSION = "mining-rec-v3"
 
@@ -525,10 +523,11 @@ def cached_recommendations_result(settings, series_id, *, episode_ids=None, mode
                                min_score, min_q, max_unknown, include_known)
     if not cache.is_file():
         return None
-    words = _coverage_words(settings)
+    context = load_context(settings, series_id, eligible, files)
+    words = context.words
     _, freq_meta = _load_general_frequency(settings)
     cand_sig = _candidates_signature(settings.library_db_path)
-    ignored_names = read_series_names(settings, series_id)
+    ignored_names = context.names
     revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
     try:
         saved = json.loads(cache.read_text(encoding="utf-8"))
@@ -555,10 +554,11 @@ def collect_recommendations(
     include_known: bool = False,
 ) -> dict:
     series, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
-    words = _coverage_words(settings)
+    context = load_context(settings, series_id, eligible, files)
+    words = context.words
     freq_index, freq_meta = _load_general_frequency(settings)
     cand_sig = _candidates_signature(settings.library_db_path)
-    ignored_names = read_series_names(settings, series_id)
+    ignored_names = context.names
     revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
 
     if mode == "player":
@@ -583,7 +583,7 @@ def collect_recommendations(
     pending_keys, rejected_pairs = _candidate_filters(settings.library_db_path)
     track_by_episode = {item["episodeId"]: item.get("trackId") for item in files}
     raw_cues = [{**row, "trackId": track_by_episode.get(row["episodeId"])}
-                for row in _cached_cues(settings, files)]
+                for row in context.cues()]
 
     result = rank_cues(
         raw_cues,
@@ -632,13 +632,14 @@ def recommendations_revision(
     episode_ids: list[int] | None = None,
 ) -> dict:
     _, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
-    words = _coverage_words(settings)
+    context = load_context(settings, series_id, eligible, files)
+    words = context.words
     _, freq_meta = _load_general_frequency(settings)
     cand_sig = _candidates_signature(settings.library_db_path)
     return {
         "ok": True,
         "revision": _recommendation_revision(
-            eligible, files, words, freq_meta, [cand_sig, read_series_names(settings, series_id)],
+            eligible, files, words, freq_meta, [cand_sig, context.names],
         ),
     }
 

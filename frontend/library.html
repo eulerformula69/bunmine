@@ -82,6 +82,8 @@
               <button type="button" id="tool-nav-preparation" data-tool="preparation" aria-controls="tool-panel-preparation" aria-pressed="true" data-i18n="preparationTab">Preparation</button>
               <button type="button" id="tool-nav-simulation" data-tool="simulation" aria-controls="tool-panel-simulation" aria-pressed="false" data-i18n="simulationTab">Simulation</button>
               <button type="button" id="tool-nav-catalog" data-tool="catalog" aria-controls="tool-panel-catalog" aria-pressed="false" data-i18n="toolsCatalog">Other tools</button>
+              <button id="vocabularySync" type="button" data-i18n-title="preparationRefresh" title="Sync Anki">↻ Anki</button>
+              <span id="vocabularySyncStatus" role="status" class="muted"></span>
             </nav>
             <div class="tools-content">
 <div id="tool-panel-catalog" data-tool-panel="catalog" class="tool-groups hidden"><section id="tool-panel-export" class="tool-group"><h3 data-i18n="languageStudy">Language study</h3><button id="exportVocabularyBtn" class="button secondary" type="button" data-i18n="exportVocabulary">Export vocabulary report</button></section>
@@ -101,7 +103,6 @@
           <input id="preparationEnd" type="number" min="1" data-i18n-aria-label="preparationEnd" aria-label="End episode" data-i18n-placeholder="preparationAll" placeholder="All">
         </fieldset>
         <button id="preparationLoad" class="button primary" data-i18n="preparationLoad" type="button">Analyze</button>
-        <button id="preparationRefresh" class="button secondary" data-i18n-aria-label="preparationRefresh" data-i18n-title="preparationRefresh" aria-label="Refresh Anki and analyze" title="Refresh Anki and analyze" type="button">↻</button>
       </div>
       <p id="preparationStatus" aria-live="polite" class="muted preparation-status"></p>
       <progress id="preparationJobProgress" class="preparation-job-progress hidden" max="1" aria-labelledby="preparationStatus"></progress>

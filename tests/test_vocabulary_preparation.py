@@ -4,6 +4,7 @@ import json
 from threading import Thread
 from time import monotonic, sleep
 
+from backend.services import vocabulary_context as context
 import pytest
 
 from backend.services import vocabulary_preparation as service
@@ -44,7 +45,7 @@ def test_range_revision_and_simulation(temporary_settings, tmp_path, monkeypatch
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [4, 8, 2], files))
     snapshot = {"words": {"猫": {"status": "new"}, "犬": {"status": "learning"}}, "updatedAt": "2026-01-01",
                 "decks": ["A"], "wordFields": ["Word"]}
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: snapshot)
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: snapshot)
     monkeypatch.setattr(service, "read_anki_highlight_settings", lambda *_: {"decks": ["A"], "wordFields": ["Word"]})
     original = deepcopy(snapshot)
     scope = {"start": 2, "count": 2}
@@ -57,6 +58,11 @@ def test_range_revision_and_simulation(temporary_settings, tmp_path, monkeypatch
     assert result["after"]["bins"] == [0, 1, 0, 0, 0, 0]
     assert snapshot == original
     assert service.simulate_preparation(temporary_settings, 1, payload) == result
+    snapshot["updatedAt"] = "2026-01-02"
+    snapshot["words"]["猫"]["lastCheckedAt"] = snapshot["updatedAt"]
+    cached = service.collect_preparation(temporary_settings, 1, scope)
+    assert cached["cached"] and cached["updatedAt"] == snapshot["updatedAt"]
+    assert cached["revision"] == report["revision"]
     snapshot["words"]["猫"]["status"] = "young"
     with pytest.raises(VocabularyReportError, match="stale"):
         service.simulate_preparation(temporary_settings, 1, payload)
@@ -70,7 +76,7 @@ def test_preparation_route_reuses_persistent_report(temporary_settings, tmp_path
     path.write_text("1\n00:00:01,000 --> 00:00:02,000\n猫\n", encoding="utf-8")
     files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {
         "words": {"猫": {"status": "new"}}, "updatedAt": "2026-01-01",
         "decks": ["A"], "wordFields": ["Word"],
     })
@@ -197,7 +203,7 @@ def test_series_name_exclusions_invalidate_preparation_and_match_simulation(
         "decks": ["A"],
         "wordFields": ["Word"],
     }
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: snapshot)
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: snapshot)
     monkeypatch.setattr(
         service, "read_anki_highlight_settings", lambda *_: {"decks": ["A"], "wordFields": ["Word"]}
     )

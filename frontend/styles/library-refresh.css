@@ -247,6 +247,8 @@ body {
 .simulation-panel .preparation-details-panel { margin-top:16px; }
 .tools-navigation { display:flex; flex-wrap:wrap; gap:6px; border-bottom:1px solid var(--bm-border); padding-bottom:8px; }
 .tools-navigation button { font:inherit; font-weight:500; padding:8px 14px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--bm-muted); cursor:pointer; }
+.tools-navigation #vocabularySync { margin-inline-start:auto; }
+#vocabularySyncStatus { align-self:center; }
 .tools-navigation button:hover { background:var(--bm-surface-raised); }
 .tools-navigation button[aria-pressed="true"] { background:var(--bm-accent-soft); color:var(--bm-accent-text); box-shadow:inset 0 -2px var(--bm-accent); }
 .tools-navigation button:focus-visible { outline:2px solid var(--bm-accent); outline-offset:2px; }
@@ -255,7 +257,7 @@ body {
 .preparation-range { display:flex; align-items:center; gap:6px; margin:0; padding:0; border:0; min-width:0; }
 .preparation-range legend { margin-bottom:4px; }
 .preparation-range input[type="number"] { width:76px; }
-#preparationRefresh { font-size:20px; line-height:1; padding:7px 12px; }
+#vocabularySync { font-size:20px; line-height:1; padding:7px 12px; }
 .preparation-indicator { border:0; padding:0; background:transparent; }
 .preparation-indicator::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor; margin-right:6px; }
 .preparation-table th button { background:transparent; border:0; color:inherit; font:inherit; padding:3px 0; cursor:pointer; }

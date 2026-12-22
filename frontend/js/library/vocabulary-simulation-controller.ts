@@ -57,6 +57,8 @@ export function bindVocabularySimulation() {
         runButton.disabled = false;
         resetOutput();
     }
+    document.addEventListener("vocabulary-synced", invalidate);
+    document.addEventListener("library-known-basic-added", invalidate);
     deckButton.addEventListener("click", () => mode !== "deck" && setMode("deck"));
     miningButton.addEventListener("click", () => mode !== "mining" && setMode("mining"));
     byId<HTMLButtonElement>("recommendationsSimulate").addEventListener("click", () => {

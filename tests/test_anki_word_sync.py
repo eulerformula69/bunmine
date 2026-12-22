@@ -56,7 +56,7 @@ def test_card_status(card, expected):
 
 
 @pytest.mark.parametrize("full_rebuild", [False, True])
-def test_refresh_preserves_locked_words_or_rebuilds_them(temporary_settings, monkeypatch, full_rebuild):
+def test_refresh_rechecks_mature_words_in_both_modes(temporary_settings, monkeypatch, full_rebuild):
     store.write_known_anki_data({"words": {"猫": {"status": "mature", "locked": True}}}, temporary_settings)
     calls = []
 
@@ -81,13 +81,13 @@ def test_refresh_preserves_locked_words_or_rebuilds_them(temporary_settings, mon
         "fullRebuild": full_rebuild,
     }, temporary_settings)
     words = store.read_known_anki_data(temporary_settings)["words"]
-    assert words["猫"]["status"] == ("new" if full_rebuild else "mature")
+    assert words["猫"]["status"] == "new"
     assert words["猫"]["cardIds"] == [11]
     assert words["犬"]["status"] == "mature"
     assert words["犬"]["deck"] == "A"
     assert result["count"] == 2
-    assert result["cardsChecked"] == (3 if full_rebuild else 2)
-    assert calls[-1][1]["cards"] == ([11, 22, 23] if full_rebuild else [22, 23])
+    assert result["cardsChecked"] == 3
+    assert calls[-1][1]["cards"] == [11, 22, 23]
 
 
 def test_card_info_request_splits_large_responses(monkeypatch):
@@ -240,8 +240,10 @@ def test_sync_keeps_independent_homograph_statuses(temporary_settings, monkeypat
             return [{"noteId": i, "cards": [i], "fields": {
                 "Word": {"value": "人気"}, "WordReading": {"value": f"人気[{reading}]"},
             }} for i, reading in [(1, "ひとけ"), (2, "にんき")]]
+        if action in ("apiReflect", "findCards"):
+            return []
         assert action == "cardsInfo"
-        return [{"cardId": i, "type": 2 if i == 1 else 0, "interval": 30} for i in params["cards"]]
+        return [{"cardId": i, "deckName": "Japanese", "type": 2 if i == 1 else 0, "interval": 30} for i in params["cards"]]
 
     monkeypatch.setattr(sync, "_anki_request", anki)
     for rebuild in (True, False, False):
@@ -251,3 +253,35 @@ def test_sync_keeps_independent_homograph_statuses(temporary_settings, monkeypat
         }, temporary_settings)
         info = store.read_known_anki_data(temporary_settings)["words"]["人気"]
         assert info["readingStatuses"] == {"ひとけ": "mature", "にんき": "new"}
+
+
+def test_manual_requests_share_the_same_refresh(temporary_settings, monkeypatch):
+    store.write_anki_highlight_settings({
+        "ankiUrl": "http://anki.test", "decks": ["Japanese"], "wordFields": ["Word"],
+    }, temporary_settings)
+    entered, release, joined = Event(), Event(), Event()
+    calls = []
+
+    def request(url, action, params):
+        calls.append(action)
+        entered.set()
+        assert release.wait(5)
+        return []
+
+    class WaitingFuture(sync.Future):
+        def result(self, *args, **kwargs):
+            joined.set()
+            return super().result(*args, **kwargs)
+
+    monkeypatch.setattr(sync, "Future", WaitingFuture)
+    monkeypatch.setattr(sync, "_anki_request", request)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(sync.refresh_vocabulary, temporary_settings, {})
+        try:
+            assert entered.wait(5)
+            second = pool.submit(sync.refresh_vocabulary, temporary_settings, {})
+            assert joined.wait(5)
+        finally:
+            release.set()
+        assert first.result() == second.result()
+    assert calls == ["findNotes"]

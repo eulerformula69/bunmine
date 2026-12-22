@@ -7,9 +7,8 @@ from backend.services.mining_recommendations import (
     collect_recommendations,
     recommendations_revision,
 )
-from backend.services.series_names import read_series_names
-from backend.services.subtitle_analysis import VocabularyReportError, cached_cues, coverage_words
-from backend.services.vocabulary_coverage import calculate_coverage
+from backend.services.vocabulary_context import load_context
+from backend.services.subtitle_analysis import VocabularyReportError
 from backend.text_processing import normalize_key
 
 
@@ -51,11 +50,9 @@ def simulate_mining(settings, series_id, payload):
     if any(type(v) not in (int, float) or not 0 <= v <= 100 for v in (min_score, min_q)):
         raise VocabularyReportError("Invalid score filters")
     recommendations = collect_recommendations(settings, series_id, mode="tools")
-    _, _, files = _recommendation_sources(settings, series_id)
-    words = coverage_words(settings)
-    cues = list(cached_cues(settings, files))
-    names = read_series_names(settings, series_id)
-    before = calculate_coverage(cues, *words, ignored_names=names)["total"]
+    _, eligible_ids, files = _recommendation_sources(settings, series_id)
+    context = load_context(settings, series_id, eligible_ids, files)
+    cues = list(context.cues())
     eligible = [r for r in recommendations["recommendations"]
                 if r["unknownCount"] <= max_unknown and r["score"] >= min_score and r["Q"] >= min_q]
     chosen = []
@@ -68,12 +65,12 @@ def simulate_mining(settings, series_id, payload):
         chosen.append(recommendation)
         if len(chosen) >= count:
             break
-    statuses, readings = deepcopy(words)
+    statuses, readings = deepcopy(context.words)
     applied = apply_mined_words(cues, statuses, readings, chosen)
-    after = calculate_coverage(cues, statuses, readings, ignored_names=names)["total"]
+    result = context.simulate(cues, statuses, readings)
     if recommendations["revision"] != recommendations_revision(settings, series_id)["revision"]:
         raise VocabularyReportError("Recommendations are stale; refresh before simulation")
-    return {"ok": True, "before": before, "after": after,
+    return {**result,
             "selectedCount": len(chosen), "appliedCount": applied,
             "availableCount": len({r["targetId"] for r in eligible}),
             "selectedWords": [r["word"] for r in chosen]}

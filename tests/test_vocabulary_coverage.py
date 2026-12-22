@@ -1,3 +1,4 @@
+from backend.services import vocabulary_context as context
 from backend.services.anki_readings import merge_reading, vocabulary_index
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_coverage import calculate_coverage
@@ -110,7 +111,7 @@ def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch)
     files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, {1}, files))
     words = {"人気": {"status": "mature", "fields": {"Reading": "ひとけ"}}}
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": words})
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": words})
     first = service.collect_coverage_cues(temporary_settings, 1)
     assert first["total"]["known"] == 0
     assert first["cached"] is False
@@ -132,7 +133,7 @@ def test_persistent_coverage_result_checks_revision_and_recovers(temporary_setti
     files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
     words = {"猫": {"status": "mature"}}
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": words})
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": words})
     first = service.collect_coverage_cues(temporary_settings, 1)
     cached = service.cached_coverage_result(temporary_settings, 1)
     assert cached is not None and cached["revision"] == first["revision"]
@@ -159,7 +160,7 @@ def test_coverage_route_serves_persisted_result_without_job(temporary_settings, 
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫\n", encoding="utf-8")
     files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
-    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": {"猫": {"status": "new"}}})
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": {"猫": {"status": "new"}}})
     service.collect_coverage_cues(temporary_settings, 1)
     monkeypatch.setattr(routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("Existing result must not start a worker")))

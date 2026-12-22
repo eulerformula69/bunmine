@@ -1,3 +1,4 @@
+import { bindVocabularySync } from "./vocabulary-sync.js";
 import { preparationStorage } from "./vocabulary-preparation-storage.js";
 import { runPreparationJob, type PreparationOperation } from "./vocabulary-preparation-api.js";
 import { lt } from "./library-i18n.js";
@@ -19,7 +20,18 @@ export function bindVocabularyPreparation() {
     const start = byId<HTMLInputElement>("preparationStart"), end = byId<HTMLInputElement>("preparationEnd");
     const minimum = byId<HTMLInputElement>("preparationMinimum");
     const loadButton = byId<HTMLButtonElement>("preparationLoad"), preview = byId<HTMLButtonElement>("preparationPreview");
-    const refresh = byId<HTMLButtonElement>("preparationRefresh");
+    const sync = bindVocabularySync({
+        refreshPreparation: () => run("refresh"),
+        reloadPreparation: async (visible) => {
+            if (report || visible) await run("report");
+        },
+    });
+    const performanceLink = document.createElement("a");
+    performanceLink.href = "/library/vocabulary-preparation/performance";
+    performanceLink.textContent = "Performance log";
+    performanceLink.target = "_blank";
+    performanceLink.rel = "noopener";
+    loadButton.insertAdjacentElement("afterend", performanceLink);
     const simulate = byId<HTMLButtonElement>("preparationSimulate"), selection = byId("preparationSelection");
     const save = byId<HTMLButtonElement>("preparationSave"), daily = byId<HTMLInputElement>("preparationDaily");
     const metricWords = byId("preparationMetricWords"), metricCards = byId("preparationMetricCards"), metricDays = byId("preparationMetricDays");
@@ -135,7 +147,7 @@ export function bindVocabularyPreparation() {
         if (!value.rows.length) status.textContent += ` · ${lt("preparationEmpty")}`;
     }
     function reset() {
-        active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false; report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
+        active?.abort(); active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; sync.setBusy(false); report = undefined; selected.clear(); results.classList.add("hidden"); status.textContent = "";
         hideDetails(); addonCheck?.abort(); planStatus.textContent = "";
         publishSelection();
 
@@ -158,6 +170,7 @@ export function bindVocabularyPreparation() {
         const series = currentOpenedSeriesState.value;
         end.min = start.value;
         if (!series || !start.reportValidity() || !end.reportValidity()) return;
+        if (operation === "refresh") sync.start();
         if (operation === "apply" && (!previewJobId || previewJobId !== lastPreviewId || detailsMode !== "preview" || active || !report || report.stale || !selectedRows().length)) return;
         active?.abort(); const controller = new AbortController(); active = controller;
         if (operation === "report" || operation === "refresh" || operation === "preview") hideDetails();
@@ -169,7 +182,7 @@ export function bindVocabularyPreparation() {
             const sameScope = scope.start === nextScope.start && scope.count === nextScope.count;
             const previous = sameScope ? report : undefined;
             scope = nextScope;
-            if (operation === "report") {
+            if (operation === "report" || previous) {
                 cachedReport = storage().loadReport(scope, plan);
                 if (previous && cachedReport?.revision === previous.revision) cachedReport = previous;
             }
@@ -180,14 +193,14 @@ export function bindVocabularyPreparation() {
         const payload = {...scope, revision: report?.revision, previewJobId, selected: operation === "report" || operation === "refresh" ? plan?.selected || [] : selectedRows().map(row => row.id)};
         jobProgress.removeAttribute("value"); jobProgress.max = 1;
         if (!cachedReport) { jobProgress.classList.remove("hidden"); status.textContent = lt("preparingReport"); }
-        loadButton.disabled = true; refresh.disabled = true;
+        loadButton.disabled = true; sync.setBusy(true);
         preview.disabled = true; simulate.disabled = true; save.disabled = true;
         try {
             if (operation === "report" && cachedReport) {
-                const {response, data} = await apiJson<{revision?: string}>(`/library/series/${encodeURIComponent(series.id)}/vocabulary-preparation/revision?start=${scope.start}&count=${scope.count}`, {signal});
+                const {response, data} = await apiJson<{revision?: string; updatedAt?: string}>(`/library/series/${encodeURIComponent(series.id)}/vocabulary-preparation/revision?start=${scope.start}&count=${scope.count}`, {signal});
                 if (signal.aborted) return;
                 if (response.ok && data.revision === cachedReport.revision) {
-                    displayReport({...cachedReport, cached: true}, false);
+                    displayReport({...cachedReport, updatedAt: data.updatedAt ?? cachedReport.updatedAt, cached: true}, false);
                     return;
                 }
                 displayReport({...cachedReport, stale: true, cached: true}, false);
@@ -212,7 +225,10 @@ export function bindVocabularyPreparation() {
                 const nextReport = result as unknown as Report;
                 storage().saveReport(scope, plan, nextReport);
                 displayReport(nextReport, !cachedReport);
-                if (operation === "refresh") void checkAddon();
+                if (operation === "refresh") {
+                    void checkAddon();
+                    sync.complete(nextReport.updatedAt);
+                }
             } else {
                 if (operation !== "apply" && JSON.stringify(payload.selected) !== JSON.stringify(selectedRows().map(row => row.id))) {
                     status.textContent = "";
@@ -237,12 +253,13 @@ export function bindVocabularyPreparation() {
             if (!signal.aborted) {
                 if (operation === "report" && cachedReport && report) report = {...report, stale: true};
                 status.textContent = error instanceof Error ? error.message : lt("reportFailed");
+                if (operation === "refresh") sync.fail(status.textContent);
                 if (operation === "preview" || operation === "refresh") void checkAddon();
                 if (operation === "apply") { showDetails("apply"); details.textContent = status.textContent; }
             }
         } finally {
             if (active === controller) {
-                active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; refresh.disabled = false;
+                active = undefined; jobProgress.classList.add("hidden"); loadButton.disabled = false; sync.setBusy(false);
                 preview.disabled = !selectedRows().length || Boolean(report?.stale); simulate.disabled = !selectedRows().length; save.disabled = !selectedRows().length;
             }
         }
@@ -264,7 +281,7 @@ export function bindVocabularyPreparation() {
         status.textContent = lt("preparationStale");
         active?.abort();
         active = undefined;
-        void run("refresh");
+        void run("report");
     });
     function invalidateScope() {
         end.min = start.value;
@@ -277,12 +294,11 @@ export function bindVocabularyPreparation() {
         results.classList.add("hidden");
         hideDetails();
         loadButton.disabled = false;
-        refresh.disabled = false;
+        sync.setBusy(false);
     }
     start.addEventListener("change", invalidateScope);
     end.addEventListener("change", invalidateScope);
     loadButton.addEventListener("click", () => void run("report"));
-    refresh.addEventListener("click", () => void run("refresh"));
     preview.addEventListener("click", () => void run("preview"));
     simulate.addEventListener("click", () => {
         if (!report || !selectedRows().length) return;

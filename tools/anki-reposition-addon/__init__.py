@@ -2,7 +2,7 @@
 import sys
 
 from aqt import gui_hooks
-from . import schedule
+from . import schedule, snapshot
 
 
 def register():
@@ -25,6 +25,12 @@ def register():
             self.window().update_undo_actions()
         return result
 
+    @module.util.api()
+    def bunmineVocabularySnapshot(self, notes):
+        col = self.collection()
+        return self.window().taskman.run_in_background(lambda: snapshot.snapshot(col, notes)).result()
+
+    connect.bunmineVocabularySnapshot = bunmineVocabularySnapshot
     connect.bunmineRepositionPreview = bunmineRepositionPreview
     connect.bunmineRepositionApply = bunmineRepositionApply
 

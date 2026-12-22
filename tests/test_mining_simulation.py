@@ -1,5 +1,6 @@
 from copy import deepcopy
 
+from backend.services import vocabulary_context as context
 import pytest
 
 from backend.services import mining_simulation as service
@@ -27,7 +28,9 @@ def test_mining_simulation_does_not_make_other_readings_known():
     assert totals["bins"][1] == 1
 
 
-def test_simulate_mining_uses_ranked_distinct_targets_without_modifying_snapshot(monkeypatch):
+def test_simulate_mining_uses_ranked_distinct_targets_without_modifying_snapshot(monkeypatch, temporary_settings, tmp_path):
+    path = tmp_path / "test.srt"
+    path.touch()
     cues = [cue("猫と犬")]
     vocabulary = ({}, {})
     original = deepcopy(vocabulary)
@@ -39,12 +42,12 @@ def test_simulate_mining_uses_ranked_distinct_targets_without_modifying_snapshot
     monkeypatch.setattr(service, "collect_recommendations",
                         lambda *_args, **_kwargs: {"recommendations": recs, "revision": "r"})
     monkeypatch.setattr(service, "_recommendation_sources",
-                        lambda *_args: ({}, [1], [{"episodeId": 1, "episode": "1", "path": "unused"}]))
-    monkeypatch.setattr(service, "cached_cues", lambda *_args: iter(cues))
-    monkeypatch.setattr(service, "coverage_words", lambda *_args: vocabulary)
-    monkeypatch.setattr(service, "read_series_names", lambda *_args: [])
+                        lambda *_args: ({}, [1], [{"episodeId": 1, "episode": "1", "path": str(path)}]))
+    monkeypatch.setattr(context, "cached_cues", lambda *_args: iter(cues))
+    monkeypatch.setattr(context, "coverage_words", lambda *_args, **kw: vocabulary)
+    monkeypatch.setattr(context, "read_series_names", lambda *_args: [])
     monkeypatch.setattr(service, "recommendations_revision", lambda *_args: {"revision": "r"})
-    result = service.simulate_mining(None, 1, {"count": 1, "maxUnknown": 2, "minScore": 80, "minQ": 70})
+    result = service.simulate_mining(temporary_settings, 1, {"count": 1, "maxUnknown": 2, "minScore": 80, "minQ": 70})
     assert result["selectedWords"] == ["猫"]
     assert (result["selectedCount"], result["availableCount"], result["appliedCount"]) == (1, 2, 1)
     assert result["before"]["known"] == 0

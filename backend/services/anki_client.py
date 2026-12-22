@@ -32,7 +32,8 @@ def request(anki_url: str, action: str, params: dict | None = None):
         try:
             data = _post(anki_url, action, params)
         except ConnectionResetError:
-            if action not in {"findNotes", "notesInfo", "cardsInfo"}:
+            if action not in {"findNotes", "notesInfo", "cardsInfo", "bunmineVocabularySnapshot",
+                              "apiReflect", "findCards", "getDecks"}:
                 raise
             data = _post(anki_url, action, params)
     except (urllib.error.URLError, ConnectionError) as err:

@@ -55,7 +55,7 @@ def create_app(settings: Settings | None = None, initialize: bool = True) -> Fla
 
     @app.after_request
     def normalize_json_response(response):
-        if not response.is_json:
+        if response.direct_passthrough or not response.is_json:
             return response
 
         payload = response.get_json(silent=True)

@@ -99,7 +99,7 @@
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Vocabulary preparation                          ● Anki connected   │
 │ Start episode     Episodes                                          │
-│ [ 16          ]   [ All remaining ]   [ Analyze ] [ Refresh Anki ]  │
+│ [ 16          ]   [ All remaining ]   [ Analyze ]                   │
 ├─────────────────────────────────────────────────────────────────────┤
 │ Selected words       Anki cards          Estimated days             │
 │       20                 40                    2                    │

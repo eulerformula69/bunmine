@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import re
@@ -8,7 +9,7 @@ from time import monotonic
 from unicodedata import normalize
 from urllib.parse import urlencode
 from uuid import uuid4
-from flask import Blueprint, jsonify, request, send_file
+from flask import current_app, Blueprint, jsonify, request, send_file
 
 from backend.api_response import error_response
 from backend.http_client import get_json
@@ -25,8 +26,8 @@ from backend.services.vocabulary_preparation import (
     collect_preparation, cached_preparation_result, preparation_revision, simulate_preparation,
 )
 from backend.services.mining_simulation import simulate_mining
-from backend.services.anki_highlight_store import read_anki_highlight_settings
-from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
+from backend.services.anki_highlight_store import read_anki_highlight_settings, write_json_atomic
+from backend.services.anki_word_sync_service import refresh_vocabulary
 from backend.services.vocabulary_preparation_queue import (
     preview_reposition, apply_reposition, PREVIEW_ACTION, APPLY_ACTION,
 )
@@ -206,6 +207,15 @@ def download_vocabulary_report(job_id):
     )
 
 
+@vocabulary_report_bp.get("/library/vocabulary-preparation/performance")
+def download_preparation_performance():
+    path = current_settings().data_dir / "preparation-performance.json"
+    if not path.is_file():
+        return error_response("Run Preparation Refresh first", 404, "PERFORMANCE_NOT_FOUND")
+    return current_app.response_class(path.read_text(encoding="utf-8"), mimetype="text/plain",
+                                      headers={"Cache-Control": "no-store"})
+
+
 @vocabulary_report_bp.get("/library/vocabulary-preparation/addon-status")
 def vocabulary_preparation_addon_status():
     url = read_anki_highlight_settings(current_settings()).get("ankiUrl")
@@ -250,15 +260,28 @@ def start_mining_simulation(series_id):
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-preparation/<operation>")
 def start_vocabulary_preparation(series_id, operation):
     def refresh_report(settings, series_id, payload):
-        config = read_anki_highlight_settings(settings)
         started = monotonic()
-        _refresh_known_anki_words_from_anki({**config, "fullRebuild": bool(payload.get("fullRebuild")),
-                                            "preparationFast": True}, settings)
-        logging.getLogger(__name__).info("Preparation Anki refresh: %.2fs", monotonic() - started)
+        options = {"fullRebuild": True} if payload.get("fullRebuild") else {}
+        refresh = refresh_vocabulary(settings, options)
+        refresh_seconds = monotonic() - started
+        logging.getLogger(__name__).info("Preparation Anki refresh: %.2fs", refresh_seconds)
         started = monotonic()
-        result = collect_preparation(settings, series_id, {**payload, "force": True})
-        logging.getLogger(__name__).info("Preparation analysis: %.2fs", monotonic() - started)
-        return result
+        options = {**payload, "force": bool(payload.get("fullRebuild"))}
+        result = collect_preparation(settings, series_id, options)
+        analysis_seconds = monotonic() - started
+        logging.getLogger(__name__).info("Preparation analysis: %.2fs", analysis_seconds)
+        performance = {
+            "seriesId": series_id, "updatedAt": refresh.get("updatedAt"),
+            "notesFound": refresh.get("notesFound"), "cardsChecked": refresh.get("cardsChecked"),
+            "cardMode": refresh.get("cardMode"),
+            "changes": refresh.get("changes"), "ankiTimings": refresh.get("timings"),
+            "refreshSeconds": round(refresh_seconds, 3), "analysisSeconds": round(analysis_seconds, 3),
+            "totalSeconds": round(refresh_seconds + analysis_seconds, 3),
+            "cached": result.get("cached", False),
+        }
+        with contextlib.suppress(OSError):
+            write_json_atomic(settings.data_dir / "preparation-performance.json", performance)
+        return {**result, "performance": performance}
 
     operations = {"report": collect_preparation, "refresh": refresh_report,
                   "simulate": simulate_preparation, "preview": preview_reposition, "apply": apply_reposition}

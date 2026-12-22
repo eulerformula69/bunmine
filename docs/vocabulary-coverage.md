@@ -47,6 +47,40 @@ The Tools panel shows four primary metrics, a stacked i+0/i+1/i+2/i+3+ distribut
 
 ## Limits and checks
 
-Remaining work: unify text parsing with playback, add comparable historical snapshots and a vocabulary learning simulator. Keep cache version changes explicit when morphology or matching rules change. Active-job deduplication remains request-scoped; cached aggregate results use server-local JSON rather than a unified result store. Full change tracking, incremental recomputation, durable cache lifecycle cleanup and end-to-end measured latency remain future work.
+Remaining work: unify text parsing with playback, add comparable historical snapshots and extend simulation comparisons. Keep cache version changes explicit when morphology or matching rules change. Active-job deduplication remains request-scoped; cached aggregate results use server-local JSON rather than a unified result store. Full change tracking, incremental recomputation, durable cache lifecycle cleanup and end-to-end measured latency remain future work.
 Regression checks should cover text and bitmap-only episodes, ignored and missing episodes, kana, names, incomplete analysis, repeated words, mixed-status lemma keys, zero denominators, all rating boundaries and all three locales.
 Check cached reopen and restart, unchanged revision without a POST job, Anki-only changes without retokenization, changed subtitle files, manual refresh, unavailable storage, failed refresh and switching series during a job. Verify npm run build:ts and npm run check; test actual browser layout and a real series separately. These are required checks, not a claim that the suite already covers them.
+
+
+### Shared vocabulary inputs and refresh
+
+Coverage, Recommendations, Preparation and both Simulation modes load `VocabularyContext`.
+They share subtitle parsing, the reading-aware vocabulary index, ignored names and baseline coverage totals.
+Recommendations also track frequency data and mining candidates. Preparation tracks the episode range,
+note and card IDs, decks, readings and field configuration. Refresh timestamps do not invalidate analysis.
+Adding a Known Basic entry only updates local results.
+
+The Anki button syncs the configured decks for all tools. Manual requests with the same options share
+one running sync. Every full collection sync checks all current notes and sibling cards. This detects
+deleted notes, suspensions and mature downgrades. The player can also fetch a newly added note by ID.
+Queue preview and apply still check the live Anki state.
+
+The existing `bunmine_reposition` package adds `bunmineVocabularySnapshot` to AnkiConnect.
+Run `tools/install-anki-reposition.ps1` and restart Anki after an upgrade. The action reads note fields
+and card scheduling data in batches without rendering templates. The backend preserves all fields for
+the player and workbook export. Without the action, the backend uses notesInfo, findCards and getDecks.
+It uses cardsInfo for ambiguous queues or incomplete search mappings. An incomplete snapshot fails
+before publication. Retry after the collection settles.
+
+The JSON export remains compatible with existing clients. A full sync also builds a transactional
+`known-anki-words.sqlite3` index beside it, with notes, cards and a compact analysis snapshot.
+The reader checks the JSON file generation before using the index. If the index is missing, outdated
+or unavailable, the reader derives the same inputs from JSON. A later full sync rebuilds the index.
+
+### Preparation performance
+
+Open `/library/vocabulary-preparation/performance` after a successful refresh in Preparation.
+The latest report is in `preparation-performance.json`. With `cardMode=addon-snapshot`,
+`snapshotSeconds` measures the combined fetch, and the separate note and card times are null.
+The fallback reports both times. Change counts compare normalized vocabulary statuses and readings.
+A full rebuild forces analysis. A normal refresh can reuse a matching report.

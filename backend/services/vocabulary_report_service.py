@@ -15,17 +15,13 @@ from backend.services.anki_highlight_store import (
     read_words_file,
     known_basic_words_path,
 )
-from backend.services.vocabulary_coverage import calculate_coverage
-from backend.services.series_names import read_series_names
+from backend.services.vocabulary_context import load_context
 from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
 from backend.services.vocabulary_report_workbook import create_workbook
 from backend.services.subtitle_analysis import (
     VocabularyReportError as VocabularyReportError,
     coverage_sources as _coverage_sources,
-    coverage_input_revision as _coverage_revision,
     analyze_subtitles as _analyze_subtitles,
-    cached_cues as _cached_cues,
-    coverage_words,
 )
 from backend.settings import Settings
 
@@ -58,16 +54,9 @@ def _series_files(settings: Settings, series_id: int):
     return dict(series), files
 
 
-def _coverage_words(settings):
-    return coverage_words(settings, known_data=read_known_anki_data(settings))
-
-
 def coverage_revision(settings: Settings, series_id: int) -> dict:
     _, eligible, files = _coverage_sources(settings, series_id)
-    revision = _coverage_revision(
-        eligible, files, _coverage_words(settings), read_series_names(settings, series_id),
-    )
-    return {"ok": True, "revision": revision}
+    return {"ok": True, "revision": load_context(settings, series_id, eligible, files).revision}
 
 
 def _coverage_result_path(settings: Settings, series_id: int) -> Path:
@@ -98,10 +87,9 @@ def cached_coverage_result(settings: Settings, series_id: int, *, revision: str 
 
 def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     series, eligible, files = _coverage_sources(settings, series_id)
-    words = _coverage_words(settings)
-    ignored_names = read_series_names(settings, series_id)
-    revision = _coverage_revision(eligible, files, words, ignored_names)
-    summary = calculate_coverage(_cached_cues(settings, files), *words, ignored_names=ignored_names)
+    context = load_context(settings, series_id, eligible, files)
+    revision = context.revision
+    summary = context.coverage(context.cues())
     if revision != coverage_revision(settings, series_id)["revision"]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; please refresh")
     result = {

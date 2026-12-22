@@ -1,7 +1,7 @@
 from backend.api_response import error_response
 from backend.services.anki_client import AnkiConnectionError
 from backend.services.anki_word_sync_service import (
-    _refresh_known_anki_words_from_anki,
+    refresh_vocabulary,
     _refresh_single_known_anki_word_from_anki,
     refresh_known_anki_words_if_stale,
 )
@@ -16,7 +16,6 @@ from backend.services.anki_highlight_store import (
     anki_highlight_settings_path as _anki_highlight_settings_path,
     known_basic_words_path as _known_basic_words_path,
     known_anki_words_path as _known_anki_words_path,
-    merge_refresh_payload_with_saved_settings as _merge_refresh_payload_with_saved_settings,
     read_anki_highlight_settings as _read_anki_highlight_settings,
     read_known_anki_data as _read_known_anki_data,
     read_words_file as _read_words_file,
@@ -169,16 +168,13 @@ def refresh_known_anki_word_from_note():
 
 
 @misc_bp.route("/known-anki-words/refresh", methods=["POST"])
-@serialized_store_update
 def refresh_known_anki_words():
     payload = request.get_json(silent=True) or {}
     if not isinstance(payload, dict):
         return jsonify({"error": "Invalid refresh payload"}), 400
 
-    payload = _merge_refresh_payload_with_saved_settings(payload)
-
     try:
-        return jsonify(_refresh_known_anki_words_from_anki(payload))
+        return jsonify(refresh_vocabulary(current_settings(), payload))
     except AnkiConnectionError:
         return error_response(
             "AnkiConnect did not respond. Make sure Anki is open and try again.",

@@ -2,6 +2,8 @@ import json
 import logging
 import os
 import tempfile
+import sqlite3
+from backend.services import anki_analysis_store
 from functools import wraps
 from pathlib import Path
 from threading import RLock
@@ -30,7 +32,8 @@ def write_json_atomic(path: Path, data) -> None:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                          prefix=f".{path.name}.", suffix=".tmp", delete=False) as handle:
             temporary_path = Path(handle.name)
-            json.dump(data, handle, ensure_ascii=False, indent=2)
+            indent = None if path.name == "known-anki-words.json" else 2
+            handle.write(json.dumps(data, ensure_ascii=False, indent=indent))
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, path)
@@ -70,7 +73,6 @@ def _legacy_known_basic_path(settings: Settings | None = None):
     return _settings(settings).frontend_dir / "known-basic-words.json"
 
 
-@serialized_store_update
 def read_words_file(path):
     if not path.exists():
         return []
@@ -103,15 +105,15 @@ def write_words_file(path, words):
     return normalized_words
 
 
-@serialized_store_update
 def known_basic_words_path(settings: Settings | None = None):
     target = _anki_highlight_file("known-basic-words.json", settings)
     legacy = _legacy_known_basic_path(settings)
 
     if not target.exists() and legacy.exists():
         try:
-            words = read_words_file(legacy)
-            write_words_file(target, words)
+            with store_lock:
+                if not target.exists():
+                    write_words_file(target, read_words_file(legacy))
         except Exception:
             logging.getLogger(__name__).exception("Could not import legacy known words")
 
@@ -126,7 +128,6 @@ def anki_highlight_settings_path(settings: Settings | None = None):
     return _anki_highlight_file("anki-highlight-settings.json", settings)
 
 
-@serialized_store_update
 def read_anki_highlight_settings(settings: Settings | None = None) -> dict:
     path = anki_highlight_settings_path(settings)
     if not path.exists():
@@ -207,6 +208,18 @@ def read_known_anki_data(settings: Settings | None = None) -> dict:
     if not path.exists():
         return _default_known_anki_data()
 
+    return _read_snapshot_file(path)
+
+
+def read_analysis_snapshot(settings=None):
+    """Shared read-only projection. Callers must copy before simulating changes."""
+    path = known_anki_words_path(settings)
+    if not path.exists():
+        return _default_known_anki_data()
+    return anki_analysis_store.load(path, anki_analysis_store.generation(path), _read_snapshot_file)
+
+
+def _read_snapshot_file(path):
     data = _read_json(path)
     if not isinstance(data, dict):
         raise ValueError("Invalid known-anki-words.json format")
@@ -229,9 +242,15 @@ def _normalize_known_anki_data(data: dict) -> dict:
 
 
 @serialized_store_update
-def write_known_anki_data(data: dict, settings: Settings | None = None) -> dict:
+def write_known_anki_data(data: dict, settings: Settings | None = None, *, notes=None) -> dict:
     normalized = _normalize_known_anki_data(data)
-    _write_versioned_json(known_anki_words_path(settings), normalized)
+    path = known_anki_words_path(settings)
+    _write_versioned_json(path, normalized)
+    if notes is not None:
+        try:
+            anki_analysis_store.save(path, normalized, notes)
+        except (sqlite3.Error, OSError):
+            logging.getLogger(__name__).exception("SQLite index unavailable; using JSON")
     return normalized
 
 

@@ -13,6 +13,10 @@ const requests = [];
 let operation;
 let result = {rows, revision: "test", episodeCount: 2, subtitleEpisodeCount: 1, updatedAt: "2026-12-19", stale: false};
 globalThis.fetch = async (url, options) => {
+    if (url.endsWith("/known-anki-words/refresh")) {
+        requests.push({operation: "sync"});
+        return Response.json({updatedAt: "2026-12-22T08:25:58Z"});
+    }
     if (url.includes("/vocabulary-preparation/revision?")) {
         return Response.json({revision: result.revision});
     }
@@ -94,6 +98,17 @@ $("preparationStart").value = "16";
 $("preparationEnd").value = "";
 $("preparationLoad").click(); await wait();
 assert.equal(requests.at(-1).payload.count, 0);
+const beforeBasic = requests.length;
+result = {...result, revision: "changed"};
+document.dispatchEvent(new Event("library-known-basic-added"));
+await wait();
+assert.deepEqual(requests.slice(beforeBasic).map(r => r.operation), ["report"]);
+$("tool-nav-preparation").setAttribute("aria-pressed", "false");
+$("tool-nav-coverage").setAttribute("aria-pressed", "true");
+$("vocabularySync").click();
+await wait();
+assert.equal(requests.at(-1).operation, "sync");
+assert.equal($("vocabularySync").disabled, false);
 currentOpenedSeriesState.value = {id: 43};
 document.dispatchEvent(new Event("coverage-series-changed"));
 assert.equal($("preparationResults").classList.contains("hidden"), true);
