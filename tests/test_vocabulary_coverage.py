@@ -113,6 +113,7 @@ def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch)
     monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": words})
     first = service.collect_coverage_cues(temporary_settings, 1)
     assert first["total"]["known"] == 0
+    assert first["cached"] is False
     assert first == service.collect_coverage_cues(temporary_settings, 1)
     cache, = (temporary_settings.data_dir / "coverage-cache").glob("*.json")
     stamp = cache.stat().st_mtime_ns
@@ -123,6 +124,51 @@ def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch)
     assert cache.stat().st_mtime_ns == stamp
     cache.write_text("{", encoding="utf-8")
     assert service.collect_coverage_cues(temporary_settings, 1) == second
+
+
+def test_persistent_coverage_result_checks_revision_and_recovers(temporary_settings, tmp_path, monkeypatch):
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
+    words = {"猫": {"status": "mature"}}
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": words})
+    first = service.collect_coverage_cues(temporary_settings, 1)
+    cached = service.cached_coverage_result(temporary_settings, 1)
+    assert cached is not None and cached["revision"] == first["revision"]
+    assert cached["cached"] is True
+    words["猫"]["status"] = "new"
+    assert service.cached_coverage_result(temporary_settings, 1) is None
+    renewed = service.collect_coverage_cues(temporary_settings, 1)
+    assert renewed["revision"] != first["revision"]
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫、犬\n", encoding="utf-8")
+    assert service.cached_coverage_result(temporary_settings, 1) is None
+    changed_subtitles = service.collect_coverage_cues(temporary_settings, 1)
+    assert changed_subtitles["revision"] != renewed["revision"]
+    cache = service._coverage_result_path(temporary_settings, 1)
+    cache.write_text("{", encoding="utf-8")
+    assert service.cached_coverage_result(temporary_settings, 1) is None
+    assert service.collect_coverage_cues(temporary_settings, 1)["revision"] == changed_subtitles["revision"]
+
+
+def test_coverage_route_serves_persisted_result_without_job(temporary_settings, tmp_path, monkeypatch):
+    from backend.app import create_app
+    from backend.routes import vocabulary_report_routes as routes
+
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {"words": {"猫": {"status": "new"}}})
+    service.collect_coverage_cues(temporary_settings, 1)
+    monkeypatch.setattr(routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("Existing result must not start a worker")))
+    client = create_app(temporary_settings, initialize=False).test_client()
+    started = client.post("/library/series/1/vocabulary-coverage")
+    assert started.status_code == 202
+    job = started.json["job"]
+    assert job["status"] == "completed" and job["result"]["cached"] is True
+    assert client.get(f"/library/jobs/{job['id']}").json["job"]["result"] == job["result"]
 
 
 def test_ellipsis_does_not_exclude_spoken_words():

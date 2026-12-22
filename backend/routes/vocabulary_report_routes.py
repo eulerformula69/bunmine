@@ -12,15 +12,18 @@ from flask import Blueprint, jsonify, request, send_file
 
 from backend.api_response import error_response
 from backend.http_client import get_json
-from backend.services.job_service import get_job, start_job
+from backend.services.job_service import get_job, start_job, completed_job
 from backend.services.vocabulary_report_service import (
     VocabularyReportError,
     collect_coverage_cues,
     coverage_revision,
+    cached_coverage_result,
     generate_vocabulary_report,
 )
 from backend.settings import current_settings
-from backend.services.vocabulary_preparation import collect_preparation, preparation_revision, simulate_preparation
+from backend.services.vocabulary_preparation import (
+    collect_preparation, cached_preparation_result, preparation_revision, simulate_preparation,
+)
 from backend.services.mining_simulation import simulate_mining
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_word_sync_service import _refresh_known_anki_words_from_anki
@@ -142,6 +145,12 @@ def get_coverage_revision(series_id):
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-coverage")
 def start_vocabulary_coverage(series_id):
     settings = current_settings()
+    try:
+        cached = cached_coverage_result(settings, series_id)
+        if cached is not None:
+            return jsonify({"ok": True, "job": completed_job("vocabulary-coverage", cached)}), 202
+    except (VocabularyReportError, OSError):
+        pass  # Preserve the existing job-based error handling.
 
     def worker():
         try:
@@ -262,6 +271,13 @@ def start_vocabulary_preparation(series_id, operation):
     ):
         return error_response("Invalid preparation options", 400, "INVALID_PREPARATION_OPTIONS")
     settings = current_settings()
+    if operation == "report":
+        try:
+            cached = cached_preparation_result(settings, series_id, payload)
+            if cached is not None:
+                return jsonify({"ok": True, "job": completed_job("vocabulary-preparation-report", cached)}), 202
+        except (ValueError, RuntimeError, OSError):
+            pass  # The worker preserves the existing source-error response.
 
     def worker():
         try:

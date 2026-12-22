@@ -62,6 +62,32 @@ def test_range_revision_and_simulation(temporary_settings, tmp_path, monkeypatch
         service.simulate_preparation(temporary_settings, 1, payload)
 
 
+def test_preparation_route_reuses_persistent_report(temporary_settings, tmp_path, monkeypatch):
+    from backend.app import create_app
+    from backend.routes import vocabulary_report_routes as routes
+
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:02,000\n猫\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
+    monkeypatch.setattr(service, "read_known_anki_data", lambda *_: {
+        "words": {"猫": {"status": "new"}}, "updatedAt": "2026-01-01",
+        "decks": ["A"], "wordFields": ["Word"],
+    })
+    monkeypatch.setattr(service, "read_anki_highlight_settings", lambda *_: {
+        "decks": ["A"], "wordFields": ["Word"],
+    })
+    service.collect_preparation(temporary_settings, 1, {})
+    monkeypatch.setattr(routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("Existing report must not schedule a worker")))
+    client = create_app(temporary_settings, initialize=False).test_client()
+    started = client.post("/library/series/1/vocabulary-preparation/report", json={})
+    assert started.status_code == 202
+    job = started.json["job"]
+    assert job["status"] == "completed" and job["result"]["cached"] is True
+    assert client.get(f"/library/jobs/{job['id']}").json["job"]["result"] == job["result"]
+
+
 def test_preview_live_cards_and_unsupported_action(temporary_settings, monkeypatch):
     report = {"revision": "r", "stale": False, "rows": [
         {"id": "cat", "key": "猫", "word": "猫", "reading": "ねこ", "noteId": 9},

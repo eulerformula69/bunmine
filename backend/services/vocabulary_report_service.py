@@ -1,4 +1,7 @@
+import contextlib
 import re
+import json
+import hashlib
 from datetime import date
 from itertools import chain
 from pathlib import Path
@@ -8,6 +11,7 @@ from backend.repositories.episode_file_query import primary_file_id_sql
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings,
     read_known_anki_data,
+    write_json_atomic,
     read_words_file,
     known_basic_words_path,
 )
@@ -66,6 +70,32 @@ def coverage_revision(settings: Settings, series_id: int) -> dict:
     return {"ok": True, "revision": revision}
 
 
+def _coverage_result_path(settings: Settings, series_id: int) -> Path:
+    scope = f"coverage-result-v1:{settings.library_db_path}:{series_id}"
+    key = hashlib.sha256(scope.encode("utf-8")).hexdigest()
+    return settings.data_dir / "coverage-result-cache" / f"{key}.json"
+
+
+def cached_coverage_result(settings: Settings, series_id: int, *, revision: str | None = None) -> dict | None:
+    """Return a validated persisted aggregate, never a partial or stale result."""
+    cache = _coverage_result_path(settings, series_id)
+    if not cache.is_file():
+        return None
+    if revision is None:
+        revision = coverage_revision(settings, series_id)["revision"]
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if (isinstance(saved, dict) and saved.get("ok") is True
+                and saved.get("seriesId") == series_id and saved.get("revision") == revision
+                and isinstance(saved.get("total"), dict)
+                and isinstance(saved.get("episodes"), list)
+                and isinstance(saved.get("unique"), list)):
+            return {**saved, "cached": True}
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
+        pass
+    return None
+
+
 def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     series, eligible, files = _coverage_sources(settings, series_id)
     words = _coverage_words(settings)
@@ -74,11 +104,15 @@ def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     summary = calculate_coverage(_cached_cues(settings, files), *words, ignored_names=ignored_names)
     if revision != coverage_revision(settings, series_id)["revision"]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; please refresh")
-    return {
+    result = {
         "ok": True, "seriesId": series_id, "title": series["title"],
         "episodeCount": len(eligible), "subtitleEpisodeCount": len(files),
         **summary, "revision": revision,
     }
+    # The result remains usable even on read-only storage.
+    with contextlib.suppress(OSError):
+        write_json_atomic(_coverage_result_path(settings, series_id), result)
+    return {**result, "cached": False}
 
 
 def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict):

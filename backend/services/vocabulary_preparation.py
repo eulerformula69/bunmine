@@ -109,6 +109,27 @@ def preparation_revision(settings, series_id, payload):
     return {"ok": True, "revision": revision}
 
 
+def cached_preparation_result(settings, series_id, payload):
+    """Check a persisted report without performing subtitle analysis."""
+    if payload.get("force"):
+        return None
+    cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"
+    cache_key = hashlib.sha256(cache_scope.encode()).hexdigest()
+    cache = settings.data_dir / "preparation-cache" / f"{cache_key}.json"
+    if not cache.is_file():
+        return None
+    _, _, _, _, _, words, revision, _ = _scope(settings, series_id, payload)
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if (isinstance(saved, dict) and saved.get("ok") is True
+                and saved.get("seriesId") == series_id and saved.get("revision") == revision
+                and isinstance(saved.get("rows"), list)):
+            return {**saved, "planStatuses": _plan_statuses(payload.get("selected", []), *words), "cached": True}
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
+        pass
+    return None
+
+
 def collect_preparation(settings, series_id, payload):
     series, selected, files, snapshot, config, words, revision, ignored_names = _scope(settings, series_id, payload)
     cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"
@@ -119,7 +140,7 @@ def collect_preparation(settings, series_id, payload):
             saved = json.loads(cache.read_text(encoding="utf-8"))
             if saved.get("revision") == revision and isinstance(saved.get("rows"), list):
                 return {**saved, "planStatuses": _plan_statuses(payload.get("selected", []), *words), "cached": True}
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
             pass
     incomplete = 0
     analyzed = set()

@@ -1,6 +1,17 @@
 from backend.services import job_service as jobs
 
 
+def test_completed_job_publishes_without_a_worker(monkeypatch):
+    monkeypatch.setattr(jobs, "_jobs", {})
+    monkeypatch.setattr(jobs, "_finished_times", {})
+    payload = {"ok": True, "revision": "snapshot"}
+    job = jobs.completed_job("analysis", payload)
+    assert job["status"] == "completed"
+    assert job["result"] == payload
+    assert jobs.get_job(job["id"]) == job
+    assert job["finishedAt"] is not None
+
+
 def test_completed_jobs_expire_but_running_jobs_remain(monkeypatch):
     monkeypatch.setattr(jobs, "_jobs", {"old": {"status": "completed"}, "active": {"status": "running"}})
     monkeypatch.setattr(jobs, "_finished_times", {"old": 0})

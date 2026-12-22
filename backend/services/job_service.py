@@ -35,6 +35,28 @@ def _now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def completed_job(kind: str, result: dict) -> dict:
+    """Publish a cached result without submitting a worker.
+
+    This preserves the job-status API for existing clients. Callers must
+    validate the source revision before publishing the cached result.
+    """
+    job_id = uuid.uuid4().hex
+    now = _now_iso()
+    job = {
+        "id": job_id, "kind": kind, "status": "completed",
+        "createdAt": now, "startedAt": now, "finishedAt": now,
+        "progress": None, "result": result, "error": None,
+    }
+    with _jobs_lock:
+        _prune_jobs(reserve=1)
+        if len(_jobs) >= MAX_JOBS:
+            raise ValueError("Too many active jobs. Wait for a job to finish.")
+        _jobs[job_id] = job
+        _finished_times[job_id] = time.monotonic()
+    return dict(job)
+
+
 def start_job(kind: str, worker: Callable[[], dict], *, dedupe_key: str | None = None) -> dict:
     """Start a bounded background job, reusing an active matching read-only request.
 

@@ -3,12 +3,13 @@ import json
 from flask import Blueprint, jsonify, request
 
 from backend.api_response import error_response
-from backend.services.job_service import start_job
+from backend.services.job_service import start_job, completed_job
 from backend.services.mining_recommendations import (
     PLAYER_MIN_Q,
     PLAYER_MIN_SCORE,
     collect_episode_recommendations,
     collect_recommendations,
+    cached_recommendations_result,
     recommendations_revision,
 )
 from backend.services.subtitle_analysis import VocabularyReportError
@@ -70,6 +71,16 @@ def start_mining_recommendations(series_id):
         return error_response(str(error), 400, "INVALID_RECOMMENDATIONS_OPTIONS")
 
     settings = current_settings()
+    try:
+        cached = cached_recommendations_result(
+            settings, series_id, episode_ids=episode_ids, mode=mode,
+            max_examples=max_examples, min_score=min_score, min_q=min_q,
+            max_unknown=max_unknown, include_known=include_known,
+        )
+        if cached is not None:
+            return jsonify({"ok": True, "job": completed_job("mining-recommendations", cached)}), 202
+    except (VocabularyReportError, OSError):
+        pass  # The worker preserves the existing source-error response.
 
     def worker():
         try:

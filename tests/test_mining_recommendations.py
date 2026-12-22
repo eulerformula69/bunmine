@@ -223,6 +223,18 @@ def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatc
     assert job["status"] == "completed", job
     assert job["result"]["ok"] is True
 
+    # A repeat request returns a completed snapshot without scheduling a worker.
+    original_start = rec_routes.start_job
+    monkeypatch.setattr(rec_routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("Existing result must not start a worker")))
+    cached = client.post("/library/series/1/mining-recommendations", json={"mode": "tools", "maxExamples": 3})
+    assert cached.status_code == 202
+    cached_job = cached.json["job"]
+    assert cached_job["status"] == "completed"
+    assert cached_job["result"]["cached"] is True
+    assert client.get(f"/library/jobs/{cached_job['id']}").json["job"]["result"] == cached_job["result"]
+    monkeypatch.setattr(rec_routes, "start_job", original_start)
+
     # Invalid filter returns 400
     bad = client.post("/library/series/1/mining-recommendations", json={"mode": "invalid"})
     assert bad.status_code == 400

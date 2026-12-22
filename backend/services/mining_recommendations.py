@@ -501,6 +501,47 @@ def rank_cues(
     }
 
 
+def _result_cache_path(settings, series_id, eligible, mode, max_examples, min_score, min_q, max_unknown, include_known):
+    if mode == "player":
+        eff_min_score = PLAYER_MIN_SCORE if min_score is None else min_score
+        eff_min_q = PLAYER_MIN_Q if min_q is None else min_q
+        eff_max_unknown = 2 if max_unknown is None else max_unknown
+    else:
+        eff_min_score = 0.0 if min_score is None else min_score
+        eff_min_q = 0.0 if min_q is None else min_q
+        eff_max_unknown = 5 if max_unknown is None else max_unknown
+    options = (series_id, sorted(eligible), mode, max_examples, eff_min_score,
+               eff_min_q, eff_max_unknown, include_known)
+    key = hashlib.sha256(json.dumps(options).encode()).hexdigest()
+    return settings.data_dir / "recommendation-result-cache" / f"{key}.json"
+
+
+def cached_recommendations_result(settings, series_id, *, episode_ids=None, mode="tools",
+                                  max_examples=3, min_score=None, min_q=None,
+                                  max_unknown=None, include_known=False):
+    """Return a completed recommendations snapshot only for matching source inputs."""
+    _, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
+    cache = _result_cache_path(settings, series_id, eligible, mode, max_examples,
+                               min_score, min_q, max_unknown, include_known)
+    if not cache.is_file():
+        return None
+    words = _coverage_words(settings)
+    _, freq_meta = _load_general_frequency(settings)
+    cand_sig = _candidates_signature(settings.library_db_path)
+    ignored_names = read_series_names(settings, series_id)
+    revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if (isinstance(saved, dict) and saved.get("ok") is True
+                and saved.get("seriesId") == series_id and saved.get("revision") == revision
+                and isinstance(saved.get("groups"), list)
+                and isinstance(saved.get("recommendations"), list)):
+            return {**saved, "cached": True}
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
+        pass
+    return None
+
+
 def collect_recommendations(
     settings: Settings,
     series_id: int,
@@ -529,16 +570,14 @@ def collect_recommendations(
         eff_min_q = 0.0 if min_q is None else min_q
         eff_max_unknown = 5 if max_unknown is None else max_unknown
 
-    cache_options = (series_id, sorted(eligible), mode, max_examples, eff_min_score,
-                     eff_min_q, eff_max_unknown, include_known)
-    cache_key = hashlib.sha256(json.dumps(cache_options).encode()).hexdigest()
-    cache = settings.data_dir / "recommendation-result-cache" / f"{cache_key}.json"
+    cache = _result_cache_path(settings, series_id, eligible, mode, max_examples,
+                               min_score, min_q, max_unknown, include_known)
     try:
         saved = json.loads(cache.read_text(encoding="utf-8"))
         if (saved.get("revision") == revision and isinstance(saved.get("groups"), list)
                 and isinstance(saved.get("recommendations"), list)):
             return {**saved, "cached": True}
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
         pass
 
     pending_keys, rejected_pairs = _candidate_filters(settings.library_db_path)
