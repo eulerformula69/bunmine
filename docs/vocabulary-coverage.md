@@ -68,14 +68,22 @@ Queue preview and apply still check the live Anki state.
 The existing `bunmine_reposition` package adds `bunmineVocabularySnapshot` to AnkiConnect.
 Run `tools/install-anki-reposition.ps1` and restart Anki after an upgrade. The action reads note fields
 and card scheduling data in batches without rendering templates. The backend preserves all fields for
-the player and workbook export. Without the action, the backend uses notesInfo, findCards and getDecks.
+workbook export. Without the action, the backend uses notesInfo, findCards and getDecks.
 It uses cardsInfo for ambiguous queues or incomplete search mappings. An incomplete snapshot fails
 before publication. Retry after the collection settles.
 
-The JSON export remains compatible with existing clients. A full sync also builds a transactional
-`known-anki-words.sqlite3` index beside it, with notes, cards and a compact analysis snapshot.
-The reader checks the JSON file generation before using the index. If the index is missing, outdated
-or unavailable, the reader derives the same inputs from JSON. A later full sync rebuilds the index.
+### Vocabulary storage
+
+The player, reports and analysis tools use a single database, `anki_highlight/known-anki-words.sqlite3`.
+The first open imports the previous JSON file in a transaction. It checks all records and preserves
+the existing card index if its generation matches. After commit, Bunmine verifies a compressed backup
+in the data directory under `backups/` before removing the old file. A retry finishes interrupted
+archiving without importing the same records again. Stop earlier server versions before upgrading.
+
+The player requests `/known-anki-words?view=player` for statuses and readings. The default HTTP
+response still includes full records for existing clients. Workbook export uses the same text tracks
+as Coverage and reads the stored note fields. A single-note refresh updates only the affected rows.
+Settings and Known Basic remain separate from the Anki vocabulary.
 
 ### Preparation performance
 

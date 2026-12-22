@@ -210,7 +210,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
                 word: targetWord,
                 wordFields: options.getHighlightWordFields()
             })).catch((error) => {
-            logger.warn("Could not refresh known-anki-words.json for updated card:", error);
+            logger.warn("Could not refresh the Anki vocabulary for updated card:", error);
         });
 
         options.ensureSubtitleStatuses(exportText)

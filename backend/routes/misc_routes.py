@@ -17,7 +17,7 @@ from backend.services.anki_highlight_store import (
     known_basic_words_path as _known_basic_words_path,
     known_anki_words_path as _known_anki_words_path,
     read_anki_highlight_settings as _read_anki_highlight_settings,
-    read_known_anki_data as _read_known_anki_data,
+    read_known_anki_data as _read_known_anki_data, read_player_words,
     read_words_file as _read_words_file,
     write_anki_highlight_settings as _write_anki_highlight_settings,
     write_known_anki_data as _write_known_anki_data,
@@ -90,14 +90,14 @@ def add_known_basic_word():
 
 
 @misc_bp.route("/known-anki-words", methods=["GET"])
-@serialized_store_update
 def get_known_anki_words():
-    data = _read_known_anki_data()
-    if not _known_anki_words_path().exists():
-        data = _write_known_anki_data(data)
-    for info in data["words"].values():
-        if isinstance(info, dict) and (choices := reading_statuses(info)):
-            info["readingStatuses"] = choices
+    if request.args.get("view") == "player":
+        data = read_player_words()
+    else:
+        data = _read_known_anki_data()
+        for info in data["words"].values():
+            if isinstance(info, dict) and (choices := reading_statuses(info)):
+                info["readingStatuses"] = choices
     return jsonify({"found": True, "data": data, "source": _known_anki_words_path().name})
 
 

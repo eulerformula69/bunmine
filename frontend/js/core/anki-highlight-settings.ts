@@ -43,7 +43,7 @@ export async function requestHighlightRefresh({ fullRebuild = false } = {}) {
     });
 
     if (!response.ok || data.error) {
-        throw new Error(String(data.error || "Failed to refresh known-anki-words.json"));
+        throw new Error(String(data.error || "Failed to refresh the Anki vocabulary"));
     }
 
     return data;

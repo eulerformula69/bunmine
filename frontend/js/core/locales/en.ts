@@ -125,7 +125,7 @@ export default {
         "ankiHighlightRefreshButtonRefreshing": "Refreshing…",
         "ankiHighlightRefreshStatusRefreshing": "Refreshing Anki highlight index…",
         "ankiHighlightRefreshStatusFailed": "Refresh failed: {message}",
-        "ankiHighlightRefreshStatusDone": "Done: {count} words in known-anki-words.json; checked {cardsChecked} cards; imported/updated {importedWords}; preserved locked {preservedLockedWords}.",
+        "ankiHighlightRefreshStatusDone": "Vocabulary size: {count} words. Checked {cardsChecked} cards and processed {importedWords} words.",
         "ankiHighlightRefreshToastDone": "Anki highlight index refreshed: {count} words",
         "ankiHighlightRefreshStatusRepaintFailed": "Index refreshed, but subtitle repaint failed: {message}",
         "candidateContextChanged": "Candidate bounds changed. Try adding the card again.",

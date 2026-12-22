@@ -1,58 +1,124 @@
-"""Transactional, rebuildable SQLite index bound to one atomic JSON export."""
+"""SQLite storage for the player, vocabulary analysis and workbook export."""
+import hashlib
 import json
 import sqlite3
-from contextlib import closing
-from functools import lru_cache
+from contextlib import closing, contextmanager
 
-from backend.services.anki_readings import note_reading
-
-
-def generation(path):
-    stat = path.stat()
-    return f"1:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}"
+from backend.services.anki_readings import note_reading, reading_statuses
 
 
-def project(data):
-    words = {}
-    for key, info in data["words"].items():
-        if isinstance(info, dict):
-            words[key] = {k: info[k] for k in ("status", "readingStatuses", "cardIds", "noteId", "deck") if k in info}
-            reading = note_reading(info.get("fields"))
-            if reading:
-                words[key]["fields"] = {"Reading": reading}
-    return {**data, "words": words}
+def _encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def save(path, data, notes):
-    snapshot = project(data)
-    with closing(sqlite3.connect(path.with_suffix(".sqlite3"))) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        db.execute("CREATE TABLE IF NOT EXISTS snapshot (generation TEXT PRIMARY KEY, payload TEXT)")
-        db.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, words TEXT, reading TEXT)")
-        db.execute("CREATE TABLE IF NOT EXISTS cards (id INTEGER PRIMARY KEY, nid INTEGER, deck TEXT, status TEXT)")
-        db.execute("DELETE FROM snapshot")
-        db.execute("DELETE FROM notes")
+@contextmanager
+def connection(path, *, write=False):
+    with closing(sqlite3.connect(path, timeout=30)) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield db
+
+
+def initialize(db, data, legacy_digest, keep_cards):
+    # Version zero is the former disposable analysis index.
+    db.execute("DROP TABLE IF EXISTS snapshot")
+    db.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, words TEXT, reading TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS cards (id INTEGER PRIMARY KEY, nid INTEGER, deck TEXT, status TEXT)")
+    db.execute("CREATE INDEX IF NOT EXISTS cards_note ON cards(nid)")
+    db.execute("CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT, imported TEXT)")
+    db.execute("CREATE TABLE note_fields (digest BLOB PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("""CREATE TABLE vocabulary (
+        word TEXT PRIMARY KEY, info TEXT NOT NULL, reading TEXT NOT NULL,
+        fields BLOB REFERENCES note_fields(digest)
+    )""")
+    db.execute("INSERT INTO metadata VALUES (1, ?, ?)", (_metadata(data), legacy_digest))
+    if not keep_cards:
         db.execute("DELETE FROM cards")
-        db.execute("INSERT INTO snapshot VALUES (?, ?)", (generation(path), json.dumps(snapshot, ensure_ascii=False)))
-        db.executemany("INSERT INTO notes VALUES (?, ?, ?)", (
-            (nid, json.dumps(note.words, ensure_ascii=False), note_reading(note.fields))
-            for nid, note in notes.items()
-        ))
-        db.executemany("INSERT INTO cards VALUES (?, ?, ?, ?)", (
-            (cid, nid, deck, status) for nid, note in notes.items()
-            for cid, (deck, status) in note.cards.items()
-        ))
+        db.execute("DELETE FROM notes")
+    _save_words(db, data["words"])
+    if _read(db, "full") != data:
+        raise ValueError("Anki vocabulary migration failed verification")
+    db.execute("PRAGMA user_version=1")
 
 
-@lru_cache(maxsize=2)
-def load(path, version, reader):
-    database = path.with_suffix(".sqlite3")
-    if database.exists():
-        try:
-            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-                row = db.execute("SELECT payload FROM snapshot WHERE generation=?", (version,)).fetchone()
-                if row:
-                    return json.loads(row[0])
-        except (sqlite3.Error, ValueError):
-            pass
-    return project(reader(path))
+def _metadata(data):
+    return _encode({k: v for k, v in data.items() if k != "words"})
+
+
+def _save_words(db, words):
+    existing = {row[0] for row in db.execute("SELECT digest FROM note_fields")} if len(words) > 1 else set()
+    for word, value in words.items():
+        if not isinstance(value, dict):
+            raise ValueError("Invalid Anki word record")
+        info = dict(value)
+        digest = None
+        if "fields" in info:
+            encoded = _encode(info.pop("fields"))
+            digest = hashlib.sha256(encoded.encode()).digest()
+            if digest not in existing:
+                db.execute("INSERT OR IGNORE INTO note_fields VALUES (?, ?)", (digest, encoded))
+                existing.add(digest)
+        db.execute("""INSERT INTO vocabulary VALUES (?, ?, ?, ?)
+                      ON CONFLICT(word) DO UPDATE SET info=excluded.info, reading=excluded.reading,
+                      fields=excluded.fields""",
+                   (word, _encode(info), note_reading(value.get("fields")), digest))
+
+
+def _save_notes(db, notes):
+    db.executemany("INSERT OR REPLACE INTO notes VALUES (?, ?, ?)", (
+        (nid, _encode(note.words), note_reading(note.fields)) for nid, note in notes.items()
+    ))
+    db.executemany("INSERT OR REPLACE INTO cards VALUES (?, ?, ?, ?)", (
+        (cid, nid, deck, status) for nid, note in notes.items()
+        for cid, (deck, status) in note.cards.items()
+    ))
+
+
+def save(path, data, notes=None, *, partial=False):
+    with connection(path, write=True) as db:
+        if partial:
+            if notes:
+                db.executemany("DELETE FROM cards WHERE nid=?", ((nid,) for nid in notes))
+        else:
+            for table in ("cards", "notes", "vocabulary"):
+                db.execute(f"DELETE FROM {table}")
+        db.execute("UPDATE metadata SET settings=? WHERE id=1", (_metadata(data),))
+        _save_words(db, data["words"])
+        if notes:
+            _save_notes(db, notes)
+        # Keep unchanged note fields on disk across full refreshes.
+        db.execute("DELETE FROM note_fields WHERE digest NOT IN "
+                   "(SELECT fields FROM vocabulary WHERE fields IS NOT NULL)")
+        return db.execute("SELECT COUNT(*) FROM vocabulary").fetchone()[0]
+
+
+def _read(db, view, keys=None):
+    meta = json.loads(db.execute("SELECT settings FROM metadata WHERE id=1").fetchone()[0])
+    query = "SELECT word, info, reading FROM vocabulary"
+    if view == "full":
+        query = """SELECT word, info, reading, payload FROM vocabulary
+                   LEFT JOIN note_fields ON digest=fields"""
+    if keys:
+        query += " WHERE word IN (" + ",".join("?" for _ in keys) + ")"
+    query += " ORDER BY vocabulary.rowid"
+    words = {}
+    for word, raw, reading, *fields in db.execute(query, keys or ()):
+        info = json.loads(raw)
+        if fields and fields[0] is not None:
+            info["fields"] = json.loads(fields[0])
+        if view != "full":
+            info = {k: info[k] for k in ("status", "readingStatuses", "cardIds", "noteId", "deck") if k in info}
+            if reading:
+                info["fields"] = {"Reading": reading}
+        if view == "player":
+            choices = reading_statuses(info)
+            info = {"status": info.get("status", "unknown")}
+            if choices:
+                info["readingStatuses"] = choices
+        words[word] = info
+    return {**meta, "words": words}
+
+
+def load(path, view="full", *, keys=None):
+    with connection(path) as db:
+        return _read(db, view, keys)

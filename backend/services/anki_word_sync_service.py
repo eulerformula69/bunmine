@@ -13,7 +13,7 @@ from backend.services.anki_client import (
 from backend.services.anki_readings import merge_reading, reading_statuses, vocabulary_index
 from backend.services.anki_highlight_store import (
     serialized_store_update, store_lock,
-    read_analysis_snapshot,
+    read_analysis_snapshot, update_known_anki_words,
     normalize_highlight_settings,
     known_anki_words_path as _known_anki_words_path,
     merge_refresh_payload_with_saved_settings as _merge_refresh_payload_with_saved_settings,
@@ -353,7 +353,7 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
 
     status = note.status if note else "unknown"
     cards_checked = len(note.card_ids) if note else 0
-    data = _read_known_anki_data()
+    data = _read_known_anki_data(keys=words)
     known_words = data.get("words", {}) if isinstance(data.get("words"), dict) else {}
 
     updated_words = []
@@ -372,21 +372,22 @@ def _refresh_single_known_anki_word_from_anki(payload: dict) -> dict:
         updated_words.append(word)
 
     saved_settings = _read_anki_highlight_settings()
-    data = _write_known_anki_data(
+    count = update_known_anki_words(
         {
             "updatedAt": checked_at,
             "decks": data.get("decks") or saved_settings.get("decks") or [],
             "wordFields": data.get("wordFields") or word_fields,
             "sentenceFields": data.get("sentenceFields") or saved_settings.get("sentenceFields") or [],
             "words": known_words,
-        }
+        },
+        {note_id: note} if note else {},
     )
 
     return {
         "ok": True,
         "updatedAt": checked_at,
         "source": _known_anki_words_path().name,
-        "count": len(data.get("words", {})),
+        "count": count,
         "noteId": note_id,
         "words": updated_words,
         "readings": {word: reading_statuses(known_words[word]) for word in updated_words},

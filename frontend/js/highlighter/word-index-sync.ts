@@ -88,7 +88,7 @@ export async function loadKnownAnkiWords({ force = false } = {}) {
     if (knownAnkiWordsLoadedState.value && !force) return;
 
     try {
-        const { response, data } = await apiJson<KnownAnkiWordsPayload>("/known-anki-words");
+        const { response, data } = await apiJson<KnownAnkiWordsPayload>("/known-anki-words?view=player");
 
         if (!response.ok || data.error) {
             throw new Error(String(data.error || "Known Anki words load failed"));

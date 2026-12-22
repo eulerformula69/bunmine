@@ -82,7 +82,7 @@ def test_legacy_json_is_normalized_and_versioned_on_next_write(temporary_setting
 
 @pytest.mark.parametrize("content", ['{"words":', '{"schemaVersion": 99, "words": {}}'])
 def test_corrupt_or_future_data_is_not_overwritten(temporary_settings, content):
-    path = store.known_anki_words_path(temporary_settings)
+    path = store.known_anki_words_path(temporary_settings).with_suffix(".json")
     path.write_text(content, encoding="utf-8")
     with pytest.raises(ValueError):
         store.read_known_anki_data(temporary_settings)

@@ -21,6 +21,7 @@ globalThis.fetch = async (url, options) => {
         return Response.json({ count: 1 });
     }
     if (path === "/known-anki-words") {
+        assert.equal(new URL(url).searchParams.get("view"), "player");
         return Response.json({ data: { words: { "ねこ": { status: "mature" } } } });
     }
     assert.equal(path, "/known-basic-words");

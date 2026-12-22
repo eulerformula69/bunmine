@@ -122,7 +122,7 @@ export default {
         "ankiHighlightRefreshButtonRefreshing": "Обновление…",
         "ankiHighlightRefreshStatusRefreshing": "Обновляю индекс подсветки Anki…",
         "ankiHighlightRefreshStatusFailed": "Ошибка обновления: {message}",
-        "ankiHighlightRefreshStatusDone": "Готово: {count} слов в known-anki-words.json; проверено карточек: {cardsChecked}; импортировано/обновлено: {importedWords}; locked сохранено: {preservedLockedWords}.",
+        "ankiHighlightRefreshStatusDone": "В словаре {count} слов. Проверено карточек – {cardsChecked}, обработано слов – {importedWords}.",
         "ankiHighlightRefreshToastDone": "Индекс подсветки Anki обновлён: {count} слов",
         "ankiHighlightRefreshStatusRepaintFailed": "Индекс обновлён, но перерисовка субтитров упала: {message}",
         "candidateContextChanged": "Границы кандидата изменились. Повторите добавление карточки.",

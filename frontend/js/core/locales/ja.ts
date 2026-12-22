@@ -122,7 +122,7 @@ export default {
         "ankiHighlightRefreshButtonRefreshing": "更新中…",
         "ankiHighlightRefreshStatusRefreshing": "Ankiハイライト索引を更新中…",
         "ankiHighlightRefreshStatusFailed": "更新失敗: {message}",
-        "ankiHighlightRefreshStatusDone": "完了: known-anki-words.json に {count} 語; 確認カード: {cardsChecked}; 取り込み/更新: {importedWords}; locked保持: {preservedLockedWords}.",
+        "ankiHighlightRefreshStatusDone": "単語数は {count} 語です。カード {cardsChecked} 枚を確認し、{importedWords} 語を処理しました。",
         "ankiHighlightRefreshToastDone": "Ankiハイライト索引を更新しました: {count} 語",
         "ankiHighlightRefreshStatusRepaintFailed": "索引は更新されましたが、字幕の再描画に失敗しました: {message}",
         "candidateContextChanged": "候補の範囲が変更されました。カードの追加をやり直してください。",
