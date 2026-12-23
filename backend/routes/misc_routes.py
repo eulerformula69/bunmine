@@ -1,3 +1,5 @@
+from secrets import token_urlsafe
+
 from backend.api_response import error_response
 from backend.services.anki_client import AnkiConnectionError
 from backend.services.anki_word_sync_service import (
@@ -5,14 +7,12 @@ from backend.services.anki_word_sync_service import (
     _refresh_single_known_anki_word_from_anki,
     refresh_known_anki_words_if_stale,
 )
-import json
 
 from flask import Blueprint, jsonify, request
 
 from backend.services.anki_readings import reading_statuses
 from backend.services.anki_highlight_store import (
     serialized_store_update,
-    write_json_atomic,
     anki_highlight_settings_path as _anki_highlight_settings_path,
     known_basic_words_path as _known_basic_words_path,
     known_anki_words_path as _known_anki_words_path,
@@ -23,36 +23,9 @@ from backend.services.anki_highlight_store import (
     write_known_anki_data as _write_known_anki_data,
     write_words_file as _write_words_file,
 )
-from backend.utils_validation import safe_cache_key
 from backend.settings import current_settings
 
 misc_bp = Blueprint("misc", __name__)
-
-
-@misc_bp.route("/anki-highlight-cache/<cache_key>", methods=["GET"])
-def get_anki_highlight_cache(cache_key):
-    safe_key = safe_cache_key(cache_key)
-
-    cache_path = current_settings().anki_highlight_dir / f"{safe_key}.json"
-    if not cache_path.exists():
-        return jsonify({"found": False})
-
-    data = json.loads(cache_path.read_text(encoding="utf-8"))
-    return jsonify({"found": True, "data": data})
-
-
-@misc_bp.route("/anki-highlight-cache/<cache_key>", methods=["POST"])
-def save_anki_highlight_cache(cache_key):
-    safe_key = safe_cache_key(cache_key)
-
-    data = request.get_json()
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid cache payload"}), 400
-
-    cache_path = current_settings().anki_highlight_dir / f"{safe_key}.json"
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(cache_path, data)
-    return jsonify({"success": True})
 
 
 @misc_bp.route("/known-basic-words", methods=["GET"])
@@ -64,26 +37,59 @@ def get_known_basic_words():
     return jsonify({"words": _read_words_file(words_path), "source": words_path.name, "exists": True})
 
 
+# Undo belongs to one insertion, never to a later addition of the same word.
+_pending_undo = {}
+
+
+@misc_bp.post("/known-basic-words/undo")
+@serialized_store_update
+def undo_known_basic_word():
+    path = _known_basic_words_path()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not isinstance(data.get("word"), str):
+        return error_response("Word is required", 400)
+    word = data["word"].strip()
+    key = (path, word)
+    token = data.get("undoToken")
+    if not token or _pending_undo.get(key) != token:
+        return jsonify({"ok": True, "removed": False, "known": word in _read_words_file(path)})
+    words = _read_words_file(path)
+    if word in words:
+        words.remove(word)
+        _write_words_file(path, words)
+    del _pending_undo[key]
+    return jsonify({"ok": True, "removed": True})
+
+
 @misc_bp.route("/known-basic-words/add", methods=["POST"])
 @serialized_store_update
 def add_known_basic_word():
     words_path = _known_basic_words_path()
     data = request.get_json(silent=True) or {}
-    word = str(data.get("word", "")).strip()
+    if not isinstance(data, dict) or not isinstance(data.get("word"), str):
+        return error_response("Word is required", 400)
+    word = data["word"].strip()
     if not word:
         return jsonify({"error": "Word is required"}), 400
     if len(word) > 80:
         return jsonify({"error": "Word is too long"}), 400
 
     words = _read_words_file(words_path) if words_path.exists() else []
-    before = {str(item).strip() for item in words if str(item).strip()}
-    normalized_words = _write_words_file(words_path, [*words, word])
+    added = word not in words
+    token = None
+    if added:
+        words = _write_words_file(words_path, [*words, word])
+        token = token_urlsafe()
+        _pending_undo[words_path, word] = token
+        if len(_pending_undo) > 256:
+            del _pending_undo[next(iter(_pending_undo))]
     return jsonify(
         {
             "ok": True,
             "word": word,
-            "added": word not in before,
-            "count": len(normalized_words),
+            "added": added,
+            "undoToken": token,
+            "count": len(words),
             "source": words_path.name,
         }
     )

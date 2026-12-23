@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import { exportPlans, importPlans } from "../dist/esm/core/plan-transfer.js";
+const dom = new JSDOM("", { url: "http://localhost" });
+const storage = dom.window.localStorage;
+const key = "bunmine.preparation.plan.";
+const value = JSON.stringify({scope: { start: 1, count: 0 }, selected: ["abc"], daily: 10});
+storage.setItem(key + 1, value);
+storage.setItem(key + 2, value);
+storage.setItem("other", "private");
+const snapshot = exportPlans(storage);
+assert.ok(!snapshot.includes("private"));
+storage.clear();
+const original = dom.window.Storage.prototype.setItem;
+dom.window.Storage.prototype.setItem = function(k, v) {
+    if (k === key + 2) throw Error("quota");
+    original.call(this, k, v);
+};
+assert.throws(() => importPlans(storage, snapshot), /quota/);
+assert.equal(storage.length, 0);
+dom.window.Storage.prototype.setItem = original;
+importPlans(storage, snapshot);
+importPlans(storage, snapshot);
+assert.equal(storage.length, 2);
+storage.setItem(key + 2, "changed");
+assert.throws(() => importPlans(storage, snapshot), /Conflicting/);
+assert.equal(storage.getItem(key + 2), "changed");
+dom.window.close();

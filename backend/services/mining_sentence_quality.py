@@ -37,6 +37,17 @@ _REACTION_PHRASES = {
     "わかった", "分かった", "了解", "りょうかい", "よし", "まあ", "まぁ",
     "いや", "うそ", "嘘", "マジ", "まじ", "本当", "ほんと", "ほんとう",
 }
+_SOUND_LABEL = re.compile(
+    r"[（(][^（）()\n]*(?:[のるくすむぐうつぶぬ]音|鳴き声|息づかい|さえずり|テーマ曲?|効果音|拍手)[）)]"
+)
+
+
+def sound_label_ranges(sentence):
+    """Match sound captions, keeping ordinary parenthesized dialogue eligible."""
+    return [(len(sentence[:m.start()].encode("utf-16-le")) // 2, len(sentence[:m.end()].encode("utf-16-le")) // 2)
+            for m in _SOUND_LABEL.finditer(sentence)]
+
+
 _MUSIC_OR_SFX_RE = re.compile(r"[♪♫♬♩]")
 _MULTI_SPEAKER_RE = re.compile(r"(?:^|\n)\s*[-―—–ー]\s*\S+.*\n\s*[-―—–ー]\s*\S+")
 _TRANSLATOR_LATIN_RE = re.compile(r"[A-Za-z]{3,}(?:\s+[A-Za-z]{2,}){1,}")

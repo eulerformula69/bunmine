@@ -57,7 +57,24 @@ def test_simulate_mining_uses_ranked_distinct_targets_without_modifying_snapshot
 
 
 @pytest.mark.parametrize("options", [{"count": 0}, {"count": True}, {"count": 10001},
-                                     {"maxUnknown": 4}, {"minScore": -1}, {"minQ": 101}])
+                                     {"maxUnknown": 4}, {"minScore": -1}, {"minQ": 101}, {"episodeIds": []}, {"minFrequency": 0}])
 def test_mining_simulation_rejects_invalid_options(options):
     with pytest.raises(VocabularyReportError):
         service.simulate_mining(None, 1, options)
+
+
+def test_incremental_forecast_matches_full_pass_across_readings_and_compounds(temporary_settings):
+    cues = [cue("人気"), cue("人気", 2), cue("図書館に行く"), cue("猫を見る"), cue("今日は晴れだ。")]
+    cues[0]["tokens"][0]["reading"] = "ニンキ"
+    cues[1]["tokens"][0]["reading"] = "ヒトケ"
+    original = ({"見る": "young"}, {"人気": {"にんき": "new", "ひとけ": "new"}})
+    analysis = context.VocabularyContext(temporary_settings, [1, 2], [], {}, original, [])
+    before = analysis.coverage(cues)["total"]
+    for statuses, readings in [
+        ({"見る": "young"}, {"人気": {"にんき": "young", "ひとけ": "new"}}),
+        ({"図書館": "mature", "猫": "young"}, {}),
+        ({"図書館に行く": "young"}, {}),
+        original,
+    ]:
+        expected = calculate_coverage(cues, statuses, readings)["total"]
+        assert analysis.simulate(cues, statuses, readings) == {"ok": True, "before": before, "after": expected}

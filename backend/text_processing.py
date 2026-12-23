@@ -1,5 +1,6 @@
 """HTML field cleanup with explicit whitespace and entity rules."""
 
+from functools import lru_cache
 import html
 import re
 import unicodedata
@@ -24,9 +25,17 @@ _KATAKANA = re.compile(r"[ァ-ヶ]")
 
 
 def normalize_key(value) -> str:
-    text = unicodedata.normalize("NFKC", str(value or ""))
+    raw = str(value or "")
+    return _cached_key(raw) if len(raw) <= 128 else _normalize(raw)
+
+
+def _normalize(raw):
+    text = unicodedata.normalize("NFKC", raw)
     text = _JS_WHITESPACE.sub(" ", re.sub(r"<[^>]*>", " ", text)).strip(" ")
     return _KATAKANA.sub(lambda match: chr(ord(match[0]) - 0x60), text)
+
+
+_cached_key = lru_cache(maxsize=32768)(_normalize)
 
 
 def split_word_field(raw) -> list[str]:

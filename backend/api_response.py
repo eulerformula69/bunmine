@@ -8,7 +8,9 @@ from werkzeug.exceptions import HTTPException
 logger = logging.getLogger(__name__)
 
 
-def exception_response(error: Exception, status: int | None = None, code: str = "ERROR"):
+def exception_response(
+    error: Exception, status: int | None = None, code: str = "ERROR", *, public_message: str | None = None
+):
     request_id = getattr(g, "error_request_id", None) or uuid.uuid4().hex
     g.error_request_id = request_id
     logger.error("Request %s failed", request_id, exc_info=(type(error), error, error.__traceback__))
@@ -17,7 +19,7 @@ def exception_response(error: Exception, status: int | None = None, code: str = 
     message = (
         "Invalid request" if status < 500 else "External service request failed" if status == 502 else "Request failed"
     )
-    response, status = error_response(message, status, code, requestId=request_id)
+    response, status = error_response(public_message or message, status, code, requestId=request_id)
     response.headers["X-Request-ID"] = request_id
     return response, status
 

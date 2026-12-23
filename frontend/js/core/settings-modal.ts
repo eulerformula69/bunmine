@@ -1,4 +1,9 @@
+import { bindPlanTransfer } from "./plan-transfer.js";
+import { bindAnkiFieldSuggestions } from "../anki/field-suggestions.js";
+
 export function bindSettingsModal(): void {
+    bindAnkiFieldSuggestions();
+    bindPlanTransfer();
     const modal = document.getElementById("settingsModal")!;
     const trigger = document.getElementById("settingsBtn")!;
     const closeButton = document.getElementById("closeSettingsBtn")!;

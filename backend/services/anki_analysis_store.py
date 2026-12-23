@@ -60,15 +60,21 @@ def _save_words(db, words):
                 existing.add(digest)
         db.execute("""INSERT INTO vocabulary VALUES (?, ?, ?, ?)
                       ON CONFLICT(word) DO UPDATE SET info=excluded.info, reading=excluded.reading,
-                      fields=excluded.fields""",
+                      fields=excluded.fields
+                      WHERE info IS NOT excluded.info OR reading IS NOT excluded.reading
+                      OR fields IS NOT excluded.fields""",
                    (word, _encode(info), note_reading(value.get("fields")), digest))
 
 
 def _save_notes(db, notes):
-    db.executemany("INSERT OR REPLACE INTO notes VALUES (?, ?, ?)", (
+    db.executemany("""INSERT INTO notes VALUES (?, ?, ?)
+                      ON CONFLICT(id) DO UPDATE SET words=excluded.words, reading=excluded.reading
+                      WHERE words IS NOT excluded.words OR reading IS NOT excluded.reading""", (
         (nid, _encode(note.words), note_reading(note.fields)) for nid, note in notes.items()
     ))
-    db.executemany("INSERT OR REPLACE INTO cards VALUES (?, ?, ?, ?)", (
+    db.executemany("""INSERT INTO cards VALUES (?, ?, ?, ?)
+                      ON CONFLICT(id) DO UPDATE SET nid=excluded.nid, deck=excluded.deck, status=excluded.status
+                      WHERE nid IS NOT excluded.nid OR deck IS NOT excluded.deck OR status IS NOT excluded.status""", (
         (cid, nid, deck, status) for nid, note in notes.items()
         for cid, (deck, status) in note.cards.items()
     ))
@@ -80,9 +86,16 @@ def save(path, data, notes=None, *, partial=False):
             if notes:
                 db.executemany("DELETE FROM cards WHERE nid=?", ((nid,) for nid in notes))
         else:
-            for table in ("cards", "notes", "vocabulary"):
-                db.execute(f"DELETE FROM {table}")
-        db.execute("UPDATE metadata SET settings=? WHERE id=1", (_metadata(data),))
+            # Snapshot keys arrive as strings, but the SQLite note IDs are integers.
+            current = notes or {}
+            for table, column, keys in (
+                ("cards", "id", {cid for note in current.values() for cid in note.cards}),
+                ("notes", "id", {int(nid) for nid in current}),
+                ("vocabulary", "word", data["words"].keys()),
+            ):
+                removed = [row for row in db.execute(f"SELECT {column} FROM {table}") if row[0] not in keys]
+                db.executemany(f"DELETE FROM {table} WHERE {column}=?", removed)
+        db.execute("UPDATE metadata SET settings=?1 WHERE id=1 AND settings IS NOT ?1", (_metadata(data),))
         _save_words(db, data["words"])
         if notes:
             _save_notes(db, notes)

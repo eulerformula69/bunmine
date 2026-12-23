@@ -1,3 +1,5 @@
+import { miningScope } from "./mining-scope.js";
+import { showToast } from "../core/notifications.js";
 import { normalizeHighlightWord } from "../highlighter/word-status-store.js";
 import { apiJson, getApiErrorMessage } from "../core/api.js";
 import { formatTime } from "../core/formatters.js";
@@ -129,7 +131,26 @@ function renderExample(rec: MiningRecommendation): HTMLElement {
     link.className = "button secondary";
     link.href = `/player?episodeId=${encodeURIComponent(rec.episodeId)}&t=${encodeURIComponent(rec.start)}`;
     link.textContent = lt("recommendationsOpenPlayer");
-    actions.append(link);
+    const seriesId = currentOpenedSeriesState.value?.id;
+    const save = el("button", "button primary", lt("saveCandidate")) as HTMLButtonElement;
+    save.type = "button";
+    save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+            const { id, word, episodeId, trackId, sentence, start, end, anchorStart, anchorEnd } = rec;
+            const result = await apiJson(`/library/series/${seriesId}/mining-recommendations/save`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id, word, episodeId, trackId, sentence, start, end, anchorStart, anchorEnd }),
+            });
+            if (!result.response.ok || !result.data.ok) throw Error(getApiErrorMessage(result.data));
+            save.textContent = lt("candidateSavedShort");
+            document.dispatchEvent(new CustomEvent("mining-saved", { detail: { seriesId, word: rec.word } }));
+        } catch (error) {
+            save.disabled = false;
+            showToast(String(error), "error", 6000);
+        }
+    });
+    actions.append(link, save);
 
     card.append(sentence, meta, reasons, actions);
     return card;
@@ -201,12 +222,15 @@ export function bindMiningRecommendations(): void {
     if (!output) return;
     bindLibraryKnownBasicSelection(output);
 
+    const scope = miningScope("recommendations");
+    let lastKey = "";
     let active: AbortController | undefined;
     let lastGroups: MiningRecommendationGroup[] = [];
     let lastSeriesId = "";
     let lastRevision = "";
     let activeSeriesId = "";
     let pendingChanges = 0;
+    const savedWords = new Set<string>();
     let excludedNames = new Set<string>();
     let savingNames = 0;
     const refreshButton = el("button", "button secondary") as HTMLButtonElement;
@@ -218,7 +242,7 @@ export function bindMiningRecommendations(): void {
         refreshButton.disabled = !!active || savingNames > 0;
         refreshButton.textContent = lt("seriesNamesRecalculate", { count: pendingChanges });
         if (loadBtn) loadBtn.disabled = !!active || savingNames > 0;
-        if (pendingChanges && status) status.textContent = lt("seriesNamesStale");
+        if (pendingChanges && status) status.textContent = lt("recommendationsStale");
     };
 
     const applyFilters = () => {
@@ -226,7 +250,11 @@ export function bindMiningRecommendations(): void {
         const minScore = Number(minScoreInput?.value || 0);
         const minQ = Number(minQInput?.value || 0);
         if (lastRevision) {
-            renderRecommendations(output, lastGroups.filter(g => !excludedNames.has(normalizeHighlightWord(g.word))), minScore, minQ, maxUnknown, excludeName);
+            const visible = lastGroups.filter(group => {
+                const word = normalizeHighlightWord(group.word);
+                return group.seriesCount >= scope.frequency.valueAsNumber && !excludedNames.has(word) && !savedWords.has(word);
+            });
+            renderRecommendations(output, visible, minScore, minQ, maxUnknown, excludeName);
         }
     };
 
@@ -251,14 +279,19 @@ export function bindMiningRecommendations(): void {
             return;
         }
         const id = String(series.id);
-        if (savingNames || (!force && active && activeSeriesId === id)) return;
+        const selection = scope.selection();
+        if (!selection) return;
+        const { episodeIds } = selection;
+        const key = `bunmine.recommendations.v1.${id}` + (episodeIds ? "." + episodeIds.join("-") : "");
+        if (savingNames || (!force && active && activeSeriesId === key)) return;
         active?.abort();
         const controller = new AbortController();
         active = controller;
-        activeSeriesId = id;
+        activeSeriesId = key;
         const signal = controller.signal;
-        const key = `bunmine.recommendations.v1.${id}`;
-        if (lastSeriesId !== id) {
+        if (lastSeriesId !== id || lastKey !== key) {
+            lastKey = key;
+            if (lastSeriesId !== id) savedWords.clear();
             lastSeriesId = id;
             pendingChanges = 0;
             excludedNames.clear();
@@ -278,7 +311,7 @@ export function bindMiningRecommendations(): void {
         updatePending();
 
         try {
-            if (!force && lastRevision) {
+            if (!force && lastRevision && !episodeIds) {
                 const rev = await apiJson<{ revision?: string }>(
                     `/library/series/${encodeURIComponent(series.id)}/mining-recommendations/revision`,
                     { signal },
@@ -297,7 +330,7 @@ export function bindMiningRecommendations(): void {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ mode: "tools", maxExamples: 3 }),
+                    body: JSON.stringify({ mode: "tools", maxExamples: 3, episodeIds }),
                     signal,
                 },
             );
@@ -317,6 +350,7 @@ export function bindMiningRecommendations(): void {
             lastRevision = result.revision || "";
             lastGroups = result.groups;
             pendingChanges = 0;
+            savedWords.clear();
             excludedNames.clear();
             try { localStorage.setItem(key, JSON.stringify({ revision: lastRevision, groups: lastGroups })); } catch { /* Optional storage. */ }
             if (status) status.textContent = "";
@@ -413,6 +447,28 @@ export function bindMiningRecommendations(): void {
         finally { save.disabled = false; cancel.disabled = false; savingNames--; updatePending(); }
     });
 
+    document.addEventListener("mining-saved", event => {
+        const { seriesId, word } = (event as CustomEvent).detail;
+        if (String(seriesId) !== lastSeriesId) return;
+        active?.abort();
+        active = undefined;
+        savedWords.add(normalizeHighlightWord(word));
+        pendingChanges++;
+        updatePending();
+        applyFilters();
+        showToast(lt("candidateSavedShort"), "success");
+    });
+    for (const input of [scope.from, scope.length]) {
+        input.addEventListener("change", () => {
+            active?.abort();
+            active = undefined;
+            lastRevision = "";
+            output.replaceChildren();
+            updatePending();
+            void load(true);
+        });
+    }
+    scope.frequency.addEventListener("input", applyFilters);
     loadBtn?.addEventListener("click", () => void load(true));
     maxUnknownSelect?.addEventListener("change", applyFilters);
     minScoreInput?.addEventListener("input", applyFilters);
@@ -425,7 +481,9 @@ export function bindMiningRecommendations(): void {
             if (loadBtn) loadBtn.disabled = false;
             lastRevision = "";
             lastSeriesId = "";
+            scope.reset();
             pendingChanges = 0;
+            savedWords.clear();
             excludedNames.clear();
             updatePending();
             lastGroups = [];

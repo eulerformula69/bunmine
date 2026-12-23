@@ -113,7 +113,7 @@ export function createMiningModeController() {
                 return;
             }
             saveBtn.disabled = true;
-            void captureCandidate(rec.word, subIdx, { start: first, end: last })
+            void captureCandidate(rec.word, subIdx, { start: first, end: last }, rec.id)
                 .then((saved) => {
                     if (!saved) { saveBtn.disabled = false; return; }
                     if (source() !== savingSource || loadedSource !== savingSource) return;
@@ -239,6 +239,14 @@ export function createMiningModeController() {
         recommendations = recommendations.filter(rec => !names.has(normalizeHighlightWord(rec.word)));
         dismissedRangeId = null; hideHint();
         showToast(t("seriesNamesStale"), "info");
+    });
+    document.addEventListener("known-basic-changed", () => {
+        loading?.abort();
+        loading = undefined;
+        loadedSource = failedSource = "";
+        recommendations = [];
+        hideHint();
+        onTimeUpdate();
     });
     document.addEventListener("subtitle-track-changed", () => {
         if (!source()) {

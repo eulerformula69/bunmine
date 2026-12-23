@@ -58,7 +58,20 @@ def get_candidate(db_path, candidate_id):
 
 
 def create_candidate(db_path, snapshot, identity, episode_id):
-    with get_db(db_path) as conn:
+    with get_db(db_path, immediate=True) as conn:
+        # Manual captures are independent actions. Only recommendation retries share a scene.
+        if snapshot.get("recommendationId"):
+            for row in conn.execute(
+                "SELECT * FROM mining_candidates WHERE source_identity=? AND episode_id IS ?",
+                (identity, episode_id),
+            ):
+                previous = json.loads(row["snapshot"])
+                if previous.get("recommendationId") == snapshot["recommendationId"]:
+                    return decode(row)
+                if row["status"] == "pending" and all(previous.get(k) == snapshot.get(k) for k in (
+                    "selectedWord", "combinedText", "audioStart", "audioEnd"
+                )):
+                    return decode(row)
         cursor = conn.execute(
             "INSERT INTO mining_candidates(snapshot, source_identity, episode_id) VALUES (?, ?, ?)",
             (json.dumps(snapshot, ensure_ascii=False), identity, episode_id),

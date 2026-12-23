@@ -68,7 +68,8 @@ def test_difficulty_and_frequency_formulas():
     assert 40 < general_frequency_score(5000) < 60
 
     # Without general frequency, divide weighted sum by 0.85
-    assert math.isclose(combined_score(100, 90, 80, None), 91.7647, abs_tol=0.01)
+    assert math.isclose(combined_score(100, 90, 80, None), 92.3529, abs_tol=0.01)
+    assert math.isclose(combined_score(100, 90, 80, 60), 87.5)
     assert math.isclose(combined_score(100, 100, 100, 100), 100.0, abs_tol=0.01)
 
 
@@ -268,3 +269,61 @@ def test_candidate_read_failure_does_not_cache_recommendations(
     with pytest.raises(mr.VocabularyReportError, match="Mining candidates unavailable"):
         collect_recommendations(temporary_settings, 1)
     assert not list((temporary_settings.data_dir / "recommendation-result-cache").glob("*.json"))
+
+
+def test_bccwj_import_matches_reading_and_rejects_bad_replacement(temporary_settings, tmp_path):
+    from zipfile import ZipFile
+    from backend.import_bccwj import TABLE, import_table
+    from backend.services.mining_recommendation_scoring import _load_general_frequency, _lookup_general_rank
+
+    archive = tmp_path / "source.zip"
+    directory = temporary_settings.data_dir / "frequency"
+    header = "rank\tlForm\tlemma\tpos\n"
+    with ZipFile(archive, "w") as out:
+        out.writestr(TABLE, header + "1200\tニンキ\t人気\tn\n20000\tヒトケ\t人気\tn\n")
+    for _ in range(2):
+        assert import_table(archive, directory) == 2
+    ranks, meta = _load_general_frequency(temporary_settings)
+    assert meta["version"] == "1.0"
+    assert _lookup_general_rank(ranks, "人気", "にんき") == 1200
+    assert _lookup_general_rank(ranks, "人気", "ヒトケ") == 20000
+    assert _lookup_general_rank(ranks, "人気", "other") is None
+    with ZipFile(archive, "w") as out:
+        out.writestr(TABLE, "bad")
+    with pytest.raises(ValueError):
+        import_table(archive, directory)
+    assert _load_general_frequency(temporary_settings) == (ranks, meta)
+
+
+def test_sound_caption_cannot_be_a_target_even_when_merged_with_dialogue():
+    results = rank_cues([_cue("（ドアを開ける音）"), _cue("誰か来た？", start=12.1, end=14)], {}, {})
+    assert results["recommendations"]
+    assert not {r["word"] for r in results["recommendations"]} & {"開ける", "ドア", "音"}
+
+
+def test_tools_save_revalidates_current_track_and_reuses_saved_scene(temporary_settings, tmp_path, monkeypatch):
+    from backend.services import recommendation_capture as capture
+    from backend.repositories.library_repository import init_library_db
+
+    temporary_settings.data_dir.mkdir()
+    init_library_db(temporary_settings.library_db_path)
+    srt = tmp_path / "captions.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:02,000\n猫が\n\n2\n00:00:02,100 --> 00:00:03,000\n来た。\n",
+                   encoding="utf-8")
+    files = [{"episodeId": 1, "episode": "1", "trackId": 7, "path": str(srt)}]
+    monkeypatch.setattr(capture, "_recommendation_sources", lambda *_: ({}, [1], files))
+    monkeypatch.setattr(capture, "get_episode_playback", lambda *_: {"playback": {"seriesId": 2, "videoFileId": 3}})
+    monkeypatch.setattr("backend.services.candidate_service.source_details", lambda *_: ("stable", 1))
+    rec = dict(id="r1", word="猫", episodeId=1, trackId=7, start=1, end=3, anchorStart=1, anchorEnd=2,
+               sentence="猫が 来た。")
+    client = create_app(temporary_settings, initialize=False).test_client()
+    url = "/library/series/2/mining-recommendations/save"
+    assert client.post(url, json={**rec, "trackId": 8}).status_code == 409
+    first = client.post(url, json=rec)
+    assert first.status_code == 200
+    assert client.post(url, json=rec).json == first.json
+    saved, = client.get("/mining-candidates").json["candidates"]
+    assert saved["snapshot"]["combinedText"] == rec["sentence"]
+    assert saved["snapshot"]["context"]["end"] == 1
+    srt.write_text(srt.read_text(encoding="utf-8").replace("猫", "犬"), encoding="utf-8")
+    assert client.post(url, json=rec).status_code == 409

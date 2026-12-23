@@ -72,3 +72,27 @@ def test_future_database_is_not_replaced(temporary_settings):
     with pytest.raises(ValueError):
         store.write_known_anki_data({"words": {}}, temporary_settings)
     assert path.read_bytes() == original
+
+
+def test_full_refresh_preserves_unchanged_rows_and_removes_deleted_cards(temporary_settings):
+    from backend.services.anki_snapshot import RefreshNote
+    from backend.services.anki_analysis_store import connection
+
+    path = store.known_anki_words_path(temporary_settings)
+    notes = {"1": RefreshNote(["猫"], [2], cards={2: ("A", "new")})}
+    original = {"words": {"猫": {"status": "new", "fields": {"Sentence": "猫だ"}}}}
+    store.write_known_anki_data(original, temporary_settings, notes=notes)
+    before = path.read_bytes()
+    store.write_known_anki_data(original, temporary_settings, notes=notes)
+    assert path.read_bytes() == before
+    notes["1"].cards[2] = ("B", "young")
+    changed = {"words": {"猫": {"status": "young", "fields": {"Sentence": "猫が来た"}}}}
+    store.write_known_anki_data(changed, temporary_settings, notes=notes)
+    assert store.read_known_anki_data(temporary_settings)["words"] == changed["words"]
+    with connection(path) as db:
+        assert db.execute("SELECT deck, status FROM cards").fetchall() == [("B", "young")]
+    store.write_known_anki_data({"words": {}}, temporary_settings, notes={})
+    with connection(path) as db:
+        assert not db.execute("SELECT * FROM cards").fetchall()
+        assert not db.execute("SELECT * FROM notes").fetchall()
+    assert not store.read_known_anki_data(temporary_settings)["words"]

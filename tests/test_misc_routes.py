@@ -41,13 +41,13 @@ def test_concurrent_basic_word_additions_are_not_lost(temporary_settings):
     assert set(words) == {f"word-{index}" for index in range(24)}
 
 
-def test_cache_write_failure_uses_shared_handler(temporary_settings, monkeypatch):
+def test_basic_word_write_failure_uses_shared_handler(temporary_settings, monkeypatch):
     def fail(*_args):
         raise OSError("private disk path")
 
     monkeypatch.setattr(store.os, "replace", fail)
     client = create_app(temporary_settings, initialize=False).test_client()
-    response = client.post("/anki-highlight-cache/test-cache", json={"words": []})
+    response = client.post("/known-basic-words/add", json={"word": "test"})
     assert response.status_code == 500
     assert response.json["error"]["message"] == "Request failed"
     assert "private disk path" not in response.get_data(as_text=True)
@@ -65,3 +65,28 @@ def test_player_and_library_serve_shared_settings_modal(temporary_settings):
         assert html.count('id="settingsModal"') == 1
         assert html.count('id="settingsBtn"') == 1
         assert 'href="styles/settings.css"' in html
+
+
+def test_undo_only_reverts_its_own_insertion(temporary_settings, monkeypatch):
+    client = create_app(temporary_settings, initialize=False).test_client()
+    add = "/known-basic-words/add"
+    undo = "/known-basic-words/undo"
+    word = {"word": "cat"}
+    first = client.post(add, json=word).json
+    assert first["added"]
+    assert client.post(add, json=word).json["undoToken"] is None
+    client.post(add, json={"word": "dog"})
+
+    def fail(*args):
+        raise OSError("disk")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.os, "replace", fail)
+        assert client.post(undo, json=first).status_code == 500
+    assert client.get("/known-basic-words").json["words"] == ["cat", "dog"]
+    assert client.post(undo, json=first).json["removed"]
+    assert not client.post(undo, json=first).json["removed"]
+    assert client.get("/known-basic-words").json["words"] == ["dog"]
+    client.post(add, json=word)
+    assert not client.post(undo, json=first).json["removed"]
+    assert client.get("/known-basic-words").json["words"] == ["dog", "cat"]

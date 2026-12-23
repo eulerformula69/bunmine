@@ -1,6 +1,10 @@
 import subprocess
 
 
+class FFmpegError(RuntimeError):
+    """A message safe to display in the player."""
+
+
 def make_friendly_ffmpeg_error(details: str) -> str:
     raw = str(details or "").strip()
     lower = raw.lower()
@@ -18,7 +22,7 @@ def make_friendly_ffmpeg_error(details: str) -> str:
 
     if not raw:
         return "FFmpeg failed without a detailed error message."
-    return raw[-1200:]
+    return "FFmpeg failed. Check the server log for details."
 
 
 def run_subprocess(cmd: list[str], timeout_seconds: int = 600) -> subprocess.CompletedProcess:
@@ -31,9 +35,9 @@ def run_subprocess(cmd: list[str], timeout_seconds: int = 600) -> subprocess.Com
             timeout=timeout_seconds,
         )
     except FileNotFoundError as err:
-        raise RuntimeError("FFmpeg/FFprobe is not installed or not available in PATH.") from err
+        raise FFmpegError("FFmpeg/FFprobe is not installed or not available in PATH.") from err
     except subprocess.CalledProcessError as err:
         details = err.stderr.strip() if err.stderr else str(err)
-        raise RuntimeError(make_friendly_ffmpeg_error(details)) from err
+        raise FFmpegError(make_friendly_ffmpeg_error(details)) from err
     except subprocess.TimeoutExpired as err:
-        raise RuntimeError(f"FFmpeg timed out after {timeout_seconds} seconds.") from err
+        raise FFmpegError(f"FFmpeg timed out after {timeout_seconds} seconds.") from err

@@ -25,8 +25,7 @@ miningplayer.xml
 futuremining.txt
 dedupe_index.json
 known-basic-words.json
-# Local planning notes and generated repository snapshots are not part of the application.
-NEXT.md
+# Local databases and generated repository snapshots.
 library.sqlite3
 library.backup.db
 repomix-output.xml

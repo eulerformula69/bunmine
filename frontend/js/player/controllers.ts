@@ -8,7 +8,7 @@ import { apiJson } from "../core/api.js";
 import { t } from "../core/translate.js";
 import { hideAddKnownBasicButton,showToast } from "./ui.js";
 
-import { addRuntimeKnownBasicWord,ankiRuntimeWordStatusMap } from "../highlighter/word-status-store.js";
+import { clearRuntimeWordStatuses, addRuntimeKnownBasicWord,ankiRuntimeWordStatusMap } from "../highlighter/word-status-store.js";
 
 import { getCurrentSubtitle,getPrimarySubtitleIndex } from "../subtitles/timing.js";
 
@@ -42,8 +42,15 @@ export const knownBasicActions = createKnownBasicActions({
     request: apiJson,
     translate: t,
     toast: showToast,
+    onUndo: async () => {
+        clearRuntimeWordStatuses();
+        document.dispatchEvent(new Event("known-basic-changed"));
+        await loadHighlightWordIndexes({ force: true });
+        rerenderCurrentSubtitleWithAnkiHighlighter();
+    },
     markMature: (word) => {
         addRuntimeKnownBasicWord?.(word);
+        document.dispatchEvent(new Event("known-basic-changed"));
         rerenderCurrentSubtitleWithAnkiHighlighter();
     },
     hideButton: hideAddKnownBasicButton,

@@ -1,7 +1,7 @@
 import { apiJson } from "../core/api.js";
 import { showToast } from "../core/notifications.js";
 import { getJapaneseAnalysisSync, prefetchJapaneseAnalysis } from "../japanese/backend-analysis.js";
-import { addRuntimeKnownBasicWord } from "../highlighter/word-status-store.js";
+import { clearRuntimeWordStatuses, addRuntimeKnownBasicWord } from "../highlighter/word-status-store.js";
 import { createKnownBasicActions } from "../player/known-basic-actions.js";
 import { bindSelectionButtonAction } from "../player/selection-button.js";
 import { lt } from "./library-i18n.js";
@@ -34,6 +34,10 @@ export function bindLibraryKnownBasicSelection(root: HTMLElement): () => void {
         request: apiJson,
         translate: lt,
         toast: showToast,
+        onUndo: async () => {
+            clearRuntimeWordStatuses();
+            document.dispatchEvent(new CustomEvent("library-known-basic-added"));
+        },
         markMature: (word) => {
             addRuntimeKnownBasicWord(word);
             document.dispatchEvent(new CustomEvent("library-known-basic-added", { detail: { word } }));

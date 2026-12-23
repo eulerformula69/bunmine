@@ -7,6 +7,8 @@
 5. If automatic attachment is disabled or missed the note, click Add manually to attach the candidate to the latest Anki card.
 6. Click Skip to reject the candidate and open the next pending item.
 
+You can also save a recommendation in Tools. Bunmine checks the selected track, timing and text against the current subtitles. It preserves the episode context for editing. A stale selection needs a refresh. A repeated request for the same recommendation returns the existing candidate, even after review. Independent manual captures remain separate actions.
+
 Capture does not need Anki. Hover and selection alone do not save a candidate.
 Automatic attachment only listens for new Anki notes while the Candidates panel is open.
 Review needs AnkiConnect and Yomitan.

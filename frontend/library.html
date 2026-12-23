@@ -154,6 +154,9 @@
       <div id="simulationMiningOptions" class="hidden">
         <p class="muted" data-i18n="simulationMiningHint">Set the number of words to learn from Recommendations.</p>
         <div class="recommendations-filters">
+          <label><span data-i18n="preparationStart">Start episode</span> <input id="simulationFrom" type="number" min="1" value="1" required></label>
+          <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="simulationLength" type="number" min="0" value="0" required></label>
+          <label><span data-i18n="recommendationsSeriesFreq">Series count</span> ≥ <input id="simulationFrequency" type="number" min="1" value="1" required></label>
           <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="simulationMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
           <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="simulationMinScore" type="number" min="0" max="100" value="0"></label>
           <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="simulationMinQ" type="number" min="0" max="100" value="0"></label>
@@ -174,6 +177,9 @@
       <h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2>
       <p class="muted tool-hint" data-i18n="recommendationsHint">Find sentences for new cards. Limit unknown words per sentence and filter by score and text quality.</p>
       <div class="recommendations-filters">
+        <label><span data-i18n="preparationStart">Start episode</span> <input id="recommendationsFrom" type="number" min="1" value="1" required></label>
+        <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="recommendationsLength" type="number" min="0" value="0" required></label>
+        <label><span data-i18n="recommendationsSeriesFreq">Series count</span> ≥ <input id="recommendationsFrequency" type="number" min="1" value="1" required></label>
         <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="recommendationsMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
         <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="recommendationsMinScore" type="number" min="0" max="100" value="0"></label>
         <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="recommendationsMinQ" type="number" min="0" max="100" value="0"></label>

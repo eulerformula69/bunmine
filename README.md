@@ -9,6 +9,9 @@ A local video player and media library for Japanese sentence mining. Bunmine fin
 - FFmpeg and FFprobe on `PATH`
 - Anki with AnkiConnect for card updates
 
+Run `ffmpeg -version` and `ffprobe -version` in the terminal you use to start Bunmine.
+If either command fails, add the directory with both executables to `PATH`, reopen the terminal and repeat the checks.
+
 ## Setup
 
 1. Install the dependencies:
@@ -41,6 +44,16 @@ A local video player and media library for Japanese sentence mining. Bunmine fin
 For another device on the same local network, replace `127.0.0.1` with the server computer's LAN IPv4 address. Allow Python through Windows Firewall on private networks if prompted. The server accepts connections on all network interfaces. Use a trusted network because the app has no login.
 
 On Linux or macOS, use `python3` instead of `py`. The npm test commands select Python for the current platform.
+
+## Vocabulary and export
+
+Open **Settings > Anki Integration** with Anki running. Select a note type and choose a field for each export value. You can still type a name or leave a field blank for automatic matching. Selecting a note type only changes the suggestions. Bunmine checks the fields on the actual note during export.
+
+After you mark a new word as known in Player or Tools, click **Undo** within ten seconds to remove that addition. An existing entry has no undo action. The button applies to this insertion only and requires the same server session.
+
+To save a scene without leaving the library, open **Tools > Recommendations**, set the first episode and the number of episodes, then click **Save candidate**. Review the saved scene in Player. See [recommendations](docs/mining-recommendations.md) for the optional frequency dictionary.
+
+See [backup and recovery](docs/backup.md) before moving Bunmine. Browser study plans require a separate export.
 
 ## Optional settings
 
@@ -104,6 +117,11 @@ After significant changes, verify the core workflows in a running browser sessio
 
 ## Documentation
 
+- [Roadmap](NEXT.md)
+- [Backup and recovery](docs/backup.md)
+- [Study plans and Anki Reposition](docs/vocabulary-preparation.md)
+- [Mining recommendations](docs/mining-recommendations.md)
+- [Performance measurements](docs/performance-profile.md)
 - [Subtitle pipeline](docs/subtitle-pipeline.md)
 - [Backend architecture](docs/backend-architecture.md)
 - [Deferred mining workflow](docs/mining-candidates.md)

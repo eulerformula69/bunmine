@@ -1,3 +1,4 @@
+import { miningScope } from "./mining-scope.js";
 import { getApiErrorMessage } from "../core/api.js";
 import { pollLibraryJob } from "./job-polling.js";
 import { libraryStartJob } from "./library-api.js";
@@ -15,6 +16,7 @@ export function bindVocabularySimulation() {
     const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const runButton = byId<HTMLButtonElement>("simulationRun");
     if (!runButton) return;
+    const scope = miningScope("simulation");
     const status = byId("simulationStatus"), output = byId("simulationOutput");
     const deckButton = byId<HTMLButtonElement>("simulationModeDeck");
     const miningButton = byId<HTMLButtonElement>("simulationModeMining");
@@ -58,10 +60,15 @@ export function bindVocabularySimulation() {
         resetOutput();
     }
     document.addEventListener("vocabulary-synced", invalidate);
+    document.addEventListener("mining-saved", invalidate);
     document.addEventListener("library-known-basic-added", invalidate);
     deckButton.addEventListener("click", () => mode !== "deck" && setMode("deck"));
     miningButton.addEventListener("click", () => mode !== "mining" && setMode("mining"));
     byId<HTMLButtonElement>("recommendationsSimulate").addEventListener("click", () => {
+        const source = miningScope("recommendations");
+        scope.from.value = source.from.value;
+        scope.length.value = source.length.value;
+        scope.frequency.value = source.frequency.value;
         maxUnknown.value = byId<HTMLSelectElement>("recommendationsMaxUnknown").value;
         minScore.value = byId<HTMLInputElement>("recommendationsMinScore").value;
         minQ.value = byId<HTMLInputElement>("recommendationsMinQ").value;
@@ -86,6 +93,7 @@ export function bindVocabularySimulation() {
             active = undefined;
             runButton.disabled = false;
             preparation = undefined;
+            scope.reset();
             seriesId = id;
             renderSelection();
             resetOutput();
@@ -96,7 +104,7 @@ export function bindVocabularySimulation() {
         renderSelection();
     });
 
-    for (const element of [count, minScore, minQ, maxUnknown]) {
+    for (const element of [count, minScore, minQ, maxUnknown, scope.from, scope.length, scope.frequency]) {
         element.addEventListener("input", invalidate);
     }
     runButton.addEventListener("click", async () => {
@@ -106,6 +114,8 @@ export function bindVocabularySimulation() {
             status.textContent = lt("simulationNoSelection");
             return;
         }
+        const range = mode === "mining" ? scope.selection() : null;
+        if (mode === "mining" && !range) return;
         if (mode === "mining" && (![count, minScore, minQ].every(input => input.reportValidity()))) return;
         const controller = new AbortController();
         active = controller;
@@ -123,8 +133,14 @@ export function bindVocabularySimulation() {
                 const started = await libraryStartJob(
                     `/library/series/${encodeURIComponent(series.id)}/mining-simulation`,
                     {method: "POST", headers: {"Content-Type": "application/json"},
-                        body: JSON.stringify({count: Number(count.value), maxUnknown: Number(maxUnknown.value),
-                            minScore: Number(minScore.value), minQ: Number(minQ.value)}),
+                        body: JSON.stringify({
+                            episodeIds: range?.episodeIds,
+                            minFrequency: range && range.minFrequency > 1 ? range.minFrequency : undefined,
+                            count: Number(count.value),
+                            maxUnknown: Number(maxUnknown.value),
+                            minScore: Number(minScore.value),
+                            minQ: Number(minQ.value),
+                        }),
                         signal: controller.signal},
                 );
                 const job = started.data.job as LibraryJobData["job"];

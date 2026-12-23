@@ -22,7 +22,8 @@ from backend.services.mining_recommendation_scoring import (
 )
 from backend.services.mining_sentence_quality import (
     _cached_quality, _clean_jp_length, _cue_looks_incomplete, _load_quality_cache_bundle,
-    _save_quality_cache_bundle, cached_merged_units, evaluate_sentence_quality as evaluate_sentence_quality,
+    _save_quality_cache_bundle, cached_merged_units, sound_label_ranges,
+    evaluate_sentence_quality as evaluate_sentence_quality,
 )
 from backend.services.subtitle_analysis import (
     VocabularyReportError,
@@ -32,10 +33,10 @@ from backend.settings import Settings
 from backend.text_processing import normalize_key
 from backend.services.vocabulary_context import load_context
 
-HEURISTICS_VERSION = "mining-rec-v3"
+HEURISTICS_VERSION = "mining-rec-v4"
 
 PLAYER_MIN_SCORE = 75.0
-PLAYER_MIN_Q = 65.0
+PLAYER_MIN_Q = 75.0
 GENERAL_FREQ_UNKNOWN = 50.0
 
 MAX_MERGE_CUES = 3
@@ -337,9 +338,11 @@ def rank_cues(
     for idx, (cue, single_res) in enumerate(analyzed):
         if single_res["excludedReason"] or single_res["unknown"] == 0 or single_res["unknown"] > max_unknown:
             continue
+        labels = sound_label_ranges(cue["sentence"])
         unknown_occs = [
             occ for occ in single_res["occurrences"]
             if (include_known or occ["status"] == "not_in_anki") and not occ["learned"]
+            and not any(left <= occ["start"] and occ["end"] <= right for left, right in labels)
         ]
         if not unknown_occs:
             continue

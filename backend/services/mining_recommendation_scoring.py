@@ -1,6 +1,7 @@
 """Difficulty and frequency scores for mining recommendations."""
 from __future__ import annotations
 
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -10,8 +11,8 @@ from backend.text_processing import normalize_key
 
 
 WEIGHT_D = 0.30
-WEIGHT_Q = 0.40
-WEIGHT_F_SERIES = 0.15
+WEIGHT_Q = 0.45
+WEIGHT_F_SERIES = 0.10
 WEIGHT_F_GENERAL = 0.15
 
 def target_identity(lemma: str, reading: str = "") -> str:
@@ -69,10 +70,18 @@ def _load_general_frequency(settings: Settings) -> tuple[dict[str, int], dict[st
     candidates = sorted(freq_dir.glob("*.json"))
     if not candidates:
         return {}, None
-    path = candidates[0]
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = candidates[0].read_bytes()
+    except OSError:
+        return {}, None
+    return _frequency_snapshot(candidates[0].stem, raw)
+
+
+@lru_cache(maxsize=1)
+def _frequency_snapshot(stem, raw):
+    try:
+        payload = json.loads(raw)
+    except ValueError:
         return {}, None
     if not isinstance(payload, dict):
         return {}, None
@@ -81,8 +90,10 @@ def _load_general_frequency(settings: Settings) -> tuple[dict[str, int], dict[st
     for key, value in entries.items():
         if isinstance(value, int) and not isinstance(value, bool) and value > 0:
             index[normalize_key(str(key))] = value
+    if not index:
+        return {}, None
     meta = {
-        "name": str(payload.get("name") or path.stem),
+        "name": str(payload.get("name") or stem),
         "version": str(payload.get("version") or "1"),
         "digest": hashlib.sha256(json.dumps(index, sort_keys=True).encode()).hexdigest(),
     }

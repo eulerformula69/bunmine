@@ -35,3 +35,26 @@ await unavailable.addWord("食べた");
 assert.deepEqual(failureEvents, ["toastKnownBasicAddFailed"]);
 
 console.log("Known-basic actions tests passed");
+
+const { JSDOM } = await import("jsdom");
+const dom = new JSDOM("<body></body>");
+globalThis.document = dom.window.document;
+globalThis.window = dom.window;
+const requests = [];
+let refreshed = false;
+const undoable = context.createKnownBasicActions({
+    tokenize: async () => [{ surface: "猫", role: "lexical" }],
+    request: async (path, options) => {
+        requests.push([path, JSON.parse(options.body)]);
+        return { response: { ok: true }, data: { added: true, undoToken: "one" } };
+    },
+    translate: key => key, toast: () => {}, markMature: () => {},
+    clearSelection: () => {}, hideButton: () => {},
+    onUndo: async () => { refreshed = true; },
+});
+await undoable.addWord("猫");
+document.querySelector("button").click();
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(requests[1], ["/known-basic-words/undo", { word: "猫", undoToken: "one" }]);
+assert.ok(refreshed);
+dom.window.close();

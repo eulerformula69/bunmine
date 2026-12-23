@@ -24,7 +24,7 @@ Series relink checks the selected path against the media library root before a r
 Candidate list and candidate creation use separate GET and POST handlers.
 
 Anki synchronization uses `services/anki_word_sync_service.py`. Pure word rules use `services/anki_word_model.py`.
-Anki JSON files use schema version 1. Readers accept legacy files without a version and add the version on the next write.
+Known Basic and Anki highlight settings use JSON schema version 1. The Anki vocabulary snapshot uses SQLite. Readers accept legacy files without a version and add the version on the next write.
 Writes use a temporary file in the same directory, flush its contents, and replace the destination atomically.
 Invalid JSON and unsupported versions cause an error. Writes keep those files unchanged for manual recovery.
 A shared reentrant lock covers complete Anki updates in the single-process desktop server, including network requests.
@@ -70,7 +70,12 @@ Separate expensive source analysis from user-dependent aggregates. Persist morph
 Validate revisions cheaply before starting jobs. Metadata checks are not content verification. Include source selection, episode membership and algorithm versions in revision keys. Check for source changes during analysis before publishing results.
 Render saved aggregates before validation and skip jobs when revisions match. Use atomic disk writes. Manual refresh may bypass aggregates while retaining morphology. Prevent duplicate work and stale responses; browser cancellation alone does not provide server-wide deduplication.
 
-Coverage currently uses JSON files under coverage-cache and browser localStorage, not SQLite aggregate storage. Validation still fetches the full word snapshot; a changed revision transfers all cues. See [Vocabulary coverage](vocabulary-coverage.md) and [UI guidelines](ui-guidelines.md).
+Coverage stores morphology and aggregates in separate server caches. The browser requests a revision and receives aggregate totals when needed. See [Vocabulary coverage](vocabulary-coverage.md).
+
+Full Anki refreshes upsert changed records and delete missing rows in a single transaction. The compact player view omits full note fields. A failed refresh rolls back the transaction. [Backup and recovery](backup.md) lists the data to keep.
+
+AniList searches share a process-wide request interval of two seconds. Temporary network errors, HTTP 429 and selected 5xx responses permit up to two retries. A long Retry-After starts a cooldown so the search can fall back to Kitsu. Other HTTP clients keep their own retry policies. FFmpeg routes expose only safe diagnostic messages and retain the request ID for log lookup.
+
 
 ## Shared subtitle analysis and feature boundaries
 
@@ -88,7 +93,7 @@ Keep the existing TypeScript modules and Flask API; no framework migration is re
 
 Vocabulary preparation is the reference example: `frontend/js/library/vocabulary-preparation-{controller,model,view,api,storage}.ts`. Preserve the existing storage keys and API contracts unless a deliberate migration is planned. Keep Reposition preview, confirmation and server-side revalidation intact. Do not duplicate business rules between Player and Tools or move authoritative lexical decisions into the browser.
 
-Library Recommendations and Preparation share `library/known-basic-selection.ts` for selected vocabulary. It reuses the Player known-basic action and backend Japanese analysis. After a successful save, the `library-known-basic-added` event triggers report refreshes and invalidates the preparation preview. Both backend report revisions already include known-basic vocabulary; morphology caches remain reusable. The user confirmed that tests passed for this change.
+Library Recommendations and Preparation share `library/known-basic-selection.ts` for selected vocabulary. It reuses the Player known-basic action and backend Japanese analysis. After a successful save or undo, the `library-known-basic-added` event triggers report refreshes and invalidates the preparation preview. Both backend report revisions already include known-basic vocabulary; morphology caches remain reusable.
 
 ## Data ownership and change checklist
 

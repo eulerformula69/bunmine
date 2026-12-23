@@ -1,5 +1,9 @@
 import logging
 import urllib.parse
+import time
+from email.utils import parsedate_to_datetime
+from threading import Lock
+from urllib.error import HTTPError, URLError
 from backend.http_client import get_json, post_json
 
 
@@ -85,12 +89,57 @@ query ($search: String!) {
 """
 
 
+_anilist_lock = Lock()
+_next_request = 0.0
+
+
+def _retry_delay(header, fallback):
+    if header:
+        try:
+            return max(0, int(header))
+        except ValueError:
+            try:
+                return max(0, parsedate_to_datetime(header).timestamp() - time.time())
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return fallback
+
+
+def _anilist_request(payload):
+    global _next_request
+    attempt = 0
+    while True:
+        with _anilist_lock:
+            wait = _next_request - time.monotonic()
+            if wait > 8:
+                raise TimeoutError("AniList is cooling down")
+            if wait > 0:
+                time.sleep(wait)
+            _next_request = time.monotonic() + 2
+            delay = 2 ** (attempt + 1)
+            try:
+                return post_json(ANILIST_GRAPHQL_URL, payload, timeout=12, max_bytes=16 * 1024 * 1024)
+            except HTTPError as exc:
+                exc.close()
+                if exc.code not in {429, 500, 502, 503, 504}:
+                    raise
+                delay = _retry_delay((exc.headers or {}).get("Retry-After"), delay)
+                _next_request = max(_next_request, time.monotonic() + delay)
+                if attempt == 2 or delay > 8:
+                    raise
+            except (URLError, TimeoutError, ConnectionError):
+                if attempt == 2:
+                    raise
+                _next_request = time.monotonic() + delay
+        attempt += 1
+
+
 def search_anilist_covers(query: str) -> list[dict]:
     query = str(query or "").strip()
     if not query:
         return []
     payload = {"query": ANILIST_SEARCH_QUERY, "variables": {"search": query}}
-    data = post_json(ANILIST_GRAPHQL_URL, payload, timeout=12, max_bytes=16 * 1024 * 1024)
+    data = _anilist_request(payload)
     if data.get("errors") or not isinstance(data.get("data"), dict):
         raise ValueError("AniList returned an invalid search response")
     media_items = data["data"].get("Page", {}).get("media", [])

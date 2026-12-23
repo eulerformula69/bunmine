@@ -6,7 +6,7 @@ from threading import Lock
 from backend.services.anki_highlight_store import read_analysis_snapshot
 from backend.services.series_names import read_series_names
 from backend.services.subtitle_analysis import cached_cues, coverage_input_revision, coverage_words
-from backend.services.vocabulary_coverage import calculate_coverage
+from backend.services.vocabulary_coverage import analyze_cue, calculate_coverage
 
 _totals = {}
 _lock = Lock()
@@ -29,21 +29,41 @@ class VocabularyContext:
         return cached_cues(self.settings, self.files)
 
     def coverage(self, cues):
-        revision = self.revision
-        result = calculate_coverage(cues, *self.words, ignored_names=self.names)
-        with _lock:
-            if len(_totals) >= 16:
-                _totals.pop(next(iter(_totals)))
-            _totals[revision] = result["total"]
+        result, _ = self._analyze(cues)
         return result
+
+    def _analyze(self, cues):
+        revision = self.revision
+        baseline = []
+        result = calculate_coverage(cues, *self.words, ignored_names=self.names, baseline=baseline)
+        with _lock:
+            if revision not in _totals and len(_totals) >= 3:
+                _totals.pop(next(iter(_totals)))
+            _totals[revision] = result["total"], baseline
+        return result, baseline
 
     def simulate(self, cues, statuses, readings):
         revision = self.revision
         with _lock:
-            before = _totals.get(revision)
-        if before is None:
-            before = self.coverage(cues)["total"]
-        after = calculate_coverage(cues, statuses, readings, ignored_names=self.names)["total"]
+            cached = _totals.get(revision)
+        if cached is None or len(cached[1]) != len(cues):
+            result, baseline = self._analyze(cues)
+            before = result["total"]
+        else:
+            before, baseline = cached
+        changed = {
+            key for old, new in zip(self.words, (statuses, readings), strict=True)
+            for key in old.keys() | new.keys() if old.get(key) != new.get(key)
+        }
+        after = {**before, "bins": before["bins"].copy()}
+        # Eligibility depends only on the subtitle and exclusions, both in the revision.
+        for cue, (keys, known, total) in zip(cues, baseline, strict=True):
+            if not total or keys.isdisjoint(changed):
+                continue
+            updated = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, self.names)
+            after["known"] += updated["known"] - known
+            after["bins"][min(5, total - known)] -= 1
+            after["bins"][min(5, total - updated["known"])] += 1
         return {"ok": True, "before": before, "after": after}
 
 

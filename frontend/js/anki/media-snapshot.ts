@@ -6,6 +6,7 @@ import { t } from "../core/translate.js";
 import { getSubtitleDisplayText } from "../subtitles/display-text.js";
 
 export interface AnkiMediaSnapshot {
+    recommendationId?: string;
     candidateId?: number;
     candidateRevision?: number;
     context?: CandidateContext;

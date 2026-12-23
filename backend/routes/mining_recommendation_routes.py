@@ -12,6 +12,7 @@ from backend.services.mining_recommendations import (
     cached_recommendations_result,
     recommendations_revision,
 )
+from backend.services.recommendation_capture import capture_recommendation
 from backend.services.subtitle_analysis import VocabularyReportError
 from backend.settings import current_settings
 
@@ -128,3 +129,14 @@ def get_episode_mining_recommendations(episode_id):
     except (VocabularyReportError, OSError) as error:
         return error_response(str(error), 409, "RECOMMENDATIONS_SOURCE_UNAVAILABLE")
 
+
+@mining_recommendation_bp.post("/library/series/<int:series_id>/mining-recommendations/save")
+def save_recommendation(series_id):
+    rec = request.get_json(silent=True)
+    if not isinstance(rec, dict):
+        return error_response("Invalid recommendation", 400)
+    try:
+        candidate = capture_recommendation(current_settings(), series_id, rec)
+        return jsonify(ok=True, candidateId=candidate["id"])
+    except (ValueError, VocabularyReportError, OSError):
+        return error_response("Check the video and refresh recommendations.", 409, "SCENE_UNAVAILABLE")

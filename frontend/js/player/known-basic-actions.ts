@@ -1,3 +1,4 @@
+import { showActionToast } from "../core/notifications.js";
 import type { LexicalUnit } from "../japanese/lexical-unit.js";
 import { TranslationKey } from "../core/i18n.js";
 import { logger } from "../core/logger.js";
@@ -8,6 +9,7 @@ export interface KnownBasicActionsOptions {
     request: (path: string, options: RequestInit) => Promise<{ response: Response; data: ApiPayload }>;
     translate: (key: TranslationKey, params?: Record<string, unknown>) => string;
     toast: (message: string, kind?: string, duration?: number) => void;
+    onUndo: () => Promise<void>;
     markMature: (word: string) => void;
     hideButton: () => void;
     clearSelection: () => void;
@@ -71,7 +73,30 @@ export function createKnownBasicActions(options: KnownBasicActionsOptions) {
                 const label = originalWord && originalWord !== cleanWord
                     ? `${originalWord} → ${cleanWord}`
                     : cleanWord;
-                options.toast(`Added to known-basic: ${label}`, "success", 3000);
+                const message = options.translate("knownAdded", { word: label });
+                if (!data.undoToken) {
+                    options.toast(message, "success", 3000);
+                    return;
+                }
+                const undo = async () => {
+                    try {
+                        const result = await options.request("/known-basic-words/undo", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ word: cleanWord, undoToken: data.undoToken }),
+                        });
+                        if (!result.response.ok || result.data.error) throw new Error("Undo failed");
+                        if (result.data.removed === false && result.data.known) {
+                            options.toast(options.translate("knownUndoExpired"), "error", 5000);
+                            return;
+                        }
+                        await options.onUndo();
+                    } catch {
+                        showActionToast(options.translate("knownUndoError"), actions, "error", 10000);
+                    }
+                };
+                const actions = [{ label: options.translate("knownUndo"), onClick: undo }];
+                showActionToast(message, actions, "success", 10000);
             } else {
                 options.toast(options.translate("toastKnownBasicAlreadyExists", { word: cleanWord }), "info", 3000);
             }

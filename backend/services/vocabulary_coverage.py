@@ -70,12 +70,12 @@ def _occurrence_key(unit, readings):
     return key
 
 
-def analyze_cue(sentence, units, statuses, readings, ignored_names=()):
+def analyze_cue(sentence, units, statuses, readings, ignored_names=(), *, dependencies=None):
     if not JAPANESE.search(unicodedata.normalize("NFKC", sentence)):
         return {"excludedReason": "noJapaneseText", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
     if not _complete(sentence, units):
         return {"excludedReason": "incompleteAnalysis", "occurrences": [], "known": 0, "total": 0, "unknown": 0}
-    matched = match_units(units, statuses, readings)
+    matched = match_units(units, statuses, readings, dependencies=dependencies)
     learned = set(matched["learned"])
     status_by_index = {}
     for match in matched["coverage"]:
@@ -111,11 +111,14 @@ def analyze_cue(sentence, units, statuses, readings, ignored_names=()):
     }
 
 
-def calculate_coverage(cues, statuses, readings, ignored_names=()):
+def calculate_coverage(cues, statuses, readings, ignored_names=(), *, baseline=None):
     total, episodes, unique = _totals(), {}, {}
     for cue in cues:
         episode = episodes.setdefault(cue["episodeId"], {**_totals(), "title": cue["episode"]})
-        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, ignored_names)
+        keys = set() if baseline is not None else None
+        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, ignored_names, dependencies=keys)
+        if baseline is not None:
+            baseline.append((keys, result["known"], result["total"]))
         reason = result["excludedReason"]
         if reason:
             for target in (episode, total):

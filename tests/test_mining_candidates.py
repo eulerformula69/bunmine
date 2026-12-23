@@ -187,3 +187,13 @@ def test_concurrent_claim_has_one_winner(setup):
     assert sum(result is not None for result in results) == 1
     with get_db(settings.library_db_path) as conn:
         assert conn.execute('SELECT COUNT(*) FROM mining_acquire').fetchone()[0] == 1
+
+
+def test_recommendation_retry_after_lost_response_and_review(setup):
+    settings, snapshot = setup
+    snapshot["recommendationId"] = "scene"
+    first = capture_candidate(settings, snapshot)
+    assert capture_candidate(settings, snapshot)["id"] == first["id"]
+    repository.change_candidate(settings.library_db_path, first["id"], "reject")
+    assert capture_candidate(settings, snapshot)["id"] == first["id"]
+    assert not repository.list_candidates(settings.library_db_path)

@@ -30,13 +30,6 @@ def safe_media_name(raw_name: str) -> str:
     return name
 
 
-def safe_cache_key(raw_key: str) -> str:
-    key = "".join(ch for ch in str(raw_key or "") if ch.isalnum() or ch in ("-", "_"))
-    if not key:
-        raise ValueError("Некорректный cache key")
-    return key
-
-
 def normalize_text(value: str) -> str:
     return " ".join((value or "").strip().split())
 

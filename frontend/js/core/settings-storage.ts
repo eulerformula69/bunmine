@@ -18,6 +18,7 @@ export interface PlayerSettings {
     audioVol?: string;
     playerVolume?: string;
     ankiUrl?: string;
+    ankiNoteType?: string;
     deckName?: string;
     screenshotMode?: string;
 	globalSubDelay?: string;
@@ -80,6 +81,7 @@ export function collectSettings(): PlayerSettings {
         audioVol: getSettingsInput("audioVol").value,
         playerVolume: getSettingsInput("volume")?.value,
         ankiUrl: getSettingsInput("ankiUrl").value,
+        ankiNoteType: getSettingsInput("ankiNoteType")?.value || "",
         deckName: getSettingsInput("deckName").value,
         screenshotMode: getSettingsSelect("screenshotMode").value,
 		globalSubDelay: getSettingsInput("globalSubDelay").value,

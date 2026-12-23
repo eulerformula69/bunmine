@@ -3,6 +3,7 @@ import logging
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory
 
+from backend.ffmpeg_service import FFmpegError
 from backend.api_response import exception_response, error_response, ok_response
 from backend.services.dedupe_service import clean_srt_text_file
 from backend.services.media_export_service import (
@@ -26,6 +27,8 @@ def _settings() -> Settings:
 
 
 def _json_error(err: Exception, status: int = 500, code: str = "MEDIA_ERROR"):
+    if isinstance(err, FFmpegError):
+        return exception_response(err, status, code, public_message=str(err))
     return exception_response(err, status if status != 500 else None, code)
 
 

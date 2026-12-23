@@ -82,3 +82,26 @@ def test_word_audio_route(tmp_path, monkeypatch):
 
     monkeypatch.setattr('backend.routes.media_routes.create_word_audio', fail)
     assert client.post('/word-audio', json={"text": "猫"}).status_code == 500
+
+
+def test_export_routes_show_safe_ffmpeg_diagnostics(tmp_path, monkeypatch):
+    import subprocess
+    from backend.ffmpeg_service import run_subprocess
+
+    client, _ = make_client(tmp_path)
+
+    def fail(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, ["ffmpeg"], stderr="private/path matches no streams")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    for path, action in [
+        ("/screenshot", "create_screenshot"),
+        ("/animated-webp", "create_animated_webp"),
+        ("/audio-to-anki", "create_audio_clip"),
+    ]:
+        monkeypatch.setattr("backend.routes.media_routes." + action, lambda *_: run_subprocess(["ffmpeg"]))
+        response = client.post(path, json={})
+        assert response.status_code == 500
+        assert "Selected audio track" in response.json["error"]["message"]
+        assert "private/path" not in response.text
+        assert response.headers["X-Request-ID"] == response.json["error"]["requestId"]

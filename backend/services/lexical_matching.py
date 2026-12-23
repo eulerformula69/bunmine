@@ -24,13 +24,16 @@ def _equivalent_priority(match):
     return -STATUS_RANK.get(match["status"], 0), _priority(match)
 
 
-def match_units(units, statuses, readings=None):
+def match_units(units, statuses, readings=None, *, dependencies=None):
     matches = []
     for span in build_spans(units):
         forms = span.pop("forms")
         equivalents = span.pop("equivalentKeys", [])
         equivalent = None
         for form in forms:
+            if dependencies is not None:
+                # Missing forms also matter when a simulation adds a new word.
+                dependencies.add(form["key"])
             status = statuses.get(form["key"])
             if readings and (span["basis"] == "word" or form["key"] in equivalents):
                 status = resolve_status(units[span["first"]], form["key"], statuses, readings)

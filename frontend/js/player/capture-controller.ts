@@ -10,13 +10,14 @@ export function createCandidateCaptureController(options: {
     saved(): Promise<void>;
 }) {
     let saving = false;
-    return async function captureCandidate(word: string, subtitleIndex: number, range?: { start: number; end: number }): Promise<boolean> {
+    return async function captureCandidate(word: string, subtitleIndex: number, range?: { start: number; end: number }, recommendationId?: string): Promise<boolean> {
         if (saving) return false;
         if (!word.trim() || subtitleIndex < 0) throw new Error(t("candidateSelectWord"));
         saving = true;
         try {
             const snapshot = options.buildSnapshot(subtitleIndex, range);
             snapshot.selectedWord = word.trim();
+            if (recommendationId) snapshot.recommendationId = recommendationId;
             await options.save(snapshot);
             await options.saved();
             return true;

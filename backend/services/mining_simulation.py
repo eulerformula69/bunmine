@@ -49,12 +49,19 @@ def simulate_mining(settings, series_id, payload):
         raise VocabularyReportError("Invalid unknown word limit")
     if any(type(v) not in (int, float) or not 0 <= v <= 100 for v in (min_score, min_q)):
         raise VocabularyReportError("Invalid score filters")
-    recommendations = collect_recommendations(settings, series_id, mode="tools")
-    _, eligible_ids, files = _recommendation_sources(settings, series_id)
+    frequency = payload.get("minFrequency", 1)
+    if type(frequency) is not int or frequency < 1:
+        raise VocabularyReportError("Invalid frequency")
+    ids = payload.get("episodeIds")
+    if ids is not None and (not isinstance(ids, list) or not ids or any(type(i) is not int or i < 1 for i in ids)):
+        raise VocabularyReportError("Invalid episode selection")
+    recommendations = collect_recommendations(settings, series_id, mode="tools", episode_ids=ids)
+    _, eligible_ids, files = _recommendation_sources(settings, series_id, ids)
     context = load_context(settings, series_id, eligible_ids, files)
     cues = list(context.cues())
     eligible = [r for r in recommendations["recommendations"]
-                if r["unknownCount"] <= max_unknown and r["score"] >= min_score and r["Q"] >= min_q]
+                if r.get("seriesCount", 1) >= frequency and r["unknownCount"] <= max_unknown
+                and r["score"] >= min_score and r["Q"] >= min_q]
     chosen = []
     seen = set()
     for recommendation in eligible:
@@ -68,7 +75,7 @@ def simulate_mining(settings, series_id, payload):
     statuses, readings = deepcopy(context.words)
     applied = apply_mined_words(cues, statuses, readings, chosen)
     result = context.simulate(cues, statuses, readings)
-    if recommendations["revision"] != recommendations_revision(settings, series_id)["revision"]:
+    if recommendations["revision"] != recommendations_revision(settings, series_id, ids)["revision"]:
         raise VocabularyReportError("Recommendations are stale; refresh before simulation")
     return {**result,
             "selectedCount": len(chosen), "appliedCount": applied,

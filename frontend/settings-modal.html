@@ -156,19 +156,25 @@
         <label data-i18n="deckName">Deck Name:</label>
         <input type="text" id="deckName" value="Mining Deck">
 
+        <label for="ankiNoteType" data-i18n="ankiNoteType">Note type</label>
+        <input type="text" id="ankiNoteType" list="ankiNoteTypes" autocomplete="off">
+        <datalist id="ankiNoteTypes"></datalist>
+        <datalist id="ankiExportFields"></datalist>
+        <p hidden id="ankiFieldsUnavailable" class="settings-help-text" data-i18n="ankiFieldsUnavailable">Anki fields unavailable. Enter field names manually.</p>
+
         <label data-i18n="sentenceField">Sentence Field:</label>
-        <input type="text" id="sentenceField" value="Sentence">
+        <input type="text" id="sentenceField" list="ankiExportFields" value="Sentence">
 
 		<label data-i18n="sentenceFuriganaField">Sentence Furigana Field:</label>
-		<input type="text" id="sentenceFuriganaField" value="SentenceReading">
+		<input type="text" id="sentenceFuriganaField" list="ankiExportFields" value="SentenceReading">
 
         <label data-i18n="pictureField">Picture Field:</label>
-        <input type="text" id="pictureField" value="Picture">
+        <input type="text" id="pictureField" list="ankiExportFields" value="Picture">
 
         <label data-i18n="audioField">Audio Field:</label>
-        <input type="text" id="audioField" value="SentenceAudio">
+        <input type="text" id="audioField" list="ankiExportFields" value="SentenceAudio">
         <label for="wordAudioField" data-i18n="wordAudioField">Word Audio Field:</label>
-        <input type="text" id="wordAudioField" value="" placeholder="WordAudio">
+        <input type="text" id="wordAudioField" list="ankiExportFields" value="" placeholder="WordAudio">
         <p class="settings-help-text" data-i18n="ankiFieldFallbackHelp">Leave a field name empty to use a common name from the card.</p>
 
 		<!-- тут сделать нормальный ввод для колоды подсветки и полей -->
@@ -211,6 +217,11 @@
           <label for="miningHintsEnabled" data-i18n="miningHintsEnabled">Show mining recommendation hints in player</label>
           <input type="checkbox" id="miningHintsEnabled">
         </div>
+        <button type="button" id="exportPlans" data-i18n="exportPlans">Export study plans</button>
+        <button type="button" id="importPlans" data-i18n="importPlans">Import study plans</button>
+        <input hidden type="file" id="plansFile" accept=".json">
+        <p hidden role="status" id="plansImported" data-i18n="plansImported"></p>
+        <p hidden role="alert" id="plansError" data-i18n="plansError"></p>
       </div>
 
       <div class="settings-footer">
