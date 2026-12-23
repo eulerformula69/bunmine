@@ -30,3 +30,12 @@ console.log("Library presentation tests passed");
 const ignored = {id: 11, isIgnored: true, hasVideo: true, currentTimeSeconds: 30};
 assert.equal(presentation.primaryAction(base, [ignored, {id: 12, hasVideo: true}]).episodeId, 12);
 assert.equal(presentation.linkStatus([ignored, {hasVideo: true, hasSubtitle: true}]), 'linked');
+
+const titles = await import("../dist/esm/library/series-titles.js");
+const localized = { ...base, nativeTitle: "日本語", englishTitle: "Japanese" };
+titles.setTitleLanguage("ja");
+assert.equal(titles.displayTitle(localized), "日本語");
+assert.equal(titles.displayTitle(base), "Beta");
+for (const query of ["日本", "japanese", "Beta"]) {
+    assert.deepEqual(presentation.filterAndSort([localized], { filter: "all", sort: "title", query }), [localized]);
+}

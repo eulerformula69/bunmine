@@ -29,11 +29,11 @@ def test_failed_migration_rolls_back_schema_and_version(tmp_path, monkeypatch):
     def failing(conn):
         conn.execute("CREATE TABLE should_rollback(id INTEGER)")
         raise RuntimeError("migration failed")
-    monkeypatch.setattr(runner, "MIGRATIONS", [(7, "failure", failing)])
+    monkeypatch.setattr(runner, "MIGRATIONS", [(8, "failure", failing)])
     with pytest.raises(RuntimeError, match="migration failed"):
         init_library_db(path)
     with get_db(path) as conn:
-        assert conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0] == "6"
+        assert conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0] == "7"
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='should_rollback'").fetchone()
 
 

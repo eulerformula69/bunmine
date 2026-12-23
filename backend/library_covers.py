@@ -136,6 +136,7 @@ def save_series_cover(
     cover_url: str,
     allowed_hosts: frozenset[str],
     max_bytes: int,
+    titles: tuple = (None, None, None),
 ) -> dict:
     cover_path = download_cover_file(
         covers_dir,
@@ -177,8 +178,9 @@ def save_series_cover(
             cover_file_id = int(cur.lastrowid)
 
         conn.execute(
-            "UPDATE series SET cover_file_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (cover_file_id, series_id),
+            """UPDATE series SET cover_file_id = ?, native_title = ?, english_title = ?, romaji_title = ?,
+               updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+            (cover_file_id, *titles, series_id),
         )
 
     return {"found": True, "coverFileId": cover_file_id, "coverPath": str(cover_path)}

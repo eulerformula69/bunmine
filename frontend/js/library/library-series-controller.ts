@@ -1,3 +1,4 @@
+import { displayTitle } from "./series-titles.js";
 import { coverImage } from "../core/elements.js";
 import { safeWebUrl } from "../core/safe-url.js";
 import { lt } from "./library-i18n.js";
@@ -51,7 +52,7 @@ export function createSeriesController(handlers: SeriesControllerHandlers) {
         titleIcon.alt = linkStatusTitle(series.linkStatus);
         titleIcon.title = linkStatusTitle(series.linkStatus);
         const titleText = document.createElement("span");
-        titleText.textContent = series.title;
+        titleText.textContent = displayTitle(series);
         seriesTitle.append(titleIcon, titleText);
         seriesStatus.textContent = statusLabel(status);
         seriesStats.textContent = lt("detailProgress", { watched: series.completedEpisodes, total: series.episodesCount || 0 });

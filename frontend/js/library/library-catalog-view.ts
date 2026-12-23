@@ -1,3 +1,4 @@
+import { displayTitle } from "./series-titles.js";
 import { el } from "../core/elements.js";
 import { TranslationKey } from "../core/i18n.js";
 import { lt } from "./library-i18n.js";
@@ -49,7 +50,7 @@ export function renderFilters() {
 export function renderCatalogView(renderSeriesCard: (item: LibrarySeriesView) => HTMLElement) {
     const visible = LibraryPresentation.filterAndSort([...librarySeriesState.value], filterState);
     seriesGrid.replaceChildren(...visible.map((item, index) => {
-        const card = renderSeriesCard(item);
+        const card = renderSeriesCard({ ...item, title: displayTitle(item) });
         if (filterState.sort !== "fixed" || visible.length < 2) return card;
         const controls = el("div", "series-order-controls");
         for (const [step, arrow, key] of [[-1, "↑", "moveSeriesEarlier"], [1, "↓", "moveSeriesLater"]] as const) {

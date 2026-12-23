@@ -1,3 +1,5 @@
+import { titleLanguage, setTitleLanguage } from "./series-titles.js";
+import { apiJson } from "../core/api.js";
 import { bindSettingsModal } from "../core/settings-modal.js";
 import { initializeSettings } from "../core/settings.js";
 import { refreshHighlightSettings } from "../core/highlight-refresh.js";
@@ -53,6 +55,23 @@ libraryFilters.addEventListener("click", (event) => {
 librarySortSelect.addEventListener("change", () => {
     setLibrarySort(librarySortSelect.value as LibrarySeriesSort);
 });
+
+const titleSelect = document.querySelector<HTMLSelectElement>("#seriesTitleLanguage");
+if (titleSelect) {
+    titleSelect.value = titleLanguage();
+    titleSelect.addEventListener("change", async () => {
+        setTitleLanguage(titleSelect.value);
+        renderCatalog();
+        if (titleSelect.value === "original") return;
+        try {
+            const { response, data } = await apiJson("/library/titles/refresh", { method: "POST" });
+            if (data.updated) await loadLibrarySeries();
+            if (!response.ok || data.failed) showError(lt("titlesLoadFailed"));
+        } catch {
+            showError(lt("titlesLoadFailed"));
+        }
+    });
+}
 
 const toolNavigation = document.querySelector<HTMLElement>(".tools-navigation");
 let selectedTool = "coverage";

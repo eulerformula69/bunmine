@@ -42,7 +42,10 @@ export function createLibraryCoverController(options: LibraryCoverControllerOpti
 
             return item;
         },
-        payload: result => ({source: result.source, externalId: result.externalId, coverUrl: result.coverUrl}),
+        payload: result => ({
+            source: result.source, externalId: result.externalId, coverUrl: result.coverUrl,
+            nativeTitle: result.nativeTitle, englishTitle: result.englishTitle, romajiTitle: result.title,
+        }),
         saved: () => options.reload(), closeBeforeSaved: true, searchOnOpen: true,
         empty: "noResultsFound", searching: "searching", searchError: "coverSearchFailed", saveError: "couldNotSaveCover"
     });

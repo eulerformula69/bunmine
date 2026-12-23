@@ -5,6 +5,7 @@ from backend.api_response import exception_response
 from flask import Blueprint, jsonify, request, send_from_directory
 
 from backend.library_covers import get_series_cover_file, resolve_cover_file_path, save_series_cover
+from backend.library_titles import fill_missing_titles
 from backend.library_cover_search import search_covers
 from backend.repositories.library_repository import get_library_series_detail
 from backend.settings import current_settings
@@ -50,6 +51,10 @@ def library_series_cover_select(series_id):
             cover_url=cover_url,
             allowed_hosts=settings.cover_allowed_hosts,
             max_bytes=settings.cover_max_bytes,
+            titles=tuple(
+                value.strip()[:512] if isinstance(value, str) and value.strip() else None
+                for value in (data.get("nativeTitle"), data.get("englishTitle"), data.get("romajiTitle"))
+            ),
         )
     except Exception as err:
         return exception_response(err)
@@ -70,3 +75,8 @@ def library_series_cover(series_id):
         return jsonify({"error": "Cover file is missing"}), 404
 
     return send_from_directory(str(cover_path.parent), cover_path.name, as_attachment=False)
+
+
+@library_cover_bp.post("/library/titles/refresh")
+def refresh_titles():
+    return jsonify(fill_missing_titles(current_settings().library_db_path))

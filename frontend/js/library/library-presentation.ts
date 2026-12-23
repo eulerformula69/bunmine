@@ -1,3 +1,4 @@
+import { displayTitle } from "./series-titles.js";
 import { TranslationKey } from "../core/i18n.js";
 import { formatTime, formatBytes, escapeHtml } from "../core/formatters.js";
 import { LibraryEpisodeView,LibraryFilterState,LibraryPrimaryAction,LibrarySeriesFilter,LibrarySeriesStatus,LibrarySeriesView } from "./library-types.js";
@@ -43,7 +44,8 @@ export const LibraryPresentation = {
     filterAndSort(series: LibrarySeriesView[], state: LibraryFilterState): LibrarySeriesView[] {
         const query = state.query.trim().toLocaleLowerCase();
         const result = series.filter((item) => (
-            this.matchesFilter(item, state.filter) && (!query || String(item.title || "").toLocaleLowerCase().includes(query))
+            this.matchesFilter(item, state.filter) && (!query || [item.title, item.nativeTitle, item.englishTitle, item.romajiTitle]
+                .some(title => title?.toLocaleLowerCase().includes(query)))
         ));
         if (state.sort === "fixed") {
             const positions = new Map(state.fixedOrder?.map((id, index) => [id, index]));
@@ -53,13 +55,13 @@ export const LibraryPresentation = {
             ));
         }
         return result.sort((left, right) => {
-            if (state.sort === "title") return String(left.title).localeCompare(String(right.title));
+            if (state.sort === "title") return displayTitle(left).localeCompare(displayTitle(right));
             if (state.sort === "progress") {
                 const ratio = (item: LibrarySeriesView) => Number(item.completedEpisodes || 0) / Math.max(1, Number(item.episodesCount || 0));
-                return ratio(right) - ratio(left) || String(left.title).localeCompare(String(right.title));
+                return ratio(right) - ratio(left) || displayTitle(left).localeCompare(displayTitle(right));
             }
             const field = state.sort === "recently-added" ? "createdAt" : "lastWatchedAt";
-            return String(right[field] || "").localeCompare(String(left[field] || "")) || String(left.title).localeCompare(String(right.title));
+            return String(right[field] || "").localeCompare(String(left[field] || "")) || displayTitle(left).localeCompare(displayTitle(right));
         });
     },
     formatTime: (seconds: unknown): string => formatTime(seconds, "duration"),

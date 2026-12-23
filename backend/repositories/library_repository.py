@@ -154,6 +154,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
             SELECT
                 s.id,
                 s.title,
+                s.native_title, s.english_title, s.romaji_title,
                 s.cover_file_id,
                 COALESCE(ses.episodes_count, 0) AS episodes_count,
                 COALESCE(ses.episodes_with_video, 0) AS episodes_with_video,
@@ -182,6 +183,9 @@ def get_library_series_list(db_path: Path) -> list[dict]:
                 {
                     "id": row["id"],
                     "title": row["title"],
+                    "nativeTitle": row["native_title"],
+                    "englishTitle": row["english_title"],
+                    "romajiTitle": row["romaji_title"],
                     "coverUrl": f"/library/cover/{row['id']}" if row["cover_file_id"] else None,
                     "episodesCount": episodes_count,
                     "episodesWithVideo": episodes_with_video,
@@ -203,7 +207,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
 def get_library_series_detail(db_path: Path, series_id: int) -> dict:
     """Get detailed information about a specific series."""
     with get_db(db_path) as conn:
-        series_row = conn.execute("SELECT id, title, cover_file_id FROM series WHERE id = ?", (series_id,)).fetchone()
+        series_row = conn.execute("SELECT id, title, native_title, english_title, romaji_title, cover_file_id FROM series WHERE id = ?", (series_id,)).fetchone()
         if not series_row:
             return {"found": False, "series": None, "episodes": []}
 
@@ -304,6 +308,9 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
         series = {
             "id": series_row["id"],
             "title": series_row["title"],
+            "nativeTitle": series_row["native_title"],
+            "englishTitle": series_row["english_title"],
+            "romajiTitle": series_row["romaji_title"],
             "coverUrl": f"/library/cover/{series_row['id']}" if series_row["cover_file_id"] else None,
             "episodesCount": episodes_count,
             "episodesWithVideo": episodes_with_video,
