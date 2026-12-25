@@ -32,10 +32,19 @@ select:hover {
 }
 
 #videoContainer {
+  display: grid;
+  /* Keep the same video frame when the bottom controls fade out. */
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   width: 100%;
   height: 100%;
   cursor: pointer;
+}
+
+.player-stage {
+  position: relative;
+  overflow: hidden;
 }
 
 #videoContainer.cursor-idle,
@@ -44,7 +53,8 @@ select:hover {
   cursor: none;
 }
 
-video {
+.player-stage video {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -119,10 +129,6 @@ video {
   bottom: 4%;
   display: flex;
   flex-direction: column-reverse;
-}
-
-#videoContainer.controls-visible .subtitle-overlay-region-bottom {
-  bottom: max(4%, var(--player-controls-height, 120px));
 }
 
 .subtitle-overlay-region-top {
@@ -241,13 +247,9 @@ body.subtitles-hidden #comprehensionLevelBadge {
   --control-border: rgba(255, 255, 255, 0.14);
   --control-text: rgba(255, 255, 255, 0.88);
 
-  position: absolute;
   z-index: 6;
-  bottom: 0;
-  left: 0;
   width: 100%;
   padding: 8px 12px;
-  background: linear-gradient(transparent, rgba(0,0,0,0.8));
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

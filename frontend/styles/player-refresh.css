@@ -8,11 +8,11 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
   --control-surface-hover: rgba(51, 38, 68, .98);
   --control-border: rgba(185, 164, 214, .18);
   --control-text: #f2f2f8;
-  padding: 48px clamp(12px,2vw,28px) 16px;
+  padding: 8px clamp(12px,2vw,28px) 12px;
   gap: 12px;
-  background: linear-gradient(transparent, rgba(12,8,18,.83) 45%, rgba(12,8,18,.98));
+  background: var(--bm-bg);
 }
-.controls-main-row { gap: 12px; }
+.controls-main-row { flex-wrap: wrap; gap: 12px; }
 .control-cluster { gap: 9px; min-width: 0; }
 #controls button, #controls select {
   border-radius: 10px;
@@ -75,8 +75,7 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 .add-known-basic-btn, .copy-for-yomitan-btn { background: var(--bm-surface-selected); border-color: var(--bm-accent); color: #eeebff; border-radius: 10px; }
 .add-known-basic-btn:hover, .copy-for-yomitan-btn:hover { background: var(--bm-surface-selected-hover); }
 @media (max-width: 950px) {
-  #controls { --control-height: 36px; padding: 30px 12px 12px; }
-  .controls-main-row { flex-wrap: wrap; }
+  #controls { --control-height: 36px; padding: 8px 12px 10px; }
   .player-action-controls { margin-left: auto; }
   #sidebar { width: 310px; }
 }

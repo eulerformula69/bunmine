@@ -3,6 +3,12 @@ import { installDom } from "./dom-environment.mjs";
 const dom = installDom();
 const overlay = document.getElementById("subtitleOverlay");
 const badge = document.getElementById("comprehensionLevelBadge");
+// The control dock must not share the video surface with any subtitle renderer.
+const stage = overlay.closest(".player-stage");
+assert.ok(stage);
+assert.equal(stage.querySelector("video")?.id, "video");
+assert.equal(stage.querySelector("canvas")?.id, "vobSub");
+assert.equal(stage.nextElementSibling?.id, "controls");
 const {renderSubtitleOverlay} = await import("../dist/esm/subtitles/subtitles.js");
 const {removeSubtitleAnnotations} = await import("../dist/esm/subtitles/display-text.js");
 const cues = [

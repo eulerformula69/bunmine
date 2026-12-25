@@ -52,6 +52,7 @@
 </div>
 
   <div id="videoContainer">
+    <div class="player-stage">
     <video id="video" preload="auto"></video>
     <canvas id="vobSub" hidden></canvas>
 
@@ -62,6 +63,11 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.8c0-.6.6-.9 1.1-.6l7 5.2c.4.3.4.9 0 1.2l-7 5.2c-.5.3-1.1 0-1.1-.6zM12 2h2v12h-2z"/></svg>
     </a>
   </nav>
+    <div id="subtitleOverlay"></div>
+    <div id="comprehensionLevelBadge" class="comprehension-level-badge hidden"></div>
+    <img id="screenshotPreview" src="" alt="" hidden>
+    </div>
+
 <div id="controls">
   <div class="controls-row">
     <input type="range" id="progress" class="slider" value="0" min="0" max="100" step="any">
@@ -98,10 +104,6 @@
   </div>
   
 </div>
-
-    <div id="subtitleOverlay"></div>
-    <div id="comprehensionLevelBadge" class="comprehension-level-badge hidden"></div>
-    <img id="screenshotPreview" src="" alt="" hidden>
   </div>
 </div>
 
