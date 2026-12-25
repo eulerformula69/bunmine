@@ -1,4 +1,4 @@
-"""SQLite storage for the player, vocabulary analysis and workbook export."""
+"""SQLite storage for the player and vocabulary analysis."""
 import hashlib
 import json
 import sqlite3

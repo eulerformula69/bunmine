@@ -139,6 +139,10 @@ export function libraryPlanEpisodeSubtitle(
     });
 }
 
+export function refreshLibraryTitles() {
+    return apiJson<{ updated: number; failed: number }>("/library/titles/refresh", { method: "POST" });
+}
+
 export function librarySearchSeriesCover(
     seriesId: string | number,
     query: string

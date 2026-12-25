@@ -6,6 +6,7 @@ from backend.migrations.migration_001_initial import migrate as migrate_001
 from backend.migrations.migration_005_episode_file_index import migrate as migrate_005
 from backend.migrations.migration_006_episode_exclusion import migrate as migrate_006
 from backend.migrations.migration_007_titles import migrate as migrate_007
+from backend.migrations.migration_008_history import migrate as migrate_008
 from backend.repositories.candidate_repository import migrate_candidates, migrate_candidate_revisions
 from backend.repositories.connection import get_db
 
@@ -18,6 +19,7 @@ MIGRATIONS = [
     (5, "episode file index", migrate_005),
     (6, "episode exclusion", migrate_006),
     (7, "series titles", migrate_007),
+    (8, "coverage history", migrate_008),
 ]
 
 

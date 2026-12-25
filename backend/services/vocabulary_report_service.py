@@ -1,37 +1,16 @@
 import contextlib
-import re
 import json
 import hashlib
-from datetime import date
-from itertools import chain
 from pathlib import Path
 
-from backend.services.anki_highlight_store import (
-    read_anki_highlight_settings,
-    read_known_anki_data,
-    write_json_atomic,
-    read_words_file,
-    known_basic_words_path,
-)
+from backend.services.anki_highlight_store import write_json_atomic
 from backend.services.vocabulary_context import load_context
-from backend.services.vocabulary_report_model import STATUSES, build_report_rows, pick_sentence
-from backend.services.vocabulary_report_workbook import create_workbook
 from backend.services.subtitle_analysis import (
     VocabularyReportError as VocabularyReportError,
+    coverage_input_revision,
     coverage_sources as _coverage_sources,
-    analyze_subtitles as _analyze_subtitles,
 )
 from backend.settings import Settings
-
-
-def safe_report_filename(title: str) -> str:
-    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", title).strip(" ._") or "series"
-    return f"{safe[:100]}_vocabulary_report_{date.today().isoformat()}.xlsx"
-
-
-def _series_files(settings: Settings, series_id: int):
-    series, _, files = _coverage_sources(settings, series_id)
-    return dict(series), files
 
 
 def coverage_revision(settings: Settings, series_id: int) -> dict:
@@ -56,6 +35,7 @@ def cached_coverage_result(settings: Settings, series_id: int, *, revision: str 
         saved = json.loads(cache.read_text(encoding="utf-8"))
         if (isinstance(saved, dict) and saved.get("ok") is True
                 and saved.get("seriesId") == series_id and saved.get("revision") == revision
+                and saved.get("sourceRevision")
                 and isinstance(saved.get("total"), dict)
                 and isinstance(saved.get("episodes"), list)
                 and isinstance(saved.get("unique"), list)):
@@ -69,52 +49,16 @@ def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     series, eligible, files = _coverage_sources(settings, series_id)
     context = load_context(settings, series_id, eligible, files)
     revision = context.revision
+    source = coverage_input_revision(eligible, files, {}, context.names)
     summary = context.coverage(context.cues())
     if revision != coverage_revision(settings, series_id)["revision"]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; please refresh")
     result = {
         "ok": True, "seriesId": series_id, "title": series["title"],
         "episodeCount": len(eligible), "subtitleEpisodeCount": len(files),
-        **summary, "revision": revision,
+        **summary, "revision": revision, "sourceRevision": source,
     }
     # The result remains usable even on read-only storage.
     with contextlib.suppress(OSError):
         write_json_atomic(_coverage_result_path(settings, series_id), result)
     return {**result, "cached": False}
-
-
-def generate_vocabulary_report(settings: Settings, series_id: int, payload: dict):
-    statuses = set(payload.get("statuses") or [])
-    sheets = payload.get("sheets") if isinstance(payload.get("sheets"), dict) else {}
-    if not statuses or not statuses <= STATUSES:
-        raise VocabularyReportError("Select at least one valid status")
-    if not any(sheets.get(name) for name in ("summary", "occurrences", "statistics")):
-        raise VocabularyReportError("Select at least one sheet")
-    series, files = _series_files(settings, series_id)
-    cues = _analyze_subtitles(files)
-    first = next(cues, None)
-    if first is None:
-        raise VocabularyReportError("Subtitles contain no text")
-    cache = read_known_anki_data(settings)
-    known = cache.get("words", {})
-    highlight_settings = read_anki_highlight_settings(settings)
-    sentence_fields = highlight_settings.get("sentenceFields") or [
-        "Sentence",
-        "Example",
-        "ExpressionSentence",
-        "Context",
-    ]
-    for info in known.values():
-        if isinstance(info, dict) and not info.get("sentence"):
-            info["sentence"] = pick_sentence(info.get("fields", {}), sentence_fields)
-    known_basic = set(read_words_file(known_basic_words_path(settings)))
-    summary, occurrences, totals = build_report_rows(
-        series["title"],
-        chain((first,), cues),
-        known,
-        known_basic,
-        statuses,
-        include_particles=bool(payload.get("includeParticles")),
-        include_auxiliary_forms=bool(payload.get("includeAuxiliaryForms")),
-    )
-    return create_workbook(summary, occurrences, totals, sheets), safe_report_filename(series["title"])

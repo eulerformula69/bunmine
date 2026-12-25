@@ -2,24 +2,19 @@ import contextlib
 import json
 import logging
 import re
-import tempfile
-from io import BytesIO
-from pathlib import Path
 from time import monotonic
 from unicodedata import normalize
 from urllib.parse import urlencode
-from uuid import uuid4
-from flask import current_app, Blueprint, jsonify, request, send_file
+from flask import current_app, Blueprint, jsonify, request
 
 from backend.api_response import error_response
 from backend.http_client import get_json
-from backend.services.job_service import get_job, start_job, completed_job
+from backend.services.job_service import start_job, completed_job
 from backend.services.vocabulary_report_service import (
     VocabularyReportError,
     collect_coverage_cues,
     coverage_revision,
     cached_coverage_result,
-    generate_vocabulary_report,
 )
 from backend.settings import current_settings
 from backend.services.vocabulary_preparation import (
@@ -28,6 +23,7 @@ from backend.services.vocabulary_preparation import (
 from backend.services.mining_simulation import simulate_mining
 from backend.services.anki_highlight_store import read_anki_highlight_settings, write_json_atomic
 from backend.services.anki_word_sync_service import refresh_vocabulary
+from backend.repositories.coverage_history import latest_observation, with_history
 from backend.services.vocabulary_preparation_queue import (
     preview_reposition, apply_reposition, PREVIEW_ACTION, APPLY_ACTION,
 )
@@ -138,7 +134,9 @@ def jiten_stats():
 @vocabulary_report_bp.get("/library/series/<int:series_id>/vocabulary-coverage/revision")
 def get_coverage_revision(series_id):
     try:
-        return jsonify(coverage_revision(current_settings(), series_id))
+        settings = current_settings()
+        return jsonify({**coverage_revision(settings, series_id),
+                        "lastObservation": latest_observation(settings, series_id)})
     except (VocabularyReportError, OSError) as error:
         return error_response(str(error), 409, "COVERAGE_SOURCE_UNAVAILABLE")
 
@@ -146,65 +144,25 @@ def get_coverage_revision(series_id):
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-coverage")
 def start_vocabulary_coverage(series_id):
     settings = current_settings()
+    key = None
     try:
-        cached = cached_coverage_result(settings, series_id)
+        revision = coverage_revision(settings, series_id)["revision"]
+        key = f"{settings.library_db_path}:{series_id}:{revision}"
+        cached = cached_coverage_result(settings, series_id, revision=revision)
         if cached is not None:
-            return jsonify({"ok": True, "job": completed_job("vocabulary-coverage", cached)}), 202
+            job = completed_job("vocabulary-coverage", with_history(settings, cached))
+            return jsonify({"ok": True, "job": job}), 202
     except (VocabularyReportError, OSError):
         pass  # Preserve the existing job-based error handling.
 
     def worker():
         try:
-            return collect_coverage_cues(settings, series_id)
+            return with_history(settings, collect_coverage_cues(settings, series_id))
         except VocabularyReportError as error:
             return {"ok": False, "error": str(error)}
 
     return jsonify({"ok": True, "job": start_job("vocabulary-coverage", worker,
-                                                  dedupe_key=f"{settings.library_db_path}:{series_id}")}), 202
-
-
-@vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-report")
-def start_vocabulary_report(series_id):
-    payload = request.get_json(silent=True) or {}
-    settings = current_settings()
-    try:
-        # Validate cheap user errors before accepting a background job.
-        if not payload.get("statuses"):
-            raise VocabularyReportError("Select at least one status")
-        if not any((payload.get("sheets") or {}).values()):
-            raise VocabularyReportError("Select at least one sheet")
-    except VocabularyReportError as error:
-        return error_response(str(error), 400, "INVALID_REPORT_OPTIONS")
-
-    def worker():
-        stream, filename = generate_vocabulary_report(settings, series_id, payload)
-        target = Path(tempfile.gettempdir()) / f"bunmine-{uuid4().hex}-{filename}"
-        target.write_bytes(stream.getvalue())
-        return {"ok": True, "filename": filename, "path": str(target)}
-
-    job = start_job("vocabulary-report", worker)
-    return jsonify({"ok": True, "job": job}), 202
-
-
-@vocabulary_report_bp.get("/library/vocabulary-report/<job_id>/download")
-def download_vocabulary_report(job_id):
-    job = get_job(job_id)
-    if not job or job.get("kind") != "vocabulary-report":
-        return error_response("Report not found", 404, "REPORT_NOT_FOUND")
-    if job.get("status") != "completed":
-        return error_response("Report is not ready", 409, "REPORT_NOT_READY")
-    result = job.get("result") or {}
-    path = Path(result.get("path") or "")
-    if not path.is_file():
-        return error_response("Report expired", 410, "REPORT_EXPIRED")
-    content = path.read_bytes()
-    path.unlink(missing_ok=True)
-    return send_file(
-        BytesIO(content),
-        as_attachment=True,
-        download_name=result.get("filename"),
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
+                                                  dedupe_key=key)}), 202
 
 
 @vocabulary_report_bp.get("/library/vocabulary-preparation/performance")
@@ -294,11 +252,14 @@ def start_vocabulary_preparation(series_id, operation):
     ):
         return error_response("Invalid preparation options", 400, "INVALID_PREPARATION_OPTIONS")
     settings = current_settings()
+    dedupe_key = None
     if operation == "report":
         try:
             cached = cached_preparation_result(settings, series_id, payload)
             if cached is not None:
                 return jsonify({"ok": True, "job": completed_job("vocabulary-preparation-report", cached)}), 202
+            revision = preparation_revision(settings, series_id, payload)["revision"]
+            dedupe_key = json.dumps([str(settings.library_db_path), series_id, payload, revision], sort_keys=True)
         except (ValueError, RuntimeError, OSError):
             pass  # The worker preserves the existing source-error response.
 
@@ -308,11 +269,5 @@ def start_vocabulary_preparation(series_id, operation):
         except (ValueError, RuntimeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
-    dedupe_key = None
-    if operation == "report":
-        dedupe_key = json.dumps(
-            [str(settings.library_db_path), series_id, payload],
-            sort_keys=True, ensure_ascii=False,
-        )
     return jsonify({"ok": True, "job": start_job(f"vocabulary-preparation-{operation}", worker,
                                                 dedupe_key=dedupe_key)}), 202

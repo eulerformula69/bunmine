@@ -2,7 +2,7 @@
 
 ## Scope and data flow
 
-The series Tools tab shows personal lexical coverage automatically, separately from the Excel report and its worksheet filters.
+The series Tools tab shows personal lexical coverage automatically.
 The backend services/vocabulary_report_service.py selects available text tracks for non-ignored episodes through playback_repository.subtitle_tracks(). VobSub needs a text transcription. Bitmap-only episodes are not analyzed. Text parsing currently uses pysubs2 rather than the playback parser registry.
 Sudachi analysis_units supplies morphology on a cache miss. The server streams one episode at a time into vocabulary_coverage.calculate_coverage. It uses the same candidate and match functions as the workbook. The browser renders the totals. See [Lexical analysis](lexical-analysis-guidelines.md) and [Subtitle pipeline](subtitle-pipeline.md).
 
@@ -23,7 +23,7 @@ The server stores per-file morphology in coverage-cache. The key combines the co
 
 GET /library/series/{id}/vocabulary-coverage/revision computes a coverage-v5 revision from eligible episode IDs, source metadata, analyzer identity and effective vocabulary, including readings. It does not read subtitle contents. The POST job checks the revision again before publishing the result. A vocabulary change reuses the cached morphology.
 
-The backend also persists completed coverage aggregates under `coverage-result-cache`, keyed by library database and series. A repeat POST with a matching input revision returns an already-completed job immediately, without scheduling a worker; `/library/jobs/{id}` remains compatible. The server verifies the revision against current subtitle metadata and vocabulary on every lookup, so changing the locally stored Anki vocabulary snapshot or subtitle metadata forces recomputation. Malformed or unavailable result caches fall back to the original analysis job. The existing per-file morphology cache is still reused. Initial computation is still a job; the new cache survives server restart and is shared by browsers using the same Bunmine server. Preparation Report and Mining Recommendations similarly look up their existing persistent result caches before scheduling a job. Preparation Refresh, simulation, Reposition and Excel export remain unchanged.
+The backend also persists completed coverage aggregates under `coverage-result-cache`, keyed by library database and series. A repeat POST with a matching input revision returns an already-completed job immediately, without scheduling a worker; `/library/jobs/{id}` remains compatible. The server verifies the revision against current subtitle metadata and vocabulary on every lookup, so changing the locally stored Anki vocabulary snapshot or subtitle metadata forces recomputation. Malformed or unavailable result caches fall back to the original analysis job. The existing per-file morphology cache is still reused. Initial computation is still a job; the new cache survives server restart and is shared by browsers using the same Bunmine server. Preparation Report and Mining Recommendations similarly look up their existing persistent result caches before scheduling a job. Preparation Refresh, simulation and Reposition remain available.
 
 The completed job returns total, episodes and unique, with the episode counts and revision. The two maps use arrays of key-value pairs. The browser stores these aggregates in localStorage under bunmine.coverage.v2.{id}. It can render a saved result immediately, then check the revision without transferring the full vocabulary or subtitle corpus. Manual refresh bypasses the browser's saved totals, but can reuse a matching server-side aggregate. A series change aborts the browser request.
 
@@ -92,3 +92,9 @@ The latest report is in `preparation-performance.json`. With `cardMode=addon-sna
 `snapshotSeconds` measures the combined fetch, and the separate note and card times are null.
 The fallback reports both times. Change counts compare normalized vocabulary statuses and readings.
 A full rebuild forces analysis. A normal refresh can reuse a matching report.
+
+## Coverage history
+
+Expand the history below the totals to see the newest observations first. Each row shows local time, learned occurrences and their share, the share of i+0 cues and the episode count. The summary compares the latest two observations in percentage points only when their source revisions match. A source change can alter the denominator, so it gets a label instead of a progress estimate.
+
+SQLite migration 8 stores observations in the library database. A completed report, including a cache hit, records a nonempty result only when its revision differs from the last recorded revision for that series. Returning to an earlier revision after another change records a new point. Empty reports do not erase history. If SQLite is unavailable, the report still shows totals with a warning. Library backups include history. Deleting a series deletes its observations.

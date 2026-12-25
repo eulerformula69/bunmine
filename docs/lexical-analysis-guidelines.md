@@ -128,7 +128,7 @@ Sudachi and a frozen comparison corpus. Normalization preserves ー, so
 
 A case pattern and a matching card show that a span is a possible expression.
 They cannot distinguish an idiom from every literal object and verb pair.
-For exact noun spellings, the player, series report and Excel export compare
+For exact noun spellings, the player and series report compare
 the Sudachi reading to kana from WordReading, Transliteration, Reading, 読み方
 or 読み. The importer supports plain kana and forms such as 人気[ひとけ].
 The snapshot stores a status per reading. If an older snapshot collapsed
@@ -153,6 +153,6 @@ See [Subtitle pipeline](subtitle-pipeline.md) for rendering checks.
 
 ## Series vocabulary coverage
 
-The Tools panel is separate from the Excel report above. It uses shared lexical matches, learned indices and countReason with kana enabled. Young, mature and Known Basic count as learned; Known Basic overrides the effective status to mature. Repeated occurrences count separately. Shared rules exclude speaker labels, recognized person names and non-counting grammatical units.
+The Tools panel uses shared lexical matches, learned indices and countReason with kana enabled. Young, mature and Known Basic count as learned; Known Basic overrides the effective status to mature. Repeated occurrences count separately. Shared rules exclude speaker labels, recognized person names and non-counting grammatical units.
 Exclude incomplete analysis rather than declaring it i+0. Aggregate occurrence and cue counts across episodes instead of averaging percentages. Distinguish lexical coverage from actual comprehension and mining candidates from guaranteed useful cards.
 See [Vocabulary coverage](vocabulary-coverage.md) for formulas, cache implementation, rating thresholds and regression checks.

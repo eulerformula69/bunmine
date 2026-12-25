@@ -49,7 +49,7 @@ A concurrent writer waits for that transaction. Exceptions roll back changes.
 The migration runner enables WAL for both new and existing databases during initialization.
 It locks schema changes and commits migrations with their version update.
 Migration numbers remain unchanged for existing databases, including the gap at version 2.
-Version 3 creates candidate tables. Version 4 adds the revision column.
+Version 3 creates candidate tables. Version 4 adds the revision column. Version 8 adds coverage history with cascading deletion when a series is removed.
 
 `episode_file_query.py` supplies the shared primary-file query.
 `playback_repository.get_library_file_by_id()` reads a file without changing its existence flag.
@@ -61,7 +61,7 @@ API errors use `{ok: false, error: {code, message}}`. The response helper can ad
 Unexpected errors use a neutral message and a logged request ID. Input errors return 400. Upstream errors return 502.
 The response normalizer accepts older service payloads and returns the same error shape.
 
-The job service limits stored jobs by age and count. Active jobs remain available. A shared ThreadPoolExecutor runs at most four workers; additional jobs wait. Coverage, recommendation analysis and preparation reports deduplicate matching active requests by operation and scope/options. Mutating operations and exports are not deduplicated. Deduplication is process-local and does not guarantee identical input revisions.
+The job service limits stored jobs by age and count. Active jobs remain available. A shared ThreadPoolExecutor runs at most four workers; additional jobs wait. Coverage, recommendation analysis and preparation reports deduplicate matching active requests by operation, database, series, options and input revision. Mutating operations and exports are not deduplicated. Deduplication is process-local. A metadata revision cannot detect every change to file contents.
 Browser job polling has a deadline and supports cancellation. Cancellation does not undo accepted server work.
 
 ## Derived data caches
@@ -85,7 +85,7 @@ AniList searches share a process-wide request interval of two seconds. Temporary
 
 Coverage and preparation use the same series-name exclusions, including simulation and revision invalidation. Player and Tools use the same recommendation engine. Candidate database read failures abort recommendation analysis and are logged; never publish an aggregate computed with silently missing exclusions.
 
-Each Excel export owns a unique temporary path even when its download filename matches another export.
+The morphology cache hashes and parses the same in-memory subtitle bytes. A file replacement during parsing takes effect on the next read.
 
 ## Frontend architecture
 

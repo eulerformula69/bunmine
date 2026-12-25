@@ -72,6 +72,7 @@ def start_mining_recommendations(series_id):
         return error_response(str(error), 400, "INVALID_RECOMMENDATIONS_OPTIONS")
 
     settings = current_settings()
+    revision = None
     try:
         cached = cached_recommendations_result(
             settings, series_id, episode_ids=episode_ids, mode=mode,
@@ -80,6 +81,7 @@ def start_mining_recommendations(series_id):
         )
         if cached is not None:
             return jsonify({"ok": True, "job": completed_job("mining-recommendations", cached)}), 202
+        revision = recommendations_revision(settings, series_id, episode_ids)["revision"]
     except (VocabularyReportError, OSError):
         pass  # The worker preserves the existing source-error response.
 
@@ -100,12 +102,12 @@ def start_mining_recommendations(series_id):
             return {"ok": False, "error": str(error)}
 
     dedupe_key = json.dumps(
-        [str(settings.library_db_path), series_id, sorted(set(episode_ids)) if episode_ids else None,
+        [str(settings.library_db_path), series_id, revision, sorted(set(episode_ids)) if episode_ids else None,
          mode, max_examples, min_score, min_q, max_unknown, include_known],
         separators=(",", ":"),
     )
     return jsonify({"ok": True, "job": start_job("mining-recommendations", worker,
-                                                 dedupe_key=dedupe_key)}), 202
+                                                 dedupe_key=dedupe_key if revision else None)}), 202
 
 
 @mining_recommendation_bp.get("/library/episodes/<int:episode_id>/mining-recommendations")

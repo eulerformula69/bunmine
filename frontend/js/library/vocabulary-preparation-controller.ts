@@ -57,11 +57,16 @@ export function bindVocabularyPreparation() {
         detailsPanel.classList.add("hidden");
         details.replaceChildren();
     }
+    function closeDetails() {
+        hideDetails();
+        preview.focus();
+    }
     function showDetails(mode: "simulate" | "preview" | "apply") {
         detailsMode = mode;
-        detailsTitle.textContent = lt(mode === "simulate" ? "preparationSimulate" : mode === "apply" ? "preparationReposition" : "preparationPreview");
+        detailsTitle.textContent = lt(mode === "simulate" ? "preparationSimulate" : mode === "apply" ? "preparationResult" : "preparationPreview");
         details.replaceChildren();
         detailsPanel.classList.remove("hidden");
+        detailsTitle.focus();
     }
     let addonCheck: AbortController | undefined;
     function setAnkiStatus(key: "preparationAnkiUnchecked" | "preparationAnkiReady" | "preparationAnkiUnavailable" | "preparationAddonChecking" | "preparationAddonDisconnected", state: string) {
@@ -106,7 +111,8 @@ export function bindVocabularyPreparation() {
         metricDays.textContent = String(estimate);
         selection.textContent = `${lt("preparationSelected")} ${rows.length}`;
         if (plan && report) {
-            selection.textContent += ` · ${lt("preparationRemaining")} ${tracked.remaining}/${tracked.total}`;
+            selection.textContent = `${lt("preparationLearned")} ${tracked.learned}/${tracked.total}` +
+                ` · ${lt("preparationRemaining")} ${tracked.remaining}/${tracked.total}`;
         }
         planStatus.textContent = unchanged ? lt("preparationSavedLocally") : "";
         preview.disabled = Boolean(active) || !rows.length || Boolean(report?.stale);
@@ -242,7 +248,7 @@ export function bindVocabularyPreparation() {
                     showDetails("preview");
                     setAnkiStatus(result.available ? "preparationAnkiReady" : "preparationAnkiUnavailable", result.available ? "ready" : "error");
                     if (result.canApply) lastPreviewId = job.id;
-                    renderPreview(details, result, hideDetails, () => { void run("apply", job.id); });
+                    renderPreview(details, result, closeDetails, () => { void run("apply", job.id); });
                 } else if (operation === "apply") {
                     showDetails("apply");
                     renderApply(details, result);
@@ -313,7 +319,7 @@ export function bindVocabularyPreparation() {
     }));
     minimum.addEventListener("change", render);
     daily.addEventListener("input", () => updateSelection());
-    detailsClose.addEventListener("click", hideDetails);
+    detailsClose.addEventListener("click", closeDetails);
     document.querySelectorAll<HTMLButtonElement>("[data-preparation-select]").forEach(button => button.addEventListener("click", () => {
         const rows = visible();
         const count = button.dataset.preparationSelect === "all" ? rows.length : Number(button.dataset.preparationSelect);

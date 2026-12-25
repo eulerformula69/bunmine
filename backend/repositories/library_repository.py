@@ -207,7 +207,10 @@ def get_library_series_list(db_path: Path) -> list[dict]:
 def get_library_series_detail(db_path: Path, series_id: int) -> dict:
     """Get detailed information about a specific series."""
     with get_db(db_path) as conn:
-        series_row = conn.execute("SELECT id, title, native_title, english_title, romaji_title, cover_file_id FROM series WHERE id = ?", (series_id,)).fetchone()
+        series_row = conn.execute(
+            "SELECT id, title, native_title, english_title, romaji_title, cover_file_id FROM series WHERE id = ?",
+            (series_id,),
+        ).fetchone()
         if not series_row:
             return {"found": False, "series": None, "episodes": []}
 

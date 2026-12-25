@@ -24,8 +24,10 @@ def _lookup(source, ids):
 
 def fill_missing_titles(db_path):
     with get_db(db_path) as conn:
-        rows = conn.execute("""SELECT f.id, f.path FROM series s JOIN library_files f ON s.cover_file_id=f.id
-                               WHERE s.native_title IS NULL AND s.english_title IS NULL AND s.romaji_title IS NULL""").fetchall()
+        rows = conn.execute(
+            """SELECT f.id, f.path FROM series s JOIN library_files f ON s.cover_file_id=f.id
+               WHERE s.native_title IS NULL AND s.english_title IS NULL AND s.romaji_title IS NULL"""
+        ).fetchall()
     groups = {"anilist": {}, "kitsu": {}}
     for row in rows:
         match = re.fullmatch(r"series_\d+_(anilist|kitsu)_(\d+)", Path(row["path"]).stem)

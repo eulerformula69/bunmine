@@ -1,56 +1,11 @@
+import { renderHistory, type Observation } from "./coverage-history.js";
 import { lt } from "./library-i18n.js";
 import { apiJson } from "../core/api.js";
-
-
 import { libraryStartJob } from "./library-api.js";
 import { pollLibraryJob } from "./job-polling.js";
 
 import { LibraryJobData } from "./library-types.js";
-
-import { getApiErrorMessage } from "../core/api.js";
-
 import { currentOpenedSeriesState } from "./library-state.js";
-
-export function buildVocabularyReportPayload(root: ParentNode = document) {
-    const statuses = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="reportStatus"]:checked')).map(input => input.value);
-    const selectedSheets = new Set(Array.from(root.querySelectorAll<HTMLInputElement>('input[name="reportSheet"]:checked')).map(input => input.value));
-    const includeParticles = root.querySelector<HTMLInputElement>('#reportIncludeParticles')?.checked ?? false;
-    const includeAuxiliaryForms = root.querySelector<HTMLInputElement>('#reportIncludeAuxiliaryForms')?.checked ?? false;
-    return { statuses, includeParticles, includeAuxiliaryForms, sheets: { summary: selectedSheets.has("summary"), occurrences: selectedSheets.has("occurrences"), statistics: selectedSheets.has("statistics") } };
-}
-
-export function vocabularyReportFilename(contentDisposition: string): string {
-    const utf8Name = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-    if (utf8Name) {
-        try { return decodeURIComponent(utf8Name.trim()); } catch { /* use regular filename */ }
-    }
-    const regularName = contentDisposition.match(/filename=(?:"([^"]+)"|([^;]+))/i);
-    return (regularName?.[1] || regularName?.[2] || "vocabulary_report.xlsx").trim();
-}
-
-export async function downloadVocabularyReport(seriesId: string | number, root: ParentNode = document, signal?: AbortSignal) {
-    const button = root.querySelector<HTMLButtonElement>("#confirmVocabularyReportBtn");
-    const status = root.querySelector<HTMLElement>("#vocabularyReportStatus");
-    if (!button || button.disabled) return;
-    button.disabled = true; button.textContent = lt("preparingReport");
-    if (status) status.textContent = lt("preparingReport");
-    try {
-        const started = await libraryStartJob(`/library/series/${encodeURIComponent(seriesId)}/vocabulary-report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(buildVocabularyReportPayload(root)), signal });
-        const startedJob = started.data.job as LibraryJobData["job"];
-        if (!started.response.ok || !startedJob?.id) throw new Error(getApiErrorMessage(started.data, lt("reportFailed")));
-        const jobId = startedJob.id;
-        await pollLibraryJob(jobId, {failureMessage: lt("reportFailed"), interval: 500, signal});
-        const response = await fetch(`/library/vocabulary-report/${encodeURIComponent(jobId)}/download`, {signal});
-        if (!response.ok) throw new Error(lt("reportFailed"));
-        const blob = await response.blob(); const disposition = response.headers.get("Content-Disposition") || "";
-        const filename = vocabularyReportFilename(disposition);
-        const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
-        if (status) status.textContent = lt("reportReady");
-    } catch (error) {
-        const message = error instanceof Error ? error.message : lt("reportFailed"); if (status) status.textContent = message; throw error;
-    } finally { button.disabled = false; button.textContent = lt("prepareReport"); }
-}
-
 
 export type CoverageExclusionReason = "noJapaneseText" | "incompleteAnalysis" | "noEligibleUnits";
 export type CoverageExclusionReasons = Record<CoverageExclusionReason, number>;
@@ -63,7 +18,7 @@ type CoverageSummary = {
     unique: Map<string, { known: number; unknown: number }>;
 };
 
-function render(output: HTMLElement, { total, episodes, unique }: CoverageSummary, meta: { subtitleEpisodeCount?: number; episodeCount?: number }) {
+function render(output: HTMLElement, { total, episodes, unique }: CoverageSummary, meta: { history?: Observation[] | null; subtitleEpisodeCount?: number; episodeCount?: number }) {
     output.replaceChildren();
     const lines = (t: CoverageTotals) => t.bins.reduce((a,b) => a+b,0);
     const count = lines(total);
@@ -82,6 +37,7 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
     const section = (label: string) => {
         const node = el("section","coverage-section"); node.append(el("h3","",label)); output.append(node); return node;
     };
+    renderHistory(output, meta.history);
     const distribution = section(lt("coverageDistribution"));
     const bar = el("div","coverage-stack"), legend = el("div","coverage-legend");
     const groups = [total.bins[0],total.bins[1],total.bins[2],total.bins.slice(3).reduce((a,b)=>a+b,0)];
@@ -157,7 +113,7 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
 
 }
 
-function bindCoverage() {
+export function bindVocabularyReportController() {
     const output = document.getElementById("vocabularyCoverageOutput");
     let active: AbortController | undefined;
     let activeId = "";
@@ -177,16 +133,17 @@ function bindCoverage() {
         let saved: any;
         try { saved = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch { /* unavailable */ }
         if (saved && !output.childElementCount) {
-            try { render(output, { total: saved.total, episodes: new Map(saved.episodes), unique: new Map(saved.unique) }, { subtitleEpisodeCount: saved.subtitleEpisodeCount ?? saved.episodes.length, episodeCount: saved.episodeCount ?? saved.episodes.length }); } catch { output.replaceChildren(); }
+            try { render(output, { total: saved.total, episodes: new Map(saved.episodes), unique: new Map(saved.unique) }, { history: saved.history, subtitleEpisodeCount: saved.subtitleEpisodeCount ?? saved.episodes.length, episodeCount: saved.episodeCount ?? saved.episodes.length }); } catch { output.replaceChildren(); }
         }
         if (!output.childElementCount) output.textContent = lt("preparingReport");
         try {
-            const source = await apiJson<{ revision?: string }>(
+            const source = await apiJson<{ revision?: string; lastObservation?: string }>(
                 `/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage/revision`, { signal }
             );
             if (!source.response.ok || !source.data.revision) throw new Error(lt("reportFailed"));
             if (signal.aborted) return;
-            if (!force && saved?.revision === source.data.revision && output.childElementCount) return;
+            if (!force && saved?.revision === source.data.revision && output.childElementCount &&
+                source.data.lastObservation && saved.history?.[0]?.date === source.data.lastObservation) return;
             const started = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage`, { method: "POST", signal });
             const job = started.data.job as LibraryJobData["job"];
             if (!started.response.ok || !job?.id) throw new Error(lt("reportFailed"));
@@ -199,8 +156,9 @@ function bindCoverage() {
             const total = result.total as CoverageTotals;
             const episodes = new Map<number, CoverageTotals & { title: string }>(result.episodes);
             const unique = new Map<string, { known: number; unknown: number }>(result.unique);
-            try { localStorage.setItem(cacheKey, JSON.stringify({ revision, total, episodes: [...episodes], unique: [...unique], subtitleEpisodeCount: result.subtitleEpisodeCount, episodeCount: result.episodeCount })); } catch { /* quota */ }
+            try { localStorage.setItem(cacheKey, JSON.stringify({ revision, history: result.history, total, episodes: [...episodes], unique: [...unique], subtitleEpisodeCount: result.subtitleEpisodeCount, episodeCount: result.episodeCount })); } catch { /* quota */ }
             render(output, { total, episodes, unique }, {
+                history: result.history as Observation[] | null,
                 subtitleEpisodeCount: typeof result.subtitleEpisodeCount === "number" ? result.subtitleEpisodeCount : undefined,
                 episodeCount: typeof result.episodeCount === "number" ? result.episodeCount : undefined,
             });
@@ -213,20 +171,4 @@ function bindCoverage() {
     });
     document.addEventListener("coverage-tools-opened", () => void load());
     document.getElementById("refreshVocabularyCoverageBtn")?.addEventListener("click", () => void load(true));
-}
-
-export function bindVocabularyReportController() {
-    bindCoverage();
-    const modal = document.getElementById("vocabularyReportModal"); const open = document.getElementById("exportVocabularyBtn");
-    let controller: AbortController | null = null;
-    const close = () => { controller?.abort(); modal?.classList.add("hidden"); };
-    open?.addEventListener("click", () => modal?.classList.remove("hidden"));
-    document.getElementById("closeVocabularyReportBtn")?.addEventListener("click", close);
-    document.getElementById("cancelVocabularyReportBtn")?.addEventListener("click", close);
-    document.getElementById("confirmVocabularyReportBtn")?.addEventListener("click", () => {
-        if (!currentOpenedSeriesState.value) return;
-        controller?.abort();
-        controller = new AbortController();
-        void downloadVocabularyReport(currentOpenedSeriesState.value.id, document, controller.signal).catch(() => undefined);
-    });
 }

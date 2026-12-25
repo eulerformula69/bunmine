@@ -3,7 +3,6 @@ from backend.services.anki_readings import merge_reading, vocabulary_index
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_coverage import calculate_coverage
 from backend.services import vocabulary_report_service as service
-from backend.services.vocabulary_report_model import build_report_rows
 
 
 def cue(text):
@@ -87,24 +86,6 @@ def test_unambiguous_kana_lemma_variants_and_inflections():
     assert calculate_coverage([cue("ごまかした")], *vocabulary_index(words, []))["total"]["known"] == 0
 
 
-def test_report_rejects_another_reading(tmp_path):
-    path = tmp_path / "reading.srt"
-    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")
-    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
-    words = {"人気": {"status": "mature", "fields": {"Reading": "ひとけ"}}}
-    _, rows, _ = build_report_rows("S", service._analyze_subtitles(files), words, set(), {"not_in_anki"})
-    assert [row["word"] for row in rows] == ["人気"]
-
-
-def test_report_matches_inflected_alias_using_lemma_reading(tmp_path):
-    path = tmp_path / "variant.srt"
-    path.write_text("1\n00:00:01,000 --> 00:00:03,000\nごまかした\n", encoding="utf-8")
-    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
-    words = {"誤魔化す": {"status": "mature", "fields": {"Reading": "ごまかす"}}}
-    _, rows, _ = build_report_rows("S", service._analyze_subtitles(files), words, set(), {"mature"})
-    assert [(row["word"], row["status"]) for row in rows] == [("誤魔化す", "mature")]
-
-
 def test_series_revision_and_recovery(temporary_settings, tmp_path, monkeypatch):
     path = tmp_path / "episode.srt"
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n人気\n", encoding="utf-8")
@@ -165,10 +146,32 @@ def test_coverage_route_serves_persisted_result_without_job(temporary_settings, 
     monkeypatch.setattr(routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("Existing result must not start a worker")))
     client = create_app(temporary_settings, initialize=False).test_client()
+    from backend.repositories.library_repository import init_library_db
+    from backend.repositories.connection import get_db
+    init_library_db(temporary_settings.library_db_path)
+    with get_db(temporary_settings.library_db_path) as db:
+        db.execute("INSERT INTO series(id, title, normalized_title) VALUES (1, 'Show', 'show')")
     started = client.post("/library/series/1/vocabulary-coverage")
     assert started.status_code == 202
     job = started.json["job"]
     assert job["status"] == "completed" and job["result"]["cached"] is True
+    def observations():
+        return client.post("/library/series/1/vocabulary-coverage").json["job"]["result"]["history"]
+    first = observations()
+    check = client.get("/library/series/1/vocabulary-coverage/revision")
+    assert check.json["lastObservation"] == first[0]["date"]
+    assert first == job["result"]["history"] and len(first) == 1 and first[0]["known"] == 0
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": {"猫": {"status": "young"}}})
+    service.collect_coverage_cues(temporary_settings, 1)
+    second = observations()
+    assert second[1:] == first and second[0]["known"] == second[0]["total"] == 1
+    assert second[0]["source"] == first[0]["source"]
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫と犬\n", encoding="utf-8")
+    service.collect_coverage_cues(temporary_settings, 1)
+    assert observations()[0]["source"] != first[0]["source"]
+    with get_db(temporary_settings.library_db_path) as db:
+        db.execute("DELETE FROM series WHERE id=1")
+        assert not db.execute("SELECT * FROM coverage_history").fetchall()
     assert client.get(f"/library/jobs/{job['id']}").json["job"]["result"] == job["result"]
 
 

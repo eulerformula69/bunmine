@@ -190,7 +190,7 @@ body {
 .preparation-example:not([open]) { display:inline-block; margin-left:8px; }
 .preparation-panel .preparation-table .preparation-example summary { font-size:11px; padding:0; color:var(--bm-accent); }
 .preparation-example-text { font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--bm-muted); line-height:1.55; max-width:32ch; }
-.preparation-deck { display:block; max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.preparation-deck { display:block; max-width:190px; overflow-wrap:anywhere; white-space:normal; }
 .preparation-progress { border-top:1px solid var(--bm-border); margin-top:16px; padding:16px 0; }
 .preparation-progress-heading { font-size:13px; }
 .preparation-progress-heading span { color:var(--bm-muted); font-variant-numeric:tabular-nums; }
@@ -314,3 +314,11 @@ body {
 .recommendation-alternatives { border-top:1px solid var(--bm-border); padding-top:8px; margin-top:4px; }
 .recommendation-alternatives summary { cursor:pointer; font-size:13px; color:var(--bm-muted); margin-bottom:6px; }
 .recommendation-alternatives .recommendation-example { padding-top:8px; border-top:1px dashed var(--bm-border); }
+
+.coverage-history {
+    max-height: 22rem;
+    overflow: auto;
+    margin-top: 1rem;
+    font-variant-numeric: tabular-nums;
+}
+.coverage-history summary { cursor: pointer; }

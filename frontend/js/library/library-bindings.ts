@@ -1,5 +1,5 @@
 import { titleLanguage, setTitleLanguage } from "./series-titles.js";
-import { apiJson } from "../core/api.js";
+import { refreshLibraryTitles } from "./library-api.js";
 import { bindSettingsModal } from "../core/settings-modal.js";
 import { initializeSettings } from "../core/settings.js";
 import { refreshHighlightSettings } from "../core/highlight-refresh.js";
@@ -64,7 +64,7 @@ if (titleSelect) {
         renderCatalog();
         if (titleSelect.value === "original") return;
         try {
-            const { response, data } = await apiJson("/library/titles/refresh", { method: "POST" });
+            const { response, data } = await refreshLibraryTitles();
             if (data.updated) await loadLibrarySeries();
             if (!response.ok || data.failed) showError(lt("titlesLoadFailed"));
         } catch {
