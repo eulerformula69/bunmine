@@ -362,3 +362,16 @@
 }
 
 #settingsModal [hidden] { display: none; }
+
+#shortcutList label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, 40%);
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+#shortcutList input { width: 100%; text-align: center; cursor: pointer; }
+#shortcutList input:focus { outline: 2px solid var(--bm-accent); }
+#shortcutHelp { color: var(--bm-muted); line-height: 1.5; }
+#shortcutStatus { position: sticky; top: 0; background: var(--bm-surface); color: var(--bm-accent-text); }
+#shortcutReset { margin-top: 12px; }

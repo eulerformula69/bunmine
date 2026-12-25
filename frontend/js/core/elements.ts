@@ -20,6 +20,8 @@ export function requireElement<T extends HTMLElement>(
 export function coverImage(url: string, fallback: string): HTMLElement {
     if (!url) return el("span", "cover-letter", fallback);
     const image = el("img");
+    image.loading = "lazy";
+    image.decoding = "async";
     image.src = url;
     image.alt = "";
     return image;

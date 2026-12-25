@@ -1,3 +1,4 @@
+import { refreshShortcutLabels } from "./shortcut-settings.js";
 import { readMachineSettings, writeMachineSettings } from "./machine-settings.js";
 import { logger } from "./logger.js";
 import { PlayerSettings,collectSettings,getSettingsInput,getSettingsSelect,saveSettings } from "./settings-storage.js";
@@ -215,6 +216,7 @@ export function applyLanguage(lang: string): void {
     });
 
     updateImageSubtitleModeButton();
+    refreshShortcutLabels();
     settingsHooks.onLanguageChanged?.(lang);
 }
 

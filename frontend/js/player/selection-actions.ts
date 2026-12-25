@@ -8,7 +8,7 @@ import { candidatePanel,captureSelectedCandidate } from "./candidate-bindings.js
 
 import { candidateCaptureHotkey } from "./candidate-model.js";
 
-import { isEditableHotkeyTarget } from "./hotkeys.js";
+import { shouldHandlePlayerHotkey } from "./hotkeys.js";
 
 import { getCleanSelectedText,hideAddKnownBasicButton,showAddKnownBasicButtonForSelection } from "./ui.js";
 
@@ -23,7 +23,7 @@ bindSelectionButtonAction(addKnownBasicBtn, async () => {
 bindSelectionButtonAction(addCardToDeck, captureSelectedCandidate);
 
 document.addEventListener("keydown", (event) => {
-    if (!candidateCaptureHotkey(event) || isEditableHotkeyTarget(event.target)) return;
+    if (!candidateCaptureHotkey(event) || !shouldHandlePlayerHotkey(event)) return;
     event.preventDefault();
     void captureSelectedCandidate();
 });

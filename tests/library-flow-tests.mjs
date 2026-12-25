@@ -234,6 +234,41 @@ for (const completedEpisodes of [0, 1]) {
     assert.equal(navigation.href, nextEpisodeUrl, 'The playback button opens the next episode even without saved time');
 }
 mark("Playback navigation");
+state.librarySeriesState.value = Array.from({length: 150}, (_, i) => ({
+    id: i + 1, title: "Test " + (i + 1), coverUrl: "/cover/" + i,
+}));
+Object.assign(libraryView.filterState, {filter: "all", sort: "fixed", query: "", fixedOrder: []});
+let trigger;
+globalThis.IntersectionObserver = class {
+    constructor(callback) { trigger = () => callback([{isIntersecting: true}], this); }
+    observe() {}
+    disconnect() {}
+};
+libraryView.renderCatalog();
+const grid = document.getElementById("seriesGrid");
+const more = document.getElementById("loadMoreSeries");
+const initial = grid.childElementCount;
+assert.ok(initial > 0 && initial < 150);
+assert.equal(grid.querySelector("img").loading, "lazy");
+trigger();
+assert.ok(grid.childElementCount > initial);
+const boundary = grid.childElementCount;
+grid.lastElementChild.querySelector('[data-order-step="1"]').click();
+assert.equal(document.activeElement.closest(".series-order-slot").querySelector("article").dataset.seriesId, String(boundary));
+const late = trigger;
+search.value = "Test 149";
+search.dispatchEvent(new Event("input", {bubbles: true}));
+late();
+assert.equal(grid.childElementCount, 1);
+assert.equal(grid.querySelector("article").dataset.seriesId, "149");
+assert.ok(more.hidden);
+search.value = "";
+search.dispatchEvent(new Event("input", {bubbles: true}));
+more.click();
+assert.ok(grid.contains(document.activeElement));
+for (let i = 0; i < 10 && !more.hidden; i++) more.click();
+assert.equal(new Set([...grid.querySelectorAll("article")].map(node => node.dataset.seriesId)).size, 150);
+assert.ok(more.hidden);
 dom.window.close();
 mark("DOM teardown");
 if (profiling) process.once("beforeExit", () => mark("Event loop drain"));

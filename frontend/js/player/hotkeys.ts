@@ -1,3 +1,5 @@
+import { shortcutCommand } from "../core/shortcuts.js";
+
 export function isEditableHotkeyTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
 
@@ -11,6 +13,8 @@ export function isEditableHotkeyTarget(target: EventTarget | null): boolean {
 }
 
 export function shouldHandlePlayerHotkey(event: KeyboardEvent): boolean {
+    if (document.querySelector("#settingsModal:not(.hidden)")) return false;
+    if (event.code === "Space" && event.target instanceof HTMLElement && event.target.tagName === "BUTTON") return false;
     return !event.defaultPrevented && !isEditableHotkeyTarget(event.target);
 }
 
@@ -26,30 +30,24 @@ export interface PlayerHotkeyActions {
 }
 
 export function bindPlayerHotkeys(actions: PlayerHotkeyActions): void {
+    const handlers = {
+        keyPrevious: () => actions.seekBySubtitle(-1),
+        keyNext: () => actions.seekBySubtitle(1),
+        keyBackward: () => actions.seekBySeconds(-5),
+        keyForward: () => actions.seekBySeconds(5),
+        fullscreen: actions.toggleFullscreen,
+        keyPreviousFrame: () => actions.stepFrame(-1),
+        keyNextFrame: () => actions.stepFrame(1),
+        keyPlay: actions.togglePlayback,
+        keyReplay: actions.replaySubtitle,
+        keySearch: actions.focusSearch,
+        keySubtitles: actions.toggleSubtitles,
+    };
     document.addEventListener("keydown", (event) => {
         if (!shouldHandlePlayerHotkey(event)) return;
-
-        const command = event.code;
-        if (command === "ArrowLeft" || command === "ArrowRight") {
-            event.preventDefault();
-            const direction = command === "ArrowLeft" ? -1 : 1;
-            if (event.shiftKey) actions.seekBySeconds(direction * 5);
-            else actions.seekBySubtitle(direction);
-            return;
-        }
-
-        const handlers: Record<string, () => void> = {
-            KeyF: actions.toggleFullscreen,
-            Comma: () => actions.stepFrame(-1),
-            Period: () => actions.stepFrame(1),
-            Space: actions.togglePlayback,
-            KeyR: actions.replaySubtitle,
-            Slash: actions.focusSearch,
-            KeyS: actions.toggleSubtitles,
-        };
-        const handler = handlers[command];
-        if (!handler) return;
+        const command = shortcutCommand(event);
+        if (!command || command === "saveCandidate") return;
         event.preventDefault();
-        handler();
+        handlers[command]();
     });
 }

@@ -47,9 +47,20 @@ export function renderFilters() {
     librarySortSelect.value = filterState.sort;
 }
 
-export function renderCatalogView(renderSeriesCard: (item: LibrarySeriesView) => HTMLElement) {
+const batchSize = 48;
+let observer: IntersectionObserver | undefined;
+let previousView = "";
+
+export function renderCatalogView(renderSeriesCard: (item: LibrarySeriesView) => HTMLElement, minimum = 0) {
+    observer?.disconnect();
+    const view = JSON.stringify([filterState.filter, filterState.sort, filterState.query]);
+    const initial = Math.max(batchSize, minimum, view === previousView ? seriesGrid.childElementCount : 0);
+    previousView = view;
+    const more = document.getElementById("loadMoreSeries") as HTMLButtonElement;
+    seriesGrid.replaceChildren();
     const visible = LibraryPresentation.filterAndSort([...librarySeriesState.value], filterState);
-    seriesGrid.replaceChildren(...visible.map((item, index) => {
+    function cardAt(index: number) {
+        const item = visible[index];
         const card = renderSeriesCard({ ...item, title: displayTitle(item) });
         if (filterState.sort !== "fixed" || visible.length < 2) return card;
         const controls = el("div", "series-order-controls");
@@ -68,7 +79,7 @@ export function renderCatalogView(renderSeriesCard: (item: LibrarySeriesView) =>
                 [order[from], order[to]] = [order[to], order[from]];
                 filterState.fixedOrder = order;
                 saveLibraryViewState();
-                renderCatalogView(renderSeriesCard);
+                renderCatalogView(renderSeriesCard, index + step + 1);
                 const movedCard = seriesGrid.querySelector<HTMLElement>(`[data-series-id="${item.id}"]`);
                 const movedButton = movedCard?.nextElementSibling?.querySelector<HTMLButtonElement>(
                     `[data-order-step="${step}"]:enabled`,
@@ -80,7 +91,30 @@ export function renderCatalogView(renderSeriesCard: (item: LibrarySeriesView) =>
         const slot = el("div", "series-order-slot");
         slot.append(card, controls);
         return slot;
-    }));
+    }
+
+    let count = 0;
+    function appendBatch(limit: number, focus = false) {
+        const first = count;
+        const fragment = document.createDocumentFragment();
+        while (count < Math.min(limit, visible.length)) fragment.append(cardAt(count++));
+        seriesGrid.append(fragment);
+        more.hidden = count >= visible.length;
+        if (more.hidden) observer?.disconnect();
+        if (focus) seriesGrid.querySelectorAll<HTMLElement>("[data-series-id]")[first]?.focus();
+    }
+    more.onclick = () => appendBatch(count + batchSize, true);
+    appendBatch(initial);
+    if (!more.hidden && typeof IntersectionObserver !== "undefined") {
+        observer = new IntersectionObserver((entries, current) => {
+            if (current === observer && entries.some(entry => entry.isIntersecting)) {
+                appendBatch(count + batchSize);
+            }
+        }, {rootMargin: "600px"});
+        observer.observe(more);
+    } else {
+        observer = undefined;
+    }
     catalogEmpty.classList.toggle("hidden", visible.length > 0);
     catalogResultSummary.textContent = lt("showingSeries", { count: visible.length, total: librarySeriesState.value.length });
     renderFilters();

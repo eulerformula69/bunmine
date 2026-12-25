@@ -4,7 +4,7 @@ const page = process.argv[2] || "player";
 const dom = installDom(page);
 const calls = [];
 const settingsPatches = [];
-const storedSettings = { language: "en", playerVolume: "0.35", sidebarWidth: "360px", subtitlesVisible: false, deckName: "Existing deck" };
+const storedSettings = { "shortcut.keyPlay": "KeyP", language: "en", playerVolume: "0.35", sidebarWidth: "360px", subtitlesVisible: false, deckName: "Existing deck" };
 const errors = [];
 const originalError = console.error;
 console.error = (...args) => errors.push(args);
@@ -62,6 +62,34 @@ if (page === "player") {
     document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
     assert.equal(modal.classList.contains("hidden"), true);
 }
+document.getElementById("settingsBtn").click();
+document.querySelector('[data-settings-tab="shortcuts"]').click();
+const playKey = document.getElementById("shortcut-keyPlay");
+assert.equal(playKey.value, "P");
+const press = (target, code, modifiers = {}) => target.dispatchEvent(
+    new window.KeyboardEvent("keydown", {code, bubbles: true, cancelable: true, ...modifiers})
+);
+press(playKey, "KeyS");
+assert.equal(playKey.value, "P");
+assert.ok(document.getElementById("shortcutStatus").textContent);
+press(playKey, "KeyK", {altKey: true});
+assert.equal(playKey.value, "Alt+K");
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(storedSettings["shortcut.keyPlay"], "Alt+KeyK");
+assert.equal(press(document, "KeyK", {altKey: true}), true);
+document.getElementById("closeSettingsBtn").click();
+if (page === "player") {
+    assert.equal(press(document, "KeyP"), true);
+    assert.equal(press(document, "KeyK", {altKey: true}), false);
+    assert.equal(press(document, "KeyK", {ctrlKey: true}), true);
+    assert.equal(press(document.getElementById("deckName"), "KeyK", {altKey: true}), true);
+}
+document.getElementById("settingsBtn").click();
+document.getElementById("shortcutReset").click();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(storedSettings["shortcut.keyPlay"], "Space");
+assert.equal(playKey.value, "Space");
+assert.equal(storedSettings["shortcut.saveCandidate"], "Alt+KeyQ");
 dom.window.close();
 console.error = originalError;
 assert.deepEqual(errors, [], "Page startup must not report errors");

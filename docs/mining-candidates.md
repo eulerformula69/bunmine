@@ -1,6 +1,6 @@
 # Deferred mining
 
-1. Select a word in the subtitles. Click Save candidate or press Alt+Q.
+1. Select a word in the subtitles. Click Save candidate or press Alt+Q (default). To change this shortcut, open Settings and select Keyboard shortcuts.
 2. Open Candidates in the right panel. Select an item to seek to its saved frame and read its saved context.
 3. Select the word in the saved context with Yomitan. Bunmine reads the initial Anki note IDs.
 4. Create one note through Yomitan. Bunmine attaches the saved context, audio, and image when automatic attachment is enabled.

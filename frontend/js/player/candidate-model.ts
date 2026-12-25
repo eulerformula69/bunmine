@@ -1,3 +1,4 @@
+import { shortcutCommand } from "../core/shortcuts.js";
 import { AnkiMediaSnapshot } from "../anki/media-snapshot.js";
 
 import { t } from "../core/translate.js";
@@ -20,5 +21,5 @@ export function findCandidateNote(previous: number[], current: number[]): number
 }
 
 export function candidateCaptureHotkey(event: KeyboardEvent): boolean {
-    return event.code === "KeyQ" && event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat;
+    return !event.repeat && shortcutCommand(event) === "saveCandidate";
 }

@@ -1,3 +1,4 @@
+import { displayShortcut, shortcuts } from "../core/shortcuts.js";
 import { candidateApi } from "./candidate-api.js";
 
 import { createCandidateContextEditor } from "./candidate-context-editor.js";
@@ -103,7 +104,7 @@ export function createCandidatePanel(options: {
         const listScroll = list.scrollTop;
         list.replaceChildren();
         list.dataset.empty = String(!candidates.length);
-        if (!candidates.length) list.textContent = t("candidateEmpty");
+        if (!candidates.length) list.textContent = t("candidateEmpty", {shortcut: displayShortcut(shortcuts().saveCandidate)});
         for (const candidate of candidates) {
             const button = document.createElement("button");
             button.className = "candidate-item";

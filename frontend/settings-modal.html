@@ -19,6 +19,7 @@
       <button class="settings-tab" data-settings-tab="candidates" data-i18n="candidateTitle">
         Candidates
       </button>
+      <button type="button" class="settings-tab" data-settings-tab="shortcuts" data-i18n="shortcutTitle">Keyboard shortcuts</button>
     </aside>
 
     <section class="settings-content">
@@ -222,6 +223,14 @@
         <input hidden type="file" id="plansFile" accept=".json">
         <p hidden role="status" id="plansImported" data-i18n="plansImported"></p>
         <p hidden role="alert" id="plansError" data-i18n="plansError"></p>
+      </div>
+
+      <div class="settings-page" data-settings-page="shortcuts">
+        <h2 data-i18n="shortcutTitle">Keyboard shortcuts</h2>
+        <p id="shortcutHelp" data-i18n="shortcutHelp"></p>
+        <p id="shortcutStatus" role="status"></p>
+        <div id="shortcutList"></div>
+        <button type="button" id="shortcutReset" class="settings-action-btn" data-i18n="shortcutReset">Restore defaults</button>
       </div>
 
       <div class="settings-footer">
