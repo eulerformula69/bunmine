@@ -12,7 +12,7 @@ from backend.repositories.library_repository import (
     get_library_db_status,
     refresh_library_file_existence,
 )
-from backend.services.job_service import get_job, report_job_progress, start_job
+from backend.services.job_service import get_job, release_analysis, report_job_progress, start_job
 from backend.settings import current_settings
 from backend.utils_validation import is_within
 
@@ -74,6 +74,12 @@ def library_scan():
         ),
     )
     return jsonify({"ok": True, "job": job}), 202
+
+
+@library_file_bp.delete("/library/jobs/<job_id>/subscriptions/<token>")
+def release_job(job_id, token):
+    release_analysis(job_id, token)
+    return "", 204
 
 
 @library_file_bp.route("/library/jobs/<job_id>", methods=["GET"])

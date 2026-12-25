@@ -7,6 +7,7 @@ from pathlib import Path
 import logging
 
 from backend.library_ignore import library_folder_is_ignored
+from backend.repositories import file_paths
 from backend.repositories.connection import get_db
 from backend.repositories.library_repository import get_library_series_list, get_series_media_paths
 
@@ -36,21 +37,9 @@ def relink_library_series_files(db_path: Path, series_id: int, new_base: Path, m
     media_root = media_root.expanduser().resolve()
 
     with get_db(db_path) as conn:
-        series = conn.execute("SELECT id, title FROM series WHERE id = ?", (series_id,)).fetchone()
-        if not series:
+        rows = file_paths.missing_media(conn, series_id)
+        if rows is None:
             return {"found": False}
-
-        rows = conn.execute(
-            """
-            SELECT id, path, relative_path, file_type
-            FROM library_files
-            WHERE series_id = ?
-              AND file_type IN ('video', 'subtitle')
-              AND file_exists = 0
-            ORDER BY file_type, relative_path
-            """,
-            (series_id,),
-        ).fetchall()
 
         relinked: list[dict] = []
         unresolved: list[dict] = []
@@ -79,14 +68,7 @@ def relink_library_series_files(db_path: Path, series_id: int, new_base: Path, m
             except ValueError:
                 relative = matched_path.name
 
-            conn.execute(
-                """
-                UPDATE library_files
-                SET path = ?, relative_path = ?, file_exists = 1, missing_since = NULL, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """,
-                (str(matched_path), relative, row["id"]),
-            )
+            file_paths.relink(conn, row["id"], str(matched_path), relative)
             relinked.append(
                 {
                     "fileId": row["id"],

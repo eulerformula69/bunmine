@@ -9,6 +9,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
+from backend.services.job_service import check_cancelled
 from backend.repositories.candidate_repository import recommendation_candidate_rows, recommendation_candidate_revisions
 from backend.repositories.episode_repository import episode_series_id
 from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
@@ -221,6 +222,7 @@ def rank_cues(
 
     neighbor_meta = []
     for idx, cue in enumerate(all_cues):
+        check_cancelled()
         ep_id = cue["episodeId"]
         has_prev = (
             idx > 0
@@ -336,6 +338,7 @@ def rank_cues(
     seen_target_occurrences: set[tuple] = set()
 
     for idx, (cue, single_res) in enumerate(analyzed):
+        check_cancelled()
         if single_res["excludedReason"] or single_res["unknown"] == 0 or single_res["unknown"] > max_unknown:
             continue
         labels = sound_label_ranges(cue["sentence"])

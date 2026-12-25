@@ -76,7 +76,7 @@ def test_future_database_is_not_replaced(temporary_settings):
 
 def test_full_refresh_preserves_unchanged_rows_and_removes_deleted_cards(temporary_settings):
     from backend.services.anki_snapshot import RefreshNote
-    from backend.services.anki_analysis_store import connection
+    from backend.repositories.anki_analysis_store import connection
 
     path = store.known_anki_words_path(temporary_settings)
     notes = {"1": RefreshNote(["猫"], [2], cards={2: ("A", "new")})}

@@ -144,10 +144,10 @@ export function bindVocabularyReportController() {
             if (signal.aborted) return;
             if (!force && saved?.revision === source.data.revision && output.childElementCount &&
                 source.data.lastObservation && saved.history?.[0]?.date === source.data.lastObservation) return;
-            const started = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage`, { method: "POST", signal });
+            const started = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage`, { method: "POST" });
             const job = started.data.job as LibraryJobData["job"];
             if (!started.response.ok || !job?.id) throw new Error(lt("reportFailed"));
-            const result = await pollLibraryJob(job.id, { failureMessage: lt("reportFailed"), signal });
+            const result = await pollLibraryJob(job.id, { subscription: job.subscription, failureMessage: lt("reportFailed"), signal });
             if (signal.aborted) return;
             if (!result?.total || !Array.isArray(result.episodes) || !Array.isArray(result.unique)) {
                 throw new Error(result?.error || lt("reportFailed"));
@@ -167,6 +167,7 @@ export function bindVocabularyReportController() {
         } finally { if (active === controller) active = undefined; }
     };
     document.addEventListener("coverage-series-changed", () => {
+        if (String(currentOpenedSeriesState.value?.id ?? "") !== activeId) active?.abort();
         if (!document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-coverage")?.classList.contains("hidden")) void load();
     });
     document.addEventListener("coverage-tools-opened", () => void load());

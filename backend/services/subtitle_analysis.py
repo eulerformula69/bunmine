@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pysubs2
 
+from backend.services.job_service import check_cancelled
 from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.settings import Settings
 from backend.services.anki_highlight_store import (
@@ -42,6 +43,7 @@ def _parse_cues(path, content):
     except (UnicodeError, pysubs2.Pysubs2Error) as error:
         raise VocabularyReportError(f"Could not read subtitles: {path.name}") from error
     for cue in subtitles:
+        check_cancelled()
         if not cue.is_text:
             continue
         sentence = strip_html(re.sub(r"<br\s*/?>", "\n", cue.plaintext, flags=re.I), decode_entities=False).strip()
@@ -59,6 +61,7 @@ def morphology_filename(path, content):
 
 def cached_cues(settings, files):
     for item in files:
+        check_cancelled()
         path = Path(item["path"])
         content = path.read_bytes()
         cache = settings.data_dir / "coverage-cache" / morphology_filename(path, content)

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from threading import Lock
 
+from backend.services.job_service import check_cancelled
 from backend.services.anki_highlight_store import read_analysis_snapshot
 from backend.services.series_names import read_series_names
 from backend.services.subtitle_analysis import cached_cues, coverage_input_revision, coverage_words
@@ -58,6 +59,7 @@ class VocabularyContext:
         after = {**before, "bins": before["bins"].copy()}
         # Eligibility depends only on the subtitle and exclusions, both in the revision.
         for cue, (keys, known, total) in zip(cues, baseline, strict=True):
+            check_cancelled()
             if not total or keys.isdisjoint(changed):
                 continue
             updated = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, self.names)

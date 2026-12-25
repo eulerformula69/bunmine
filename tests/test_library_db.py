@@ -154,6 +154,8 @@ def test_relink_library_series_files_restores_missing_video_path(tmp_path):
     assert result["unresolved"] == []
     with get_db(db_path) as conn:
         row = conn.execute("SELECT path, file_exists FROM library_files WHERE file_type = 'video'").fetchone()
+    repeated = relink_library_series_files(db_path, series_id, new_base, media_root)
+    assert repeated["checked"] == 0 and not repeated["relinked"]
     assert row["path"] == str(new_video_path.resolve())
     assert row["file_exists"] == 1
 

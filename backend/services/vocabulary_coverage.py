@@ -2,6 +2,7 @@
 import re
 import unicodedata
 
+from backend.services.job_service import check_cancelled
 from backend.services.lexical_matching import match_units
 from backend.text_processing import normalize_key
 
@@ -114,6 +115,7 @@ def analyze_cue(sentence, units, statuses, readings, ignored_names=(), *, depend
 def calculate_coverage(cues, statuses, readings, ignored_names=(), *, baseline=None):
     total, episodes, unique = _totals(), {}, {}
     for cue in cues:
+        check_cancelled()
         episode = episodes.setdefault(cue["episodeId"], {**_totals(), "title": cue["episode"]})
         keys = set() if baseline is not None else None
         result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, ignored_names, dependencies=keys)

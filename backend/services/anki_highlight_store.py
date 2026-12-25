@@ -6,7 +6,8 @@ from functools import wraps
 from pathlib import Path
 from threading import RLock
 
-from backend.services import anki_analysis_store, anki_storage_migration
+from backend.repositories import anki_analysis_store
+from backend.services import anki_storage_migration
 from backend.settings import Settings, current_settings
 
 

@@ -1,31 +1,6 @@
 """Reading-specific Anki statuses. Known Basic remains spelling-wide."""
-import re
-
-from backend.services.anki_word_model import STATUS_PRIORITY as RANK
-from backend.text_processing import normalize_key, strip_html
-
-
-
-def note_reading(fields):
-    if not isinstance(fields, dict):
-        return ""
-    for name in ("WordReading", "Transliteration", "Reading", "読み方", "読み"):
-        field = fields.get(name)
-        raw = field.get("value") if isinstance(field, dict) else field
-        text = strip_html(raw)
-        text = re.sub(r"[一-鿿々ヶ]+\[([ぁ-ヺー]+)\]", r"\1", text)
-        kana = normalize_key(re.sub(r"\s+", "", text))
-        if re.fullmatch(r"[ぁ-ゖー]+", kana):
-            return kana
-    return ""
-
-
-def reading_statuses(info):
-    stored = info.get("readingStatuses")
-    if isinstance(stored, dict) and stored:
-        return dict(stored)
-    reading = note_reading(info.get("fields"))
-    return {reading: info["status"]} if reading and RANK.get(info.get("status"), 0) else {}
+from backend.anki_fields import STATUS_PRIORITY as RANK, note_reading, reading_statuses
+from backend.text_processing import normalize_key
 
 
 def merge_reading(info, fields, status):

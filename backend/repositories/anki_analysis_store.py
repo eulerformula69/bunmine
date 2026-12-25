@@ -4,7 +4,7 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager
 
-from backend.services.anki_readings import note_reading, reading_statuses
+from backend.anki_fields import note_reading, reading_statuses
 
 
 def _encode(value):
@@ -135,3 +135,19 @@ def _read(db, view, keys=None):
 def load(path, view="full", *, keys=None):
     with connection(path) as db:
         return _read(db, view, keys)
+
+
+def schema_version(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def table_names(db):
+    return {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def has_snapshot(db, generation):
+    return db.execute("SELECT 1 FROM snapshot WHERE generation=?", (generation,)).fetchone() is not None
+
+
+def imported_digest(db):
+    return db.execute("SELECT imported FROM metadata").fetchone()[0]

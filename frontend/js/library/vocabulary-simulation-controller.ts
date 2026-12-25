@@ -141,11 +141,11 @@ export function bindVocabularySimulation() {
                             minScore: Number(minScore.value),
                             minQ: Number(minQ.value),
                         }),
-                        signal: controller.signal},
+                    },
                 );
                 const job = started.data.job as LibraryJobData["job"];
                 if (!started.response.ok || !job?.id) throw new Error(getApiErrorMessage(started.data, lt("reportFailed")));
-                result = await pollLibraryJob(job.id, {failureMessage: lt("reportFailed"), signal: controller.signal}) as Record<string, unknown>;
+                result = await pollLibraryJob(job.id, {subscription: job.subscription, failureMessage: lt("reportFailed"), signal: controller.signal}) as Record<string, unknown>;
             }
             if (controller.signal.aborted || String(currentOpenedSeriesState.value?.id) !== String(series.id)) return;
             if (result?.ok === false || !result?.before || !result?.after) throw new Error(String(result?.error || lt("reportFailed")));

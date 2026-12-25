@@ -57,6 +57,52 @@ def completed_job(kind: str, result: dict) -> dict:
     return dict(job)
 
 
+_analysis_kinds = {
+    "vocabulary-coverage", "mining-recommendations", "mining-simulation",
+    "vocabulary-preparation-report", "vocabulary-preparation-simulate",
+}
+_subscribers: dict[str, set[str]] = {}
+_stops: dict[str, threading.Event] = {}
+
+
+class AnalysisCancelled(Exception):
+    pass
+
+
+def check_cancelled():
+    stop = getattr(_current_job, "stop", None)
+    if stop is not None and stop.is_set():
+        raise AnalysisCancelled()
+
+
+def _subscribe(job):
+    token = uuid.uuid4().hex
+    _subscribers[job["id"]].add(token)
+    return {**job, "subscription": token}
+
+
+def _stop(job_id):
+    _stops[job_id].set()
+    _jobs[job_id]["status"] = "cancelling"
+
+
+def release_analysis(job_id, token):
+    """Release one caller. Retries and late requests have no effect."""
+    with _jobs_lock:
+        tokens = _subscribers.get(job_id)
+        if tokens and token in tokens:
+            tokens.remove(token)
+            if not tokens and _jobs[job_id]["status"] in {"queued", "running"}:
+                _stop(job_id)
+
+
+def stop_analyses():
+    with _jobs_lock:
+        for job_id in _stops:
+            if _jobs[job_id]["status"] in {"queued", "running"}:
+                _stop(job_id)
+
+
 def start_job(kind: str, worker: Callable[[], dict], *, dedupe_key: str | None = None) -> dict:
     """Start a bounded background job, reusing an active matching read-only request.
 
@@ -82,7 +128,7 @@ def start_job(kind: str, worker: Callable[[], dict], *, dedupe_key: str | None =
             active_id = _active_keys.get(key)
             active = _jobs.get(active_id) if active_id else None
             if active and active["status"] in {"queued", "running"}:
-                return dict(active)
+                return _subscribe(active) if active_id in _subscribers else dict(active)
             _active_keys.pop(key, None)
         _prune_jobs(reserve=1)
         if len(_jobs) >= MAX_JOBS:
@@ -90,44 +136,56 @@ def start_job(kind: str, worker: Callable[[], dict], *, dedupe_key: str | None =
         _jobs[job_id] = job
         if key is not None:
             _active_keys[key] = job_id
+        stop = None
+        if kind in _analysis_kinds:
+            stop = _stops[job_id] = threading.Event()
+            _subscribers[job_id] = set()
+            response = _subscribe(job)
+        else:
+            response = dict(job)
 
     def run() -> None:
-        with _jobs_lock:
-            _jobs[job_id]["status"] = "running"
-            _jobs[job_id]["startedAt"] = _now_iso()
-
         _current_job.id = job_id
+        _current_job.stop = stop
+        result = None
+        error = None
+        status = "failed"
         try:
+            with _jobs_lock:
+                check_cancelled()
+                job.update(status="running", startedAt=_now_iso())
             result = worker()
-            with _jobs_lock:
-                _jobs[job_id]["status"] = "completed" if result.get("ok", True) else "failed"
-                _jobs[job_id]["result"] = result
-                _jobs[job_id]["error"] = result.get("error")
-                _jobs[job_id]["finishedAt"] = _now_iso()
-                _finished_times[job_id] = time.monotonic()
-        except Exception as err:
-            logging.getLogger(__name__).error("Job %s failed", job_id, exc_info=(type(err), err, err.__traceback__))
-            with _jobs_lock:
-                _jobs[job_id]["status"] = "failed"
-                _jobs[job_id]["error"] = f"Job failed. Reference: {job_id}"
-                _jobs[job_id]["finishedAt"] = _now_iso()
-                _finished_times[job_id] = time.monotonic()
+            error = result.get("error")
+            status = "completed" if result.get("ok", True) else "failed"
+        except AnalysisCancelled:
+            status = "cancelled"
+        except Exception:
+            logging.getLogger(__name__).exception("Job %s failed", job_id)
+            error = f"Job failed. Reference: {job_id}"
         finally:
             _current_job.id = None
-            if key is not None:
-                with _jobs_lock:
-                    if _active_keys.get(key) == job_id:
-                        del _active_keys[key]
+            _current_job.stop = None
+            with _jobs_lock:
+                if stop and stop.is_set():
+                    status, result, error = "cancelled", None, None
+                job.update(status=status, result=result, error=error, finishedAt=_now_iso())
+                _finished_times[job_id] = time.monotonic()
+                _subscribers.pop(job_id, None)
+                _stops.pop(job_id, None)
+                if key is not None and _active_keys.get(key) == job_id:
+                    del _active_keys[key]
 
     try:
         _executor.submit(run)
     except Exception:
         with _jobs_lock:
             _jobs.pop(job_id, None)
+            _subscribers.pop(job_id, None)
+            _stops.pop(job_id, None)
             if key is not None and _active_keys.get(key) == job_id:
                 del _active_keys[key]
         raise
-    return get_job(job_id)
+    return response
 
 
 def report_job_progress(processed: int, total: int | None = None) -> None:

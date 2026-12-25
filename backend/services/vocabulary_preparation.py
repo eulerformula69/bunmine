@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import hashlib
 
+from backend.services.job_service import check_cancelled
 from backend.services.anki_highlight_store import (
     read_anki_highlight_settings, write_json_atomic,
 )
@@ -61,6 +62,7 @@ def preparation_rows(cues, words, statuses, readings, *, observe=None, ignored_n
         if isinstance(info, dict):
             index[normalize_key(word)].append((word, info))
     for sequence, cue in enumerate(cues):
+        check_cancelled()
         units = cue["tokens"]
         complete = _complete(cue["sentence"], units)
         eligible = set(_eligible_indices(cue["sentence"], units, ignored_names)) if complete else set()

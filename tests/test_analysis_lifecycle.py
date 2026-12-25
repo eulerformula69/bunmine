@@ -77,3 +77,66 @@ def test_repeated_analysis_during_vocabulary_change(temporary_settings, tmp_path
     assert result["total"]["known"] == 1
     assert len(result["history"]) == 1
     assert finish(start())["result"]["history"] == result["history"]
+
+
+def test_release_only_stops_the_last_analysis_subscriber(temporary_settings):
+    from concurrent.futures import ThreadPoolExecutor
+    from backend.services import job_service as jobs
+
+    client = create_app(temporary_settings, initialize=False).test_client()
+    entered, resume, published = Event(), Event(), Event()
+
+    def worker():
+        entered.set()
+        assert resume.wait(10)
+        jobs.check_cancelled()
+        published.set()
+        return {"ok": True}
+
+    def release(job):
+        url = f"/library/jobs/{job['id']}/subscriptions/{job['subscription']}"
+        assert client.delete(url).status_code == 204
+
+    from unittest.mock import patch
+    with ThreadPoolExecutor(max_workers=1) as pool, patch.object(jobs, "_executor", pool):
+        first = jobs.start_job("vocabulary-coverage", worker, dedupe_key="shared")
+        try:
+            assert entered.wait(10)
+            other = jobs.start_job("vocabulary-coverage", worker, dedupe_key="shared")
+            assert first["id"] == other["id"]
+            assert first["subscription"] != other["subscription"]
+            release(first)
+            release(first)
+            status = client.get(f"/library/jobs/{first['id']}").json["job"]
+            assert status["status"] == "running" and "subscription" not in status
+            release(other)
+            fresh = jobs.start_job("vocabulary-coverage", lambda: {"ok": True}, dedupe_key="shared")
+            assert fresh["id"] != first["id"]
+            queued = jobs.start_job("mining-simulation", worker)
+            release(queued)
+        finally:
+            resume.set()
+    assert not published.is_set()
+    for item in (first, queued):
+        assert jobs.get_job(item["id"])["status"] == "cancelled"
+    assert jobs.get_job(fresh["id"])["status"] == "completed"
+    release(first)
+
+
+def test_shutdown_skips_queued_analysis_but_finishes_writes(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from backend.services import job_service as jobs
+
+    resume, ran = Event(), Event()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        monkeypatch.setattr(jobs, "_executor", pool)
+        write = jobs.start_job("vocabulary-preparation-apply", lambda: {"ok": resume.wait(5)})
+        try:
+            read = jobs.start_job("mining-recommendations", ran.set)
+            jobs.stop_analyses()
+        finally:
+            resume.set()
+    assert not ran.is_set()
+    assert "subscription" not in write
+    assert jobs.get_job(write["id"])["status"] == "completed"
+    assert jobs.get_job(read["id"])["status"] == "cancelled"

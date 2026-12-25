@@ -3,6 +3,7 @@ import shutil
 import threading
 import logging
 
+from backend.repositories import file_paths
 from backend.repositories.connection import get_db
 from backend.repositories.library_repository import init_library_db
 from backend.services.anki_highlight_store import ensure_anki_highlight_files
@@ -88,9 +89,7 @@ def initialize_backend(settings: Settings) -> None:
 def migrate_cover_paths(settings: Settings) -> None:
     legacy_roots = {settings.base_dir / "LibraryCovers", settings.frontend_dir / "LibraryCovers"}
     with get_db(settings.library_db_path) as conn:
-        rows = conn.execute(
-            "SELECT id, path, relative_path FROM library_files WHERE file_type = 'cover'"
-        ).fetchall()
+        rows = file_paths.covers(conn)
         for row in rows:
             path = Path(row["path"])
             new_path = settings.library_covers_dir / path.name if path.parent in legacy_roots else path
@@ -98,7 +97,4 @@ def migrate_cover_paths(settings: Settings) -> None:
             if relative and relative.startswith(("frontend/LibraryCovers/", "LibraryCovers/")):
                 relative = "data/LibraryCovers/" + relative.rsplit("/", 1)[-1]
             if str(new_path) != row["path"] or relative != row["relative_path"]:
-                conn.execute(
-                    "UPDATE library_files SET path = ?, relative_path = ? WHERE id = ?",
-                    (str(new_path), relative, row["id"]),
-                )
+                file_paths.update_cover(conn, row["id"], str(new_path), relative)

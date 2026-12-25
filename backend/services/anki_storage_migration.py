@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from threading import Lock
 
-from backend.services import anki_analysis_store as store
+from backend.repositories import anki_analysis_store as store
 
 
 _migration_lock = Lock()
@@ -45,7 +45,7 @@ def _archive(legacy, digest, backup_dir):
 def ensure(path, backup_dir, reader, defaults):
     legacy = path.with_suffix(".json")
     with store.connection(path) as db:
-        version = db.execute("PRAGMA user_version").fetchone()[0]
+        version = store.schema_version(db)
         if version == 1 and not legacy.exists():
             return
         if version not in (0, 1):
@@ -57,22 +57,20 @@ def ensure(path, backup_dir, reader, defaults):
 
 def _upgrade(path, legacy, backup_dir, reader, defaults):
     with store.connection(path, write=True) as db:
-        version = db.execute("PRAGMA user_version").fetchone()[0]
+        version = store.schema_version(db)
         digest = _digest(legacy) if legacy.exists() else None
         if version == 0:
-            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            tables = store.table_names(db)
             if tables - {"snapshot", "notes", "cards"}:
                 raise ValueError("Unrecognized vocabulary database")
             if tables and not digest:
                 raise ValueError("Missing original Anki vocabulary for migration")
-            keep_cards = bool(digest and "snapshot" in tables and db.execute(
-                "SELECT 1 FROM snapshot WHERE generation=?", (_fingerprint(legacy),)
-            ).fetchone())
+            keep_cards = bool(digest and "snapshot" in tables and store.has_snapshot(db, _fingerprint(legacy)))
             data = reader(legacy) if digest else defaults()
             store.initialize(db, data, digest, keep_cards)
         elif version != 1:
             raise ValueError("Unsupported vocabulary database version")
-        elif digest and db.execute("SELECT imported FROM metadata").fetchone()[0] != digest:
+        elif digest and store.imported_digest(db) != digest:
             raise ValueError("Another version of Bunmine wrote a different JSON vocabulary")
     # The migration transaction has committed. A failed archive is safe to retry.
     if digest and legacy.exists():

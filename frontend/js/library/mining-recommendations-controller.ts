@@ -331,7 +331,6 @@ export function bindMiningRecommendations(): void {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ mode: "tools", maxExamples: 3, episodeIds }),
-                    signal,
                 },
             );
             const job = started.data.job as LibraryJobData["job"];
@@ -339,6 +338,7 @@ export function bindMiningRecommendations(): void {
                 throw new Error(getApiErrorMessage(started.data, lt("reportFailed")));
             }
             const result = (await pollLibraryJob(job.id, {
+                subscription: job.subscription,
                 failureMessage: lt("reportFailed"),
                 signal,
             })) as unknown as MiningRecommendationsResponse;

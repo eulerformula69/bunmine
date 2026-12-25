@@ -5,6 +5,7 @@ import { LibraryJobData } from "./library-types.js";
 
 export async function pollLibraryJob(jobId: string, options: {
     failureMessage: string;
+    subscription?: string;
     interval?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -17,7 +18,11 @@ export async function pollLibraryJob(jobId: string, options: {
     const timer = setTimeout(() => controller.abort(timeout), timeoutMs);
     const abort = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener("abort", abort, {once: true});
+    // Read-only POSTs must return the subscription even if the view already closed.
+    const leave = () => controller.abort();
+    if (options.subscription) window.addEventListener("pagehide", leave);
     if (options.signal?.aborted) abort();
+    let finished = false;
     try {
         while (dependencies.now() < deadline) {
             controller.signal.throwIfAborted();
@@ -28,6 +33,8 @@ export async function pollLibraryJob(jobId: string, options: {
                 const total = typeof job.progress.total === "number" ? job.progress.total : null;
                 options.onProgress?.({ processed: job.progress.processed, total }, job);
             }
+            finished = ["completed", "failed", "cancelled"].includes(job?.status ?? "");
+            if (job?.status === "cancelled") throw new DOMException(options.failureMessage, "AbortError");
             if (job?.status === "completed") return job.result;
             if (job?.status === "failed") throw new Error(job.error || job.result?.error || options.failureMessage);
             await dependencies.wait(options.interval ?? 700, controller.signal);
@@ -35,6 +42,13 @@ export async function pollLibraryJob(jobId: string, options: {
         throw timeout;
     } finally {
         clearTimeout(timer);
+        window.removeEventListener("pagehide", leave);
+        if (!finished && options.subscription) {
+            const url = "/library/jobs/" + encodeURIComponent(jobId) + "/subscriptions/" + encodeURIComponent(options.subscription);
+            void fetch(url, {method: "DELETE", keepalive: true}).catch(() => {
+                // A disconnected server can no longer receive this release.
+            });
+        }
         options.signal?.removeEventListener("abort", abort);
     }
 }

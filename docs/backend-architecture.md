@@ -23,7 +23,7 @@ Series relink checks the selected path against the media library root before a r
 `POST /library/scan` starts a scan. `GET /library/scan` returns 405.
 Candidate list and candidate creation use separate GET and POST handlers.
 
-Anki synchronization uses `services/anki_word_sync_service.py`. Pure word rules use `services/anki_word_model.py`.
+Anki synchronization uses `services/anki_word_sync_service.py`. Pure word rules use `services/anki_word_model.py`. Storage and matching share reading extraction and status priority in `backend/anki_fields.py`. The vocabulary SQLite queries live in `repositories/anki_analysis_store.py`. The migration service archives the legacy file after the transaction commits. Library relinking and cover migration use `repositories/file_paths.py` within their original transactions.
 Known Basic and Anki highlight settings use JSON schema version 1. The Anki vocabulary snapshot uses SQLite. Readers accept legacy files without a version and add the version on the next write.
 Writes use a temporary file in the same directory, flush its contents, and replace the destination atomically.
 Invalid JSON and unsupported versions cause an error. Writes keep those files unchanged for manual recovery.
@@ -62,7 +62,9 @@ Unexpected errors use a neutral message and a logged request ID. Input errors re
 The response normalizer accepts older service payloads and returns the same error shape.
 
 The job service limits stored jobs by age and count. Active jobs remain available. A shared ThreadPoolExecutor runs at most four workers; additional jobs wait. Coverage, recommendation analysis and preparation reports deduplicate matching active requests by operation, database, series, options and input revision. Mutating operations and exports are not deduplicated. Deduplication is process-local. A metadata revision cannot detect every change to file contents.
-Browser job polling has a deadline and supports cancellation. Cancellation does not undo accepted server work.
+The start response for a running coverage, recommendation, preparation report or simulation request includes a private subscription token. Shared requests get distinct tokens for the same job. Status responses omit tokens. On abort, timeout, page exit or polling failure, the browser sends `DELETE /library/jobs/{id}/subscriptions/{token}`. Duplicate releases return 204. A lost connection can prevent delivery.
+
+After the final release, the job enters `cancelling`. Queued work skips the worker. Running analyses stop at the next file or cue check and finish as `cancelled`. A new request can start immediately. Normal server shutdown signals these analyses too. Cancellation does not roll back completed writes or interrupt Anki refresh, Reposition or other mutations.
 
 ## Derived data caches
 

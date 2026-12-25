@@ -1,14 +1,7 @@
 from datetime import datetime, timedelta, UTC
 from backend.text_processing import strip_html
 
-STATUS_PRIORITY = {
-    "mature": 5,
-    "young": 4,
-    "learning": 3,
-    "new": 2,
-    "suspended": 1,
-    "unknown": 0,
-}
+from backend.anki_fields import STATUS_PRIORITY
 
 
 def _utc_now_iso() -> str:

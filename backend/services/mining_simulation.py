@@ -1,6 +1,7 @@
 """Read-only what-if coverage for ranked mining candidates."""
 from copy import deepcopy
 
+from backend.services.job_service import check_cancelled
 from backend.services.anki_readings import card_reading
 from backend.services.mining_recommendations import (
     _recommendation_sources,
@@ -23,6 +24,7 @@ def apply_mined_words(cues, statuses, readings, recommendations):
     # Readings must be resolved from actual subtitle units, rather than a blanket
     # spelling status, so homographs with other readings remain unknown.
     for cue in cues:
+        check_cancelled()
         for unit in cue["tokens"]:
             key = normalize_key(unit.get("lemma") or unit.get("surface") or "")
             reading = normalize_key(unit.get("reading") or "")

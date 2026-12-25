@@ -19,6 +19,21 @@ await assert.rejects(pollLibraryJob("test",{failureMessage:"failed"}, {
 const cancelled=new AbortController();
 cancelled.abort();
 await assert.rejects(pollLibraryJob("test",{failureMessage:"failed",signal:cancelled.signal},deps),{name:"AbortError"});
+const originalFetch = globalThis.fetch;
+const releases = [];
+globalThis.fetch = async (url, init) => {
+    releases.push([url, init.method, init.keepalive]);
+    return new Response(null, {status: 204});
+};
+try {
+    await assert.rejects(pollLibraryJob("analysis", {
+        failureMessage: "failed", signal: cancelled.signal, subscription: "mine"
+    }, deps), {name: "AbortError"});
+    await pollLibraryJob("done", {failureMessage: "failed", subscription: "other"}, deps);
+    assert.deepEqual(releases, [["/library/jobs/analysis/subscriptions/mine", "DELETE", true]]);
+} finally {
+    globalThis.fetch = originalFetch;
+}
 const {requestSubtitleWithRetry: retryOnRateLimit} = await import("../dist/esm/library/library-subtitle-request.js");
 const backoff = new AbortController();
 const waiting = retryOnRateLimit(async()=>({response:new Response("",{status:429}),data:{retryAfter:60}}), {

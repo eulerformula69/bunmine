@@ -48,6 +48,7 @@ export interface LibraryJobProgress {
 
 export interface LibraryJobData extends ApiPayload {
     job?: {
+        subscription?: string;
         id?: string;
         status?: string;
         error?: string;
