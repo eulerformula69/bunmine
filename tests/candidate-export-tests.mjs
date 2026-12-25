@@ -134,4 +134,33 @@ exports.trackSave(2, Promise.resolve());
 assert.equal((await exports.load(2)).snapshot.audioEnd, 27);
 console.log("Candidate export: manual, independent IDs, save wait, failure and revision checks passed");
 
+// Enqueue two scenes, repeat the first request, then fail its audio.
+const calls = [];
+let failAudio;
+globalThis.fetch = async (url, options) => {
+    const payload = JSON.parse(options.body);
+    calls.push(payload);
+    if (url.endsWith("/audio-to-anki") && payload.start === 10 && !failAudio) {
+        return new Promise((_resolve, reject) => { failAudio = reject; });
+    }
+    return Response.json({filename: "clip", result: null});
+};
+const a = (await exports.load(1)).snapshot;
+const b = (await exports.load(2)).snapshot;
+const first = media.updateNote(111, a);
+const duplicate = media.updateNote(111, a);
+const second = media.updateNote(222, b);
+b.combinedText = "changed while waiting";
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.length, 2);
+failAudio(new Error("offline"));
+await Promise.all([assert.rejects(first, /offline/), assert.rejects(duplicate, /offline/)]);
+await second;
+assert.equal(calls.length, 5);
+assert.equal(calls.at(-1).params.note.id, 222);
+assert.equal(calls.at(-1).params.note.fields.Sentence, "before word2 after");
+await media.updateNote(111, a);
+assert.equal(calls.at(-1).params.note.id, 111);
+await assert.rejects(media.updateNote(111, a, async () => { throw new Error("expired"); }), /expired/);
+assert.equal(calls.filter(item => item.action === "updateNoteFields").length, 2);
 dom.window.close();

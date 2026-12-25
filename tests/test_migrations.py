@@ -1,7 +1,7 @@
 import pytest
 from contextlib import contextmanager
 
-from backend.migrations import runner
+from backend.migrations import CURRENT_SCHEMA_VERSION, runner
 from backend.repositories.connection import get_db
 from backend.repositories.library_repository import init_library_db
 
@@ -29,11 +29,11 @@ def test_failed_migration_rolls_back_schema_and_version(tmp_path, monkeypatch):
     def failing(conn):
         conn.execute("CREATE TABLE should_rollback(id INTEGER)")
         raise RuntimeError("migration failed")
-    monkeypatch.setattr(runner, "MIGRATIONS", [(9, "failure", failing)])
+    monkeypatch.setattr(runner, "MIGRATIONS", [(CURRENT_SCHEMA_VERSION + 1, "failure", failing)])
     with pytest.raises(RuntimeError, match="migration failed"):
         init_library_db(path)
     with get_db(path) as conn:
-        assert conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0] == "8"
+        assert conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0] == str(CURRENT_SCHEMA_VERSION)
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='should_rollback'").fetchone()
 
 

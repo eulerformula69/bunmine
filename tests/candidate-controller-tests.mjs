@@ -137,6 +137,35 @@ const candidate = () => ({ id: 1, snapshot: { ...snapshot }, anki_note_id: null 
     assert.equal(events.some(([name]) => name === "accept"), true);
     assert.equal(events.some(([name]) => name === "release"), false);
 }
+{
+    const running = new Map();
+    const completions = [];
+    const {review, events} = harness({
+        background: (_candidate, completion) => completions.push(completion),
+        update: id => new Promise((resolve, reject) => running.set(id, {resolve, reject})),
+        removeAfterSuccess: () => true,
+    });
+    const first = {...candidate(), anki_note_id: 101};
+    const second = {...candidate(), id: 2, anki_note_id: 102};
+    await review.attachLatestCandidate(first);
+    assert.ok(review.exporting(first.id));
+    assert.equal(review.isBusy(), false);
+    await review.attachLatestCandidate(first);
+    await review.reject(first);
+    await review.attachLatestCandidate(second);
+    assert.equal(completions.length, 2);
+    assert.equal(events.some(([action]) => action === "reject" || action === "accept"), false);
+    running.get(101).reject(new Error("FFmpeg failed"));
+    await assert.rejects(completions[0], /FFmpeg failed/);
+    assert.equal(review.exporting(first.id), false);
+    assert.ok(review.exporting(second.id));
+    running.get(102).resolve();
+    await completions[1];
+    await review.attachLatestCandidate(first);
+    running.get(101).resolve();
+    await completions[2];
+    assert.equal(events.filter(([action]) => action === "accept").length, 2);
+}
 console.log("Candidate controller tests passed");
 
 dom.window.close();

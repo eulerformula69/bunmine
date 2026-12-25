@@ -1,5 +1,7 @@
 import textwrap
 import logging
+from functools import wraps
+from threading import Lock
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -11,6 +13,19 @@ from backend.settings import Settings
 from backend.utils_validation import normalize_text, to_float
 
 
+def _serialize_output(function):
+    # Separate locks allow the audio and image of one scene to run concurrently.
+    lock = Lock()
+
+    @wraps(function)
+    def run(*args, **kwargs):
+        with lock:
+            return function(*args, **kwargs)
+
+    return run
+
+
+@_serialize_output
 def create_screenshot(settings: Settings, data: dict) -> dict:
     t_val = data.get("time")
     font_size = int(2.0 * int(data.get("fontSize", 40)))
@@ -77,6 +92,7 @@ def create_screenshot(settings: Settings, data: dict) -> dict:
     return {"filename": screenshot_filename, "reused": False}
 
 
+@_serialize_output
 def create_animated_webp(settings: Settings, data: dict) -> dict:
     start = data.get("start")
     end = data.get("end")
@@ -153,6 +169,7 @@ def create_animated_webp(settings: Settings, data: dict) -> dict:
     return {"filename": webp_filename, "reused": False}
 
 
+@_serialize_output
 def create_audio_clip(settings: Settings, data: dict) -> dict:
     start = data.get("start")
     end = data.get("end")

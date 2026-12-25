@@ -49,7 +49,7 @@ A concurrent writer waits for that transaction. Exceptions roll back changes.
 The migration runner enables WAL for both new and existing databases during initialization.
 It locks schema changes and commits migrations with their version update.
 Migration numbers remain unchanged for existing databases, including the gap at version 2.
-Version 3 creates candidate tables. Version 4 adds the revision column. Version 8 adds coverage history with cascading deletion when a series is removed.
+Version 3 creates candidate tables. Version 4 adds the revision column. Version 8 adds coverage history with cascading deletion when a series is removed. Version 9 adds temporary media export leases per candidate. Backups exclude both acquisition and export leases.
 
 `episode_file_query.py` supplies the shared primary-file query.
 `playback_repository.get_library_file_by_id()` reads a file without changing its existence flag.

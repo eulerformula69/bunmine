@@ -1,3 +1,4 @@
+import { createMediaQueue } from "./media-queue.js";
 import { logger } from "../core/logger.js";
 import { getApiErrorMessage } from "../core/api.js";
 import { fetchNotesInfo } from "../anki/notes.js";
@@ -38,7 +39,7 @@ export interface AnkiMediaControllerOptions {
 
 export interface AnkiMediaController {
     buildSnapshot(options?: { subtitleIndex?: number | null; validateAnki?: boolean }): AnkiMediaSnapshot;
-    updateNote(targetNoteId: number, snapshot: AnkiMediaSnapshot): Promise<{ targetWord: string }>;
+    updateNote(targetNoteId: number, snapshot: AnkiMediaSnapshot, check?: () => Promise<void>): Promise<{ targetWord: string }>;
 }
 
 export function createAnkiMediaController(options: AnkiMediaControllerOptions): AnkiMediaController {
@@ -104,14 +105,26 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
         };
     }
 
-    async function updateNote(
+    const enqueue = createMediaQueue<{ targetWord: string }>();
+
+    async function updateNote(targetNoteId: number, value: AnkiMediaSnapshot, check?: () => Promise<void>) {
+        const snapshot = structuredClone(value);
+        const image = buildImageSubtitleExport(snapshot);
+        const text = getSubtitleDisplayText(snapshot.combinedText);
+        const key = JSON.stringify([targetNoteId, snapshot, image, text]);
+        return enqueue(key, () => exportNote(targetNoteId, snapshot, image, text, check));
+    }
+
+    async function exportNote(
         targetNoteId: number,
-        snapshot: AnkiMediaSnapshot
+        snapshot: AnkiMediaSnapshot,
+        imageSubtitles: ReturnType<typeof buildImageSubtitleExport>,
+        exportText: string,
+        check?: () => Promise<void>
     ): Promise<{ targetWord: string }> {
         await options.validateExportSnapshot?.(snapshot);
         const [targetNoteInfo] = await (options.fetchNotesInfo || fetchNotesInfo)(snapshot.ankiUrl, [targetNoteId]);
         const resolved = resolveExportFields(targetNoteInfo, snapshot);
-        const imageSubtitles = buildImageSubtitleExport(snapshot);
         const pictureEndpoint = snapshot.screenshotMode === "webp"
             ? "/animated-webp"
             : "/screenshot";
@@ -130,7 +143,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
                 fontSize: snapshot.fontSize
             };
 
-        const [pictureResponse, audioResponse] = await Promise.all([
+        const [picture, audio] = await Promise.allSettled([
             fetch(buildApiUrl(pictureEndpoint), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -148,6 +161,10 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
                 })
             })
         ]);
+        if (picture.status === "rejected") throw picture.reason;
+        if (audio.status === "rejected") throw audio.reason;
+        const pictureResponse = picture.value;
+        const audioResponse = audio.value;
         const pictureData = await pictureResponse.json();
         const audioData = await audioResponse.json();
 
@@ -156,7 +173,6 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
         }
 
         const targetWord = getNoteWord(targetNoteInfo);
-        const exportText = getSubtitleDisplayText(snapshot.combinedText);
         const sentence = targetWord
             ? boldWordInText(exportText, targetWord)
             : exportText;
@@ -200,6 +216,8 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
             fields[resolved.sentenceFuriganaField] = furiganaSentence;
         }
 
+        await check?.();
+        await options.validateExportSnapshot?.(snapshot);
         await ankiRequest(snapshot.ankiUrl, "updateNoteFields", {
             note: { id: targetNoteId, fields }
         }, { retries: 0, timeoutMs: 5000 });

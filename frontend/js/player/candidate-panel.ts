@@ -18,6 +18,7 @@ export function createCandidatePanel(options: {
     createEditor?: typeof createCandidateContextEditor;
     sidebar: HTMLElement;
     busy(): boolean;
+    exporting?(id: number): boolean;
     select(candidate: MiningCandidate): Promise<CandidateContext | null | void>;
     saveContext(candidate: MiningCandidate, context: CandidateContext, start: number, end: number): Promise<MiningCandidate>;
     acquire(candidate: MiningCandidate, selectedWord: string): Promise<void>;
@@ -127,14 +128,15 @@ export function createCandidatePanel(options: {
             button.append(word, metadata);
             button.setAttribute("aria-label", `${candidate.snapshot.selectedWord} · ${source} · ${time.textContent}`);
             button.setAttribute("aria-pressed", String(active?.id === candidate.id));
-            button.disabled = options.busy() || selecting || editing || adding || skipping;
+            button.disabled = Boolean(options.exporting?.(candidate.id)) || options.busy() || selecting || editing || adding || skipping;
             button.onclick = () => { void select(candidate); };
             list.append(button);
         }
         list.scrollTop = listScroll;
-        editor.set(active, editorContext, options.busy() || selecting || editing);
-        manual.disabled = !active || options.busy() || selecting || editing || adding || skipping;
-        skip.disabled = !active || selecting || editing || skipping;
+        const exporting = Boolean(active && options.exporting?.(active.id));
+        editor.set(active, editorContext, exporting || options.busy() || selecting || editing);
+        manual.disabled = !active || exporting || options.busy() || selecting || editing || adding || skipping;
+        skip.disabled = !active || exporting || selecting || editing || skipping;
     }
     async function select(candidate: MiningCandidate): Promise<void> {
         if (options.busy() || selecting || editing) return;
@@ -152,7 +154,7 @@ export function createCandidatePanel(options: {
         finally { selecting = false; render(); }
     }
     async function add(action: (candidate: MiningCandidate) => Promise<void>): Promise<void> {
-        if (!active || selecting || editing || adding || skipping || options.busy()) return;
+        if (!active || options.exporting?.(active.id) || selecting || editing || adding || skipping || options.busy()) return;
         adding = true;
         render();
         try { await action(active); }

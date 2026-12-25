@@ -97,8 +97,16 @@ export const candidateReview = createCandidateReviewController({
     noteIds: (snapshot) => fetchNoteIdsByQuery(snapshot.ankiUrl, "", "AnkiConnect candidate baseline"),
     copy: (word) => navigator.clipboard.writeText(word),
     verify: verifyCandidateAnkiNote,
-    update: async (noteId, snapshot) => {
-        await updateAnkiNoteWithSnapshot(noteId, snapshot);
+    update: (noteId, snapshot, check) => updateAnkiNoteWithSnapshot(noteId, snapshot, check),
+    background: (candidate, completion) => {
+        clearCandidateReviewToast();
+        const word = candidate.snapshot.selectedWord || "";
+        const pending = showToast(word + " · " + t("candidateAttaching"), "info", 0);
+        void completion.then(() => {
+            showToast(word + " · " + t("candidateDone"), "success");
+        }, error => {
+            reportError(new Error(word + " · " + (error instanceof Error ? error.message : String(error))));
+        }).finally(() => pending.remove());
     },
     sleep,
     changed: () => candidatePanel.refresh(),
@@ -112,6 +120,7 @@ export const candidateLoop = createCandidateLoop(video);
 
 export const candidatePanel = createCandidatePanel({
     sidebar,
+    exporting: candidateReview.exporting,
     busy: () => candidateReview.isBusy() || ankiAcquireRunningState.value,
     playback: (candidate, restart) => {
         if (candidate && JSON.stringify(candidate.snapshot.videoPayload) !== JSON.stringify(getCurrentVideoPayload())) candidate = undefined;

@@ -26,22 +26,31 @@ export function bindManualCardUpdate(
         updating = true;
         button.disabled = true;
         if (selectionButton) selectionButton.disabled = true;
+        let selecting = true;
         const pending = toast(translate("manualCardUpdating"), "info", 0);
         try {
             const snapshot = controller.buildSnapshot();
             const ids = await findNotes(snapshot.ankiUrl, `deck:"${escapeAnkiSearchValue(snapshot.deckName)}"`);
             const latest = ids.reduce((last, id) => Math.max(last, id), 0);
             if (!latest) throw new Error(translate("manualCardDeckEmpty"));
-            await controller.updateNote(latest, snapshot);
+            const work = controller.updateNote(latest, snapshot);
+            // The target and scene are fixed. The next click may select a different note.
+            selecting = false;
+            updating = false;
+            button.disabled = false;
+            if (selectionButton) selectionButton.disabled = false;
+            await work;
             pending?.remove();
             toast(translate("manualCardUpdated"), "success", 5000);
         } catch (error) {
             toast(error instanceof Error ? error.message : String(error), "error");
         } finally {
             pending?.remove();
-            updating = false;
-            button.disabled = false;
-            if (selectionButton) selectionButton.disabled = false;
+            if (selecting) {
+                updating = false;
+                button.disabled = false;
+                if (selectionButton) selectionButton.disabled = false;
+            }
         }
     };
     button?.addEventListener("click", update);

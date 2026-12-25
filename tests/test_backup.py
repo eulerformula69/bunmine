@@ -15,6 +15,8 @@ def test_restore_snapshot_and_retry_without_overwriting(tmp_path):
         db.executescript("""
             CREATE TABLE series(id INTEGER);
             CREATE TABLE episodes(id INTEGER);
+            CREATE TABLE mining_exports(token TEXT);
+            INSERT INTO mining_exports VALUES ('temporary');
             CREATE TABLE mining_acquire(token TEXT);
             INSERT INTO mining_acquire VALUES ('temporary');
             CREATE TABLE jimaku_cache(id INTEGER);
@@ -51,5 +53,6 @@ def test_restore_snapshot_and_retry_without_overwriting(tmp_path):
     assert not (target / "anki_highlight/known-anki-words.sqlite3").exists()
     with closing(sqlite3.connect(target / "library.sqlite3")) as db:
         assert db.execute("SELECT id FROM series").fetchall() == [(42,)]
+        assert db.execute("SELECT * FROM mining_exports").fetchall() == []
         assert db.execute("SELECT * FROM mining_acquire").fetchall() == []
         assert db.execute("SELECT * FROM jimaku_cache").fetchall() == []

@@ -11,7 +11,8 @@ export interface CandidateReviewOptions {
     noteIds(snapshot: AnkiMediaSnapshot): Promise<number[]>;
     copy(word: string): Promise<void>;
     verify(noteId: number, snapshot: AnkiMediaSnapshot): Promise<void>;
-    update(noteId: number, snapshot: AnkiMediaSnapshot): Promise<unknown>;
+    update(noteId: number, snapshot: AnkiMediaSnapshot, check: () => Promise<void>): Promise<unknown>;
+    background?(candidate: MiningCandidate, completion: Promise<boolean>): void;
     sleep(ms: number): Promise<void>;
     changed(): Promise<void>;
     status(message: string): void;
@@ -23,6 +24,7 @@ class CandidateAcquireCancelled extends Error {}
 
 export function createCandidateReviewController(options: CandidateReviewOptions) {
     let busy = false;
+    const exports = new Set<number>();
     let acquireController: AbortController | null = null;
     let activeCandidateId: number | null = null;
     let activeCompletion: Promise<boolean> = Promise.resolve(false);
@@ -57,16 +59,32 @@ export function createCandidateReviewController(options: CandidateReviewOptions)
         candidate: MiningCandidate,
         findNote: (snapshot: AnkiMediaSnapshot, renew: () => Promise<void>) => Promise<number>
     ): Promise<boolean> {
-        if (busy) return false;
+        if (busy || exports.has(candidate.id)) return false;
         busy = true;
         activeCandidateId = candidate.id;
         let token: string | undefined;
         let renewTimer: ReturnType<typeof setInterval> | undefined;
         let leaseError: Error | null = null;
-        let removed = false;
+        let handedOff = false;
         const renew = async () => {
             if (leaseError) throw leaseError;
             await options.action(candidate.id, "renew", token);
+        };
+        const release = async () => {
+            clearInterval(renewTimer);
+            if (token) await options.action(candidate.id, "release", token).catch(() => {});
+        };
+        const finish = async (noteId: number, remove: boolean) => {
+            await options.update(noteId, candidate.snapshot, async () => {
+                await renew();
+                await options.verify(noteId, candidate.snapshot);
+            });
+            if (remove) {
+                await renew();
+                await options.action(candidate.id, "accept", token);
+                token = undefined;
+            }
+            return remove;
         };
         try {
             const claim = await options.action(candidate.id, "claim", undefined, undefined, candidate.revision);
@@ -84,26 +102,33 @@ export function createCandidateReviewController(options: CandidateReviewOptions)
             }
             await renew();
             await options.verify(noteId, candidate.snapshot);
-            options.status(t("candidateAttaching"));
-            await options.update(noteId, candidate.snapshot);
-            if (options.removeAfterSuccess()) {
-                await renew();
-                await options.action(candidate.id, "accept", token);
-                token = undefined;
-                removed = true;
+            const remove = options.removeAfterSuccess();
+            if (options.background) {
+                await options.action(candidate.id, "export", token);
+                handedOff = true;
+                exports.add(candidate.id);
+                const completion = finish(noteId, remove).finally(async () => {
+                    await release();
+                    exports.delete(candidate.id);
+                    await options.changed();
+                });
+                options.background(candidate, completion);
+                return false;
             }
+            options.status(t("candidateAttaching"));
+            const removed = await finish(noteId, remove);
             options.status(t("candidateDone"));
             return removed;
         } finally {
-            clearInterval(renewTimer);
-            if (token) await options.action(candidate.id, "release", token).catch(() => {});
+            if (!handedOff) await release();
             busy = false;
             activeCandidateId = null;
-            await options.changed();
+            if (!handedOff) await options.changed();
         }
     }
     return {
         isBusy: () => busy,
+        exporting: (id: number) => exports.has(id),
         async acquireCandidate(candidate: MiningCandidate): Promise<void> {
             if (busy) return;
             const controller = new AbortController();
@@ -155,6 +180,7 @@ export function createCandidateReviewController(options: CandidateReviewOptions)
                 acquireController?.abort();
                 if (await activeCompletion) return;
             }
+            if (exports.has(candidate.id)) return;
             try {
                 await options.action(candidate.id, "reject");
                 options.status(t("candidateSkipped"));

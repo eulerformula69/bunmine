@@ -72,7 +72,7 @@ def create_backup(root, archive, plans=None):
         with closing(sqlite3.connect((root / _DB).as_uri() + "?mode=ro", uri=True)) as source, \
                 closing(sqlite3.connect(snapshot)) as dest:
             source.backup(dest)
-            for table in ("jimaku_cache", "mining_acquire"):
+            for table in ("jimaku_cache", "mining_acquire", "mining_exports"):
                 if dest.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
                     dest.execute(f"DELETE FROM {table}")
             if dest.total_changes:

@@ -197,3 +197,35 @@ def test_recommendation_retry_after_lost_response_and_review(setup):
     repository.change_candidate(settings.library_db_path, first["id"], "reject")
     assert capture_candidate(settings, snapshot)["id"] == first["id"]
     assert not repository.list_candidates(settings.library_db_path)
+
+
+def test_bound_export_unlocks_other_candidates_and_recovers_after_disconnect(setup):
+    settings, snapshot = setup
+    db = settings.library_db_path
+    first, second = [capture_candidate(settings, snapshot)["id"] for _ in range(2)]
+    change = repository.change_candidate
+    token = change(db, first, "claim")["token"]
+    with pytest.raises(ValueError):
+        change(db, first, "export", token)
+    change(db, first, "bind", token, 123)
+    change(db, first, "export", token)
+    next_token = change(db, second, "claim")["token"]
+    change(db, first, "export", token)
+    change(db, first, "renew", token)
+    change(db, second, "bind", next_token, 456)
+    change(db, second, "export", next_token)
+    for action in ("claim", "reject", "release", "accept"):
+        with pytest.raises(ValueError):
+            change(db, first, action, "wrong")
+    with pytest.raises(ValueError):
+        repository.update_context(db, first, 0, lambda value: value)
+    change(db, second, "accept", next_token)
+    with get_db(db) as conn:
+        conn.execute("UPDATE mining_exports SET expires=0")
+    retry = change(db, first, "claim")
+    assert retry["ankiNoteId"] == 123
+    with pytest.raises(ValueError):
+        change(db, first, "accept", token)
+    change(db, first, "export", retry["token"])
+    change(db, first, "release", retry["token"])
+    assert [row["id"] for row in repository.list_candidates(db)] == [first]

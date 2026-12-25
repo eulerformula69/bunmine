@@ -48,7 +48,9 @@ Bunmine saves the note ID before media export. After an export error, a retry us
 If the app closes before it saves the note ID, the new note can remain unlinked. Check Anki before creating another note.
 Skipping a candidate does not delete its Anki note.
 
-Manual Update Card retains its existing behavior.
+Once Bunmine binds the note, it releases the acquisition lock and protects only the candidate being exported. Choose the next candidate while the player prepares audio and a picture. The player keeps each scene, target note and subtitle display options together. It checks the source, candidate revision and lease again before it writes to Anki.
+
+Manual Update Card uses the same queue. It selects the latest note before queuing the scene. Simultaneous identical requests share one update. Distinct requests run in order, even after an earlier export fails. Keep the tab open until the success message appears. The queue lives in the tab. After a reload, retry pending candidates after their locks expire.
 Enable automatic media attachment in the Candidates settings.
 Selecting a word outside candidate review never starts the Anki listener.
 Candidate review uses an exclusive lock in browsers with Web Locks support, including Chrome.

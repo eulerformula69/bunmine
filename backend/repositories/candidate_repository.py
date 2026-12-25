@@ -87,6 +87,21 @@ def change_candidate(db_path, candidate_id, action, token=None, note_id=None, re
         row = conn.execute("SELECT * FROM mining_candidates WHERE id = ?", (candidate_id,)).fetchone()
         if not row or row["status"] != "pending":
             raise ValueError("Candidate is no longer pending")
+        conn.execute("DELETE FROM mining_exports WHERE expires < ?", (now,))
+        export = conn.execute("SELECT token FROM mining_exports WHERE candidate_id=?", (candidate_id,)).fetchone()
+        if export:
+            if token != export["token"]:
+                raise ValueError("Media export is in progress")
+            if action in {"renew", "export"}:
+                conn.execute("UPDATE mining_exports SET expires=? WHERE candidate_id=?", (now + 120, candidate_id))
+                return {}
+            if action not in {"release", "accept"}:
+                raise ValueError("Media export is in progress")
+            if action == "accept":
+                conn.execute("UPDATE mining_candidates SET status='accepted', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                             (candidate_id,))
+            conn.execute("DELETE FROM mining_exports WHERE candidate_id=?", (candidate_id,))
+            return {}
         lock = conn.execute("SELECT * FROM mining_acquire").fetchone()
         if action == "claim":
             if revision is not None and revision != row["revision"]:
@@ -114,6 +129,11 @@ def change_candidate(db_path, candidate_id, action, token=None, note_id=None, re
             if row["anki_note_id"] and row["anki_note_id"] != note_id:
                 raise ValueError("Candidate already has a different Anki note")
             conn.execute("UPDATE mining_candidates SET anki_note_id = ? WHERE id = ?", (note_id, candidate_id))
+        elif action == "export":
+            if not row["anki_note_id"]:
+                raise ValueError("Anki note ID is required")
+            conn.execute("INSERT INTO mining_exports VALUES (?, ?, ?)", (candidate_id, token, now + 120))
+            conn.execute("DELETE FROM mining_acquire")
         elif action == "accept":
             if not row["anki_note_id"]:
                 raise ValueError("Anki note ID is required")
@@ -138,6 +158,9 @@ def update_context(db_path, candidate_id, revision, transform):
             raise ValueError("The candidate changed in another tab. Select it again.")
         if conn.execute("SELECT 1 FROM mining_acquire WHERE expires >= ?", (time.time(),)).fetchone():
             raise ValueError("Finish the active Anki action before editing context")
+        if conn.execute("SELECT 1 FROM mining_exports WHERE candidate_id=? AND expires>=?",
+                        (candidate_id, time.time())).fetchone():
+            raise ValueError("Media export is in progress")
         snapshot = json.loads(row["snapshot"])
         updated = transform(snapshot)
         conn.execute(
