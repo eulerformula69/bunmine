@@ -24,7 +24,7 @@ def _selection(rows, rec):
     raise ValueError("Subtitles changed. Refresh recommendations.")
 
 
-def capture_recommendation(settings, series_id, rec):
+def recommendation_snapshot(settings, series_id, rec):
     episode_id = rec.get("episodeId")
     if (type(episode_id) is not int or type(rec.get("trackId")) is not int
             or not isinstance(rec.get("id"), str) or not 1 <= len(rec["id"]) <= 128):
@@ -62,4 +62,8 @@ def capture_recommendation(settings, series_id, rec):
             "audioField", "wordAudioField",
         )},
     }
-    return capture_candidate(settings, apply_context(snapshot, context, start, end))
+    return apply_context(snapshot, context, start, end)
+
+
+def capture_recommendation(settings, series_id, rec):
+    return capture_candidate(settings, recommendation_snapshot(settings, series_id, rec))

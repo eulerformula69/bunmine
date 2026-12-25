@@ -5,7 +5,7 @@ const dom = installDom("library");
 const {currentOpenedSeriesState, currentOpenedEpisodesState} = await import("../dist/esm/library/library-state.js");
 const {bindMiningRecommendations} = await import("../dist/esm/library/mining-recommendations-controller.js");
 let revision = "first";
-let jobs = 0;
+let jobs = 0, audioChecks = 0;
 let groups = [], requested, saved;
 globalThis.fetch = async (url, options) => {
     if (url.endsWith("/revision")) return Response.json({revision});
@@ -13,6 +13,11 @@ globalThis.fetch = async (url, options) => {
         requested = JSON.parse(options.body);
         jobs++;
         return Response.json({job: {id: "mining"}});
+    }
+    if (url.endsWith("/mining-recommendations/audio")) {
+        assert.equal(JSON.parse(options.body).episodeId, 9);
+        if (!audioChecks++) return Response.json({}, {status: 409});
+        return Response.json({level: "quiet", rms: -36, peak: -21, quietPercent: 33});
     }
     if (url.endsWith("/mining-recommendations/save")) {
         saved = JSON.parse(options.body);
@@ -55,7 +60,15 @@ frequency.dispatchEvent(new Event("input"));
 assert.equal(document.querySelector(".recommendation-card"), null);
 frequency.value = "3";
 frequency.dispatchEvent(new Event("input"));
-document.querySelector(".recommendation-actions button").click();
+const audio = document.querySelector(".check-audio");
+audio.click();
+await wait();
+assert.match(audio.textContent, /Retry/);
+audio.click();
+await wait();
+assert.match(audio.textContent, /Low volume.*-36.*-21.*33%/);
+assert.equal(saved, undefined);
+document.querySelector(".recommendation-actions button.primary").click();
 await wait();
 assert.deepEqual(saved, {id: "abc", word: "猫", episodeId: 9, sentence: "猫だ", start: 5});
 assert.equal(document.querySelector(".recommendation-card"), null);

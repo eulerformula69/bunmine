@@ -1,4 +1,5 @@
 import json
+from subprocess import SubprocessError
 
 from flask import Blueprint, jsonify, request
 
@@ -12,6 +13,7 @@ from backend.services.mining_recommendations import (
     cached_recommendations_result,
     recommendations_revision,
 )
+from backend.services.recommendation_audio import check_recommendation_audio
 from backend.services.recommendation_capture import capture_recommendation
 from backend.services.subtitle_analysis import VocabularyReportError
 from backend.settings import current_settings
@@ -142,3 +144,14 @@ def save_recommendation(series_id):
         return jsonify(ok=True, candidateId=candidate["id"])
     except (ValueError, VocabularyReportError, OSError):
         return error_response("Check the video and refresh recommendations.", 409, "SCENE_UNAVAILABLE")
+
+
+@mining_recommendation_bp.post("/library/series/<int:series_id>/mining-recommendations/audio")
+def recommendation_audio(series_id):
+    rec = request.get_json(silent=True)
+    if not isinstance(rec, dict):
+        return error_response("Invalid recommendation", 400)
+    try:
+        return jsonify(ok=True, **check_recommendation_audio(current_settings(), series_id, rec))
+    except (ValueError, OSError, SubprocessError):
+        return error_response("Could not check the audio. Check the video and subtitles.", 409, "AUDIO_UNAVAILABLE")

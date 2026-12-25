@@ -310,7 +310,7 @@ body {
 .rec-reason { font-size:12px; color:var(--bm-muted); }
 .rec-reason::before { content:"· "; }
 .rec-reason:first-child::before { content:""; }
-.recommendation-actions { display:flex; gap:8px; justify-content:flex-end; }
+.recommendation-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
 .recommendation-alternatives { border-top:1px solid var(--bm-border); padding-top:8px; margin-top:4px; }
 .recommendation-alternatives summary { cursor:pointer; font-size:13px; color:var(--bm-muted); margin-bottom:6px; }
 .recommendation-alternatives .recommendation-example { padding-top:8px; border-top:1px dashed var(--bm-border); }

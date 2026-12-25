@@ -1,3 +1,4 @@
+import { audioCheckButton } from "./recommendation-audio.js";
 import { miningScope } from "./mining-scope.js";
 import { showToast } from "../core/notifications.js";
 import { normalizeHighlightWord } from "../highlighter/word-status-store.js";
@@ -132,15 +133,17 @@ function renderExample(rec: MiningRecommendation): HTMLElement {
     link.href = `/player?episodeId=${encodeURIComponent(rec.episodeId)}&t=${encodeURIComponent(rec.start)}`;
     link.textContent = lt("recommendationsOpenPlayer");
     const seriesId = currentOpenedSeriesState.value?.id;
+    const { id, word, episodeId, trackId, start, end, anchorStart, anchorEnd } = rec;
+    const scene = JSON.stringify({ id, word, episodeId, trackId, sentence: rec.sentence, start, end, anchorStart, anchorEnd });
+    const base = `/library/series/${seriesId}/mining-recommendations`;
     const save = el("button", "button primary", lt("saveCandidate")) as HTMLButtonElement;
     save.type = "button";
     save.addEventListener("click", async () => {
         save.disabled = true;
         try {
-            const { id, word, episodeId, trackId, sentence, start, end, anchorStart, anchorEnd } = rec;
-            const result = await apiJson(`/library/series/${seriesId}/mining-recommendations/save`, {
+            const result = await apiJson(base + "/save", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id, word, episodeId, trackId, sentence, start, end, anchorStart, anchorEnd }),
+                body: scene,
             });
             if (!result.response.ok || !result.data.ok) throw Error(getApiErrorMessage(result.data));
             save.textContent = lt("candidateSavedShort");
@@ -150,7 +153,7 @@ function renderExample(rec: MiningRecommendation): HTMLElement {
             showToast(String(error), "error", 6000);
         }
     });
-    actions.append(link, save);
+    actions.append(audioCheckButton(base + "/audio", scene), link, save);
 
     card.append(sentence, meta, reasons, actions);
     return card;
