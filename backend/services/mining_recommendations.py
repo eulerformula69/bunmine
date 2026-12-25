@@ -9,6 +9,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
+from backend.services.analysis_memory import reuse_analysis
 from backend.services.job_service import check_cancelled
 from backend.repositories.candidate_repository import recommendation_candidate_rows, recommendation_candidate_revisions
 from backend.repositories.episode_repository import episode_series_id
@@ -184,6 +185,7 @@ def rank_cues(
     max_unknown: int = 5,
     include_known: bool = False,
     ignored_names=(),
+    analyze=analyze_cue,
 ) -> dict:
     """Rank subtitle cues and target words using deterministic local heuristics."""
     deduped = _dedupe_cues(cues)
@@ -199,12 +201,13 @@ def rank_cues(
     incomplete_flags: list[bool] = []
 
     for idx, cue in enumerate(deduped):
+        check_cancelled()
         sentence = cue["sentence"]
         units = cue.get("tokens")
         if units is None:
             units = analysis_units(sentence)
             cue = {**cue, "tokens": units}
-        res = analyze_cue(sentence, units, statuses, readings, ignored_names)
+        res = analyze(sentence, units, statuses, readings, ignored_names)
         analyzed.append((cue, res))
         incomplete_flags.append(_cue_looks_incomplete(sentence, units) if not res["excludedReason"] else False)
         if res["excludedReason"]:
@@ -268,7 +271,7 @@ def rank_cues(
             slice_cues = all_cues[range_start : range_end + 1]
             merged_sentence = " ".join(c["sentence"] for c in slice_cues)
             merged_units = cached_merged_units(quality_bundle, merged_sentence, quality_dirty)
-            merged_res = analyze_cue(merged_sentence, merged_units, statuses, readings, ignored_names)
+            merged_res = analyze(merged_sentence, merged_units, statuses, readings, ignored_names)
             if merged_res["excludedReason"]:
                 range_eval_cache[key] = None
                 return None
@@ -558,9 +561,14 @@ def collect_recommendations(
     min_q: float | None = None,
     max_unknown: int | None = None,
     include_known: bool = False,
+    source_context=None,
 ) -> dict:
-    series, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
-    context = load_context(settings, series_id, eligible, files)
+    if source_context is None:
+        series, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
+        context = load_context(settings, series_id, eligible, files)
+    else:
+        series, context = source_context
+        eligible, files = context.eligible, context.files
     words = context.words
     freq_index, freq_meta = _load_general_frequency(settings)
     cand_sig = _candidates_signature(settings.library_db_path)
@@ -606,6 +614,7 @@ def collect_recommendations(
         max_unknown=eff_max_unknown,
         include_known=include_known,
         ignored_names=ignored_names,
+        analyze=reuse_analysis,
     )
     if mode == "player":
         # Default Player filter: i+1, or i+2 with 1 unique unknown word
@@ -628,7 +637,7 @@ def collect_recommendations(
     if revision != recommendations_revision(settings, series_id, episode_ids)["revision"]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh recommendations")
     with contextlib.suppress(OSError):
-        write_json_atomic(cache, response)
+        write_json_atomic(cache, response, compact=True)
     return {**response, "cached": False}
 
 

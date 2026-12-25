@@ -25,14 +25,17 @@ def serialized_store_update(function):
 
 
 @serialized_store_update
-def write_json_atomic(path: Path, data) -> None:
+def write_json_atomic(path: Path, data, *, compact=False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                          prefix=f".{path.name}.", suffix=".tmp", delete=False) as handle:
             temporary_path = Path(handle.name)
-            json.dump(data, handle, ensure_ascii=False, indent=2)
+            if compact:
+                handle.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+            else:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, path)

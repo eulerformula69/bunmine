@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from threading import Lock
 
+from backend.services.analysis_memory import reuse_analysis
 from backend.services.job_service import check_cancelled
 from backend.services.anki_highlight_store import read_analysis_snapshot
 from backend.services.series_names import read_series_names
@@ -36,7 +37,8 @@ class VocabularyContext:
     def _analyze(self, cues):
         revision = self.revision
         baseline = []
-        result = calculate_coverage(cues, *self.words, ignored_names=self.names, baseline=baseline)
+        result = calculate_coverage(cues, *self.words, ignored_names=self.names,
+                                    baseline=baseline, analyze=reuse_analysis)
         with _lock:
             if revision not in _totals and len(_totals) >= 3:
                 _totals.pop(next(iter(_totals)))

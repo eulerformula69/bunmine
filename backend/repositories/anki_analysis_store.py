@@ -1,5 +1,6 @@
 """SQLite storage for the player and vocabulary analysis."""
 import hashlib
+from functools import lru_cache
 import json
 import sqlite3
 from contextlib import closing, contextmanager
@@ -105,6 +106,14 @@ def save(path, data, notes=None, *, partial=False):
         return db.execute("SELECT COUNT(*) FROM vocabulary").fetchone()[0]
 
 
+def _analysis_fields(raw):
+    info = json.loads(raw)
+    return {k: info[k] for k in ("status", "readingStatuses", "cardIds", "noteId", "deck") if k in info}
+
+
+_cached_fields = lru_cache(maxsize=16384)(_analysis_fields)
+
+
 def _read(db, view, keys=None):
     meta = json.loads(db.execute("SELECT settings FROM metadata WHERE id=1").fetchone()[0])
     query = "SELECT word, info, reading FROM vocabulary"
@@ -116,11 +125,15 @@ def _read(db, view, keys=None):
     query += " ORDER BY vocabulary.rowid"
     words = {}
     for word, raw, reading, *fields in db.execute(query, keys or ()):
-        info = json.loads(raw)
-        if fields and fields[0] is not None:
-            info["fields"] = json.loads(fields[0])
-        if view != "full":
-            info = {k: info[k] for k in ("status", "readingStatuses", "cardIds", "noteId", "deck") if k in info}
+        if view == "full":
+            info = json.loads(raw)
+            if fields and fields[0] is not None:
+                info["fields"] = json.loads(fields[0])
+        else:
+            info = dict(_cached_fields(raw) if len(raw) <= 2048 else _analysis_fields(raw))
+            for key in ("readingStatuses", "cardIds"):
+                if isinstance(info.get(key), (dict, list)):
+                    info[key] = info[key].copy()
             if reading:
                 info["fields"] = {"Reading": reading}
         if view == "player":

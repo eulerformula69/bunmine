@@ -57,9 +57,11 @@ def simulate_mining(settings, series_id, payload):
     ids = payload.get("episodeIds")
     if ids is not None and (not isinstance(ids, list) or not ids or any(type(i) is not int or i < 1 for i in ids)):
         raise VocabularyReportError("Invalid episode selection")
-    recommendations = collect_recommendations(settings, series_id, mode="tools", episode_ids=ids)
-    _, eligible_ids, files = _recommendation_sources(settings, series_id, ids)
+    series, eligible_ids, files = _recommendation_sources(settings, series_id, ids)
     context = load_context(settings, series_id, eligible_ids, files)
+    recommendations = collect_recommendations(
+        settings, series_id, mode="tools", episode_ids=ids, source_context=(series, context),
+    )
     cues = list(context.cues())
     eligible = [r for r in recommendations["recommendations"]
                 if r.get("seriesCount", 1) >= frequency and r["unknownCount"] <= max_unknown

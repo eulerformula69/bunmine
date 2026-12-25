@@ -112,13 +112,13 @@ def analyze_cue(sentence, units, statuses, readings, ignored_names=(), *, depend
     }
 
 
-def calculate_coverage(cues, statuses, readings, ignored_names=(), *, baseline=None):
+def calculate_coverage(cues, statuses, readings, ignored_names=(), *, baseline=None, analyze=analyze_cue):
     total, episodes, unique = _totals(), {}, {}
     for cue in cues:
         check_cancelled()
         episode = episodes.setdefault(cue["episodeId"], {**_totals(), "title": cue["episode"]})
         keys = set() if baseline is not None else None
-        result = analyze_cue(cue["sentence"], cue["tokens"], statuses, readings, ignored_names, dependencies=keys)
+        result = analyze(cue["sentence"], cue["tokens"], statuses, readings, ignored_names, dependencies=keys)
         if baseline is not None:
             baseline.append((keys, result["known"], result["total"]))
         reason = result["excludedReason"]

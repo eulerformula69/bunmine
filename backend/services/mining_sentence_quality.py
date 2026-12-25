@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import json
 import re
 import unicodedata
 from pathlib import Path
 
+from backend.services.analysis_memory import read_quality
 from backend.services.anki_highlight_store import write_json_atomic
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_coverage import HAN, KANA, SPEAKER
@@ -455,8 +455,7 @@ def _load_quality_cache_bundle(settings: Settings | None, scope_key: str) -> dic
         return {}
     path = _quality_cache_path(settings, scope_key)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return read_quality(path)
     except (OSError, ValueError):
         return {}
 
@@ -465,7 +464,7 @@ def _save_quality_cache_bundle(settings: Settings | None, scope_key: str, bundle
     if settings is None:
         return
     with contextlib.suppress(OSError):
-        write_json_atomic(_quality_cache_path(settings, scope_key), bundle)
+        write_json_atomic(_quality_cache_path(settings, scope_key), bundle, compact=True)
 
 
 def _quality_cache_key(

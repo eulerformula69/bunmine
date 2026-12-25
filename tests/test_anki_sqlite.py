@@ -96,3 +96,14 @@ def test_full_refresh_preserves_unchanged_rows_and_removes_deleted_cards(tempora
         assert not db.execute("SELECT * FROM cards").fetchall()
         assert not db.execute("SELECT * FROM notes").fetchall()
     assert not store.read_known_anki_data(temporary_settings)["words"]
+
+
+def test_analysis_snapshots_do_not_share_mutable_card_data(temporary_settings):
+    entry = {"status": "new", "cardIds": [3], "readingStatuses": {"ねこ": "new"}}
+    store.write_known_anki_data({"words": {"猫": entry}}, temporary_settings)
+    snapshot = store.read_analysis_snapshot(temporary_settings)["words"]["猫"]
+    snapshot["cardIds"].append(42)
+    snapshot["readingStatuses"]["ねこ"] = "mature"
+    fresh = store.read_analysis_snapshot(temporary_settings)["words"]["猫"]
+    assert fresh["cardIds"] == [3]
+    assert fresh["readingStatuses"] == {"ねこ": "new"}

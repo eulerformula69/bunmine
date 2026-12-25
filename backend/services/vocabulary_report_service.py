@@ -60,5 +60,5 @@ def collect_coverage_cues(settings: Settings, series_id: int) -> dict:
     }
     # The result remains usable even on read-only storage.
     with contextlib.suppress(OSError):
-        write_json_atomic(_coverage_result_path(settings, series_id), result)
+        write_json_atomic(_coverage_result_path(settings, series_id), result, compact=True)
     return {**result, "cached": False}

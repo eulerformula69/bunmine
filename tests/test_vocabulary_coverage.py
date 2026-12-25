@@ -179,3 +179,32 @@ def test_ellipsis_does_not_exclude_spoken_words():
     result = calculate_coverage([cue("猫…犬")], {"猫": "young"}, {})
     assert result["total"]["excluded"] == 0
     assert result["total"]["bins"][1] == 1
+
+
+def test_repeated_coverage_tracks_added_words_readings_and_exclusions(temporary_settings, tmp_path, monkeypatch):
+    from backend.services.series_names import save_series_names
+
+    path = tmp_path / "episode.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫と犬\n", encoding="utf-8")
+    files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
+    monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
+    words = {}
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": words})
+
+    def totals():
+        result = service.collect_coverage_cues(temporary_settings, 1)
+        return result["total"]["known"], result["total"]["total"]
+
+    assert totals() == totals() == (0, 2)
+    words["猫"] = {"status": "young", "readingStatuses": {"ねこ": "young"}}
+    assert totals() == (1, 2)
+    words["猫"]["readingStatuses"]["ねこ"] = "new"
+    assert totals() == (0, 2)
+    words["犬"] = {"status": "mature"}
+    assert totals() == (1, 2)
+    save_series_names(temporary_settings, 1, ["犬"])
+    assert totals() == (0, 1)
+    save_series_names(temporary_settings, 1, [])
+    assert totals() == (1, 2)
+    words.clear()
+    assert totals() == (0, 2)

@@ -167,7 +167,7 @@ def collect_preparation(settings, series_id, payload):
             "planStatuses": _plan_statuses(payload.get("selected", []), *words)}
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(cache, {**result, "planStatuses": {}})
+        write_json_atomic(cache, {**result, "planStatuses": {}}, compact=True)
     except OSError:
         pass
     return {**result, "cached": False}

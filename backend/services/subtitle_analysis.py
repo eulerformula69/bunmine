@@ -3,10 +3,12 @@ import hashlib
 import json
 import re
 from importlib.metadata import version
+from functools import lru_cache
 from pathlib import Path
 
 import pysubs2
 
+from backend.services.analysis_memory import read_morphology
 from backend.services.job_service import check_cancelled
 from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.settings import Settings
@@ -24,6 +26,7 @@ class VocabularyReportError(ValueError):
     pass
 
 
+@lru_cache(maxsize=1)
 def analysis_revision():
     return f"{ANALYSIS_VERSION}:{dictionary_version()}:{version('SudachiPy')}"
 
@@ -66,12 +69,10 @@ def cached_cues(settings, files):
         content = path.read_bytes()
         cache = settings.data_dir / "coverage-cache" / morphology_filename(path, content)
         try:
-            rows = json.loads(cache.read_text(encoding="utf-8"))
-            if not isinstance(rows, list):
-                raise ValueError("Invalid cache")
+            rows = read_morphology(cache)
         except (OSError, ValueError):
             rows = list(_parse_cues(path, content))
-            write_json_atomic(cache, rows)
+            write_json_atomic(cache, rows, compact=True)
         for row in rows:
             yield {**row, "episodeId": item["episodeId"], "episode": item["episode"]}
 
