@@ -56,7 +56,6 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     const setControlsVisible = (visible: boolean) => {
         controls.style.opacity = visible ? "1" : "0";
         controls.style.pointerEvents = visible ? "auto" : "none";
-        videoContainer.classList.toggle("controls-visible", visible);
     };
     const updateControlsHeight = () => {
         if (controls.offsetHeight) videoContainer.style.setProperty("--player-controls-height", `${controls.offsetHeight}px`);

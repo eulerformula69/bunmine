@@ -123,13 +123,9 @@ select:hover {
 }
 
 .subtitle-overlay-region-bottom {
-  bottom: 4%;
+  bottom: max(4%, var(--player-controls-height, 120px));
   display: flex;
   flex-direction: column-reverse;
-}
-
-#videoContainer.controls-visible .subtitle-overlay-region-bottom {
-  bottom: max(4%, var(--player-controls-height, 120px));
 }
 
 .subtitle-overlay-region-top {
