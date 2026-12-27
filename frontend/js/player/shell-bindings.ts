@@ -10,6 +10,7 @@ export interface PlayerShellBindingsOptions {
     multiInput: HTMLInputElement;
     playPause: HTMLElement;
     progress: HTMLInputElement;
+    controls: HTMLElement;
     videoPickerModal?: HTMLElement | null;
     videoPickerCancelButton?: HTMLElement | null;
     handleFiles: (files: FileList | null) => unknown;
@@ -17,7 +18,7 @@ export interface PlayerShellBindingsOptions {
 
 export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     const { video, volume, dropzone, videoContainer, multiInput, playPause,
-        progress } = options;
+        progress, controls } = options;
 
     video.volume = Number(volume.value);
     volume.addEventListener("input", () => {
@@ -52,6 +53,17 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     bindSettingsModal();
 
     bindProgressSlider(video, progress);
+    const setControlsVisible = (visible: boolean) => {
+        controls.style.opacity = visible ? "1" : "0";
+        controls.style.pointerEvents = visible ? "auto" : "none";
+        videoContainer.classList.toggle("controls-visible", visible);
+    };
+    const updateControlsHeight = () => {
+        if (controls.offsetHeight) videoContainer.style.setProperty("--player-controls-height", `${controls.offsetHeight}px`);
+    };
+    updateControlsHeight();
+    new ResizeObserver(updateControlsHeight).observe(controls);
+    setControlsVisible(true);
     let cursorTimer: ReturnType<typeof setTimeout> | undefined;
     let pointerOverVideo = false;
     const showCursor = () => {
@@ -67,10 +79,14 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
         const target = event.target;
         pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line"));
         scheduleCursorHide();
+        const rect = videoContainer.getBoundingClientRect();
+        const isBottom = event.clientY - rect.top >= rect.height - Math.max(120, controls.offsetHeight + 12);
+        setControlsVisible(isBottom);
     });
     const leaveVideo = () => {
         pointerOverVideo = false;
         showCursor();
+        setControlsVisible(false);
     };
     videoContainer.addEventListener("mouseleave", leaveVideo);
     document.documentElement.addEventListener("mouseleave", leaveVideo);
@@ -79,6 +95,10 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     video.addEventListener("play", scheduleCursorHide);
     video.addEventListener("pause", showCursor);
     video.addEventListener("ended", showCursor);
+
+    controls.addEventListener("focusin", () => {
+        setControlsVisible(true);
+    });
 
     document.addEventListener("visibilitychange", () => {
         if (document.hidden && !video.paused) void playMedia(video);

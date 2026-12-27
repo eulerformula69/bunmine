@@ -6,11 +6,15 @@ const elements = await import('../dist/esm/core/dom.js');
 const { video, videoContainer, controls } = elements;
 const { bindPlayerShell } = await import('../dist/esm/player/shell-bindings.js');
 bindPlayerShell({ ...elements, handleFiles() {} });
-for (const type of ['mouseleave', 'mousemove', 'mouseleave']) {
-    videoContainer.dispatchEvent(new MouseEvent(type));
-    assert.notEqual(getComputedStyle(controls).opacity, '0');
-    assert.notEqual(getComputedStyle(controls).pointerEvents, 'none');
+videoContainer.getBoundingClientRect = () => ({ top: 0, height: 900 });
+for (const clientY of [450, 880, 450, 880]) {
+    videoContainer.dispatchEvent(new MouseEvent('mousemove', { clientY }));
+    const visible = clientY === 880;
+    assert.equal(getComputedStyle(controls).opacity, visible ? '1' : '0');
+    assert.equal(getComputedStyle(controls).pointerEvents, visible ? 'auto' : 'none');
 }
+videoContainer.dispatchEvent(new MouseEvent('mouseleave'));
+assert.equal(getComputedStyle(controls).opacity, '0');
 const {playMedia}=await import('../dist/esm/video/media-playback.js');
 const errors=[];
 await playMedia({play:async()=>{throw new DOMException('cancelled','AbortError');}},error=>errors.push(error));
