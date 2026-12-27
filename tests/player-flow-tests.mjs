@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import {installDom} from './dom-environment.mjs';
 const dom=installDom();
 const {state}=await import('../dist/esm/core/state.js');
-const {video}=await import('../dist/esm/core/dom.js');
+const elements = await import('../dist/esm/core/dom.js');
+const { video, videoContainer, controls } = elements;
+const { bindPlayerShell } = await import('../dist/esm/player/shell-bindings.js');
+bindPlayerShell({ ...elements, handleFiles() {} });
+for (const type of ['mouseleave', 'mousemove', 'mouseleave']) {
+    videoContainer.dispatchEvent(new MouseEvent(type));
+    assert.notEqual(getComputedStyle(controls).opacity, '0');
+    assert.notEqual(getComputedStyle(controls).pointerEvents, 'none');
+}
 const {playMedia}=await import('../dist/esm/video/media-playback.js');
 const errors=[];
 await playMedia({play:async()=>{throw new DOMException('cancelled','AbortError');}},error=>errors.push(error));
