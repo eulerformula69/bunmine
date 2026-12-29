@@ -27,7 +27,7 @@ The backend also persists completed coverage aggregates under `coverage-result-c
 
 The completed job returns total, episodes and unique, with the episode counts and revision. The two maps use arrays of key-value pairs. The browser stores these aggregates in localStorage under bunmine.coverage.v2.{id}. It can render a saved result immediately, then check the revision without transferring the full vocabulary or subtitle corpus. Manual refresh bypasses the browser's saved totals, but can reuse a matching server-side aggregate. A series change aborts the browser request.
 
-## Viewing recommendations
+## Lexical difficulty
 
 Choose the first row satisfying both thresholds in descending order, using unrounded ratios. No eligible data means no rating.
 
@@ -40,10 +40,10 @@ Choose the first row satisfying both thresholds in descending order, using unrou
 | Hard | 65% | 25% |
 | Very hard | Otherwise | Otherwise |
 
-These are Bunmine heuristics, not validated proficiency thresholds. Each level has distinct localized advice. The six-segment scale fills from one to six segments; all filled segments use the rating color and empty segments remain neutral.
+The same thresholds apply to the series and to individual episodes. These are Bunmine lexical heuristics, not validated proficiency thresholds or an estimate of listening comprehension. Each level has distinct localized advice. The six-segment scale fills from one to six segments; all filled segments use the rating color and empty segments remain neutral.
 Mining potential is independent: high at i+1 >= 20%, moderate at >= 10% and below 20%, low below 10%. No mining advice is shown without analyzed cues. Advice is local and deterministic.
 The recommendation panel requests Jiten statistics for anime. It first checks exact titles and aliases. If the library title omits a release year that Jiten lists in parentheses or brackets, a single match is enough. A short English title can match the part before the subtitle if it clearly identifies the original series. If the search fails for a title that ends in a first-season label such as `S01`, the backend retries with the base title. The backend caches results in memory for 24 hours. Jiten statistics do not affect Bunmine's calculations.
-The Tools panel shows four primary metrics, a stacked i+0/i+1/i+2/i+3+ distribution, recommendations, episode lines for word coverage and i+0, compact counts and expandable details. See [UI guidelines](ui-guidelines.md).
+The Tools panel shows four primary metrics, a stacked i+0/i+1/i+2/i+3+ distribution, recommendations, episode lines for word coverage and i+0, compact counts and expandable details. The episode difficulty table opens directly below the series score. It marks the same starting or resuming episode as the series Play action. Episodes without analyzed lines have no rating, keep their original numbers, and leave gaps in the chart. See [UI guidelines](ui-guidelines.md).
 
 ## Limits and checks
 

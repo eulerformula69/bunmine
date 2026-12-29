@@ -102,6 +102,10 @@ body {
 .coverage-panel summary { cursor:pointer; padding:8px 0; }
 .coverage-panel table { width:100%; border-collapse:collapse; }
 .coverage-panel td,.coverage-panel th { padding:8px; text-align:left; border-bottom:1px solid #ffffff15; }
+.coverage-episode-details { margin-bottom:16px; }
+.coverage-episode-table { min-width:0; max-width:100%; overflow-x:auto; }
+.coverage-episode-table th:first-child,.coverage-episode-table td:first-child { min-width:9rem; }
+.coverage-episode-table td:first-child { overflow-wrap:anywhere; }
 
 .coverage-panel { padding:20px; min-width:0; }
 .coverage-panel .coverage-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }

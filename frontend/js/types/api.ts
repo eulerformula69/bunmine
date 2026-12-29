@@ -77,6 +77,7 @@ export interface LibraryEpisode {
     id: number;
     title?: string;
     episodeNumber?: number | null;
+    seasonNumber?: number | null;
     videoFileId?: number | null;
     subtitleFileId?: number | null;
     subtitleFiles?: { id: number; filename: string }[];
