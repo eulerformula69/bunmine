@@ -65,6 +65,7 @@ export interface LibrarySeries {
     episodesWithSubtitle?: number;
     inProgressEpisodes?: number;
     currentTimeSeconds?: number;
+    resumeEpisode?: Pick<LibraryEpisode, "id" | "episodeNumber" | "seasonNumber" | "title"> | null;
     watchedSeconds?: number;
     lastWatchedAt?: string | null;
     createdAt?: string | null;

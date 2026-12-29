@@ -473,6 +473,7 @@ export default {
         "openEpisodes": "Open episodes",
         "detailProgress": "Watched {watched} of {total}",
         "currentEpisode": "Current episode: {number}",
+        "seriesNoPlayableEpisode": "No playable episode available",
         "allEpisodesCompleted": "All available episodes are completed",
         "subtitlesGroup": "Subtitles",
         "mediaGroup": "Media",

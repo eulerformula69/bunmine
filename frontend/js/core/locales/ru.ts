@@ -473,6 +473,7 @@ export default {
         "openEpisodes": "Открыть эпизоды",
         "detailProgress": "Просмотрено {watched} из {total}",
         "currentEpisode": "Текущий эпизод: {number}",
+        "seriesNoPlayableEpisode": "Нет доступных для просмотра серий",
         "allEpisodesCompleted": "Все доступные эпизоды просмотрены",
         "subtitlesGroup": "Субтитры",
         "mediaGroup": "Медиа",

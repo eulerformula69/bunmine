@@ -102,6 +102,63 @@ def test_library_series_list_and_detail_report_link_status_and_counts(tmp_path):
     assert detail["episodes"][0]["videoFilename"].endswith("Show - 01.mkv")
 
 
+def test_catalog_resume_selects_same_playable_episode_as_details_order(tmp_path):
+    db_path = tmp_path / "library.sqlite3"
+    init_library_db(db_path)
+    episode_ids = {}
+
+    with get_db(db_path) as conn:
+        series_id = conn.execute(
+            "INSERT INTO series(title, normalized_title) VALUES('Show', 'show')"
+        ).lastrowid
+        for number in (7, 3, 5, 1, 2, 4):
+            episode_id = conn.execute(
+                """INSERT INTO episodes(
+                    series_id, normalized_key, title, season_number, episode_number, is_ignored
+                ) VALUES(?, ?, ?, 1, ?, ?)""",
+                (series_id, f"show|s1|e{number}", f"Episode {number}", number, int(number == 1)),
+            ).lastrowid
+            episode_ids[number] = episode_id
+            video_name = f"Episode {number}.mkv"
+            if number != 2:
+                (tmp_path / video_name).write_bytes(b"fixture video")
+            conn.execute(
+                """INSERT INTO library_files(
+                    series_id, episode_id, file_type, path, relative_path, file_exists, is_primary
+                ) VALUES(?, ?, 'video', ?, ?, ?, 1)""",
+                (series_id, episode_id, str(tmp_path / video_name), video_name, int(number != 2)),
+            )
+
+    for number, seconds in [(1, 1200), (2, 1140), (3, 180), (4, 1300), (7, 1020)]:
+        save_episode_progress(db_path, episode_ids[number], seconds, 1440, seconds, number == 4)
+
+    series = get_library_series_list(db_path)[0]
+    detail = get_library_series_detail(db_path, series_id)["episodes"]
+    assert [episode["episodeNumber"] for episode in detail] == [1, 2, 3, 4, 5, 7]
+    assert detail[0]["isIgnored"] and not detail[1]["hasVideo"]
+    assert series["currentTimeSeconds"] == detail[2]["currentTimeSeconds"] == 180
+    assert series["resumeEpisode"]["id"] == detail[2]["id"] == episode_ids[3]
+    assert series["resumeEpisode"]["episodeNumber"] == 3
+    assert series["resumeEpisode"]["seasonNumber"] == 1
+
+    # Only unplayable/ignored episodes still have saved progress. The next playable
+    # episode has not been started, so the catalog must not advertise a timestamp.
+    for number in (3, 7):
+        set_episode_completed(db_path, episode_ids[number], True)
+    series = get_library_series_list(db_path)[0]
+    assert series["currentTimeSeconds"] == 0
+    assert series["resumeEpisode"] is None
+    detail = get_library_series_detail(db_path, series_id)["episodes"]
+    next_episode = next(
+        episode for episode in detail
+        if not episode["isIgnored"] and episode["hasVideo"] and not episode["completed"]
+    )
+    assert next_episode["episodeNumber"] == 5
+    assert next_episode["currentTimeSeconds"] == 0
+
+
+
+
 def test_library_series_detail_marks_partial_when_subtitle_is_missing(tmp_path):
     db_path = tmp_path / "library.sqlite3"
     media_root = tmp_path / "media"

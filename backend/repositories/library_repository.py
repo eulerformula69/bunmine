@@ -12,6 +12,8 @@ from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import primary_file_id_sql
 
 
+_EPISODE_ORDER_SQL = "COALESCE(e.season_number, 1), e.episode_number IS NULL, e.episode_number, e.title, e.id"
+
 def init_library_db(db_path: Path) -> None:
     """Initialize the library database schema."""
     from backend.migrations.runner import run_migrations
@@ -115,7 +117,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
     """Get list of all series with aggregated statistics."""
     with get_db(db_path) as conn:
         rows = conn.execute(
-            """
+            f"""
             WITH episode_file_stats AS (
                 SELECT
                     episode_id,
@@ -135,13 +137,21 @@ def get_library_series_list(db_path: Path) -> list[dict]:
                     SUM(CASE WHEN wp.current_time_seconds > 5 AND wp.completed = 0 THEN 1 ELSE 0 END)
                         AS in_progress_episodes,
                     SUM(COALESCE(wp.watched_seconds, 0)) AS watched_seconds,
-                    MAX(CASE WHEN wp.completed = 0 THEN wp.current_time_seconds END) AS latest_current_time_seconds,
                     MAX(wp.last_watched_at) AS last_watched_at
                 FROM episodes e
                 LEFT JOIN episode_file_stats efs ON efs.episode_id = e.id
                 LEFT JOIN watch_progress wp ON wp.episode_id = e.id
                 WHERE e.is_ignored = 0
                 GROUP BY e.series_id
+            ),
+            series_resume AS (
+                -- The first playable episode with saved progress, as in LibraryPresentation.primaryAction.
+                SELECT e.series_id, e.id, e.episode_number, e.season_number, e.title, wp.current_time_seconds,
+                    ROW_NUMBER() OVER (PARTITION BY e.series_id ORDER BY {_EPISODE_ORDER_SQL}) AS position
+                FROM episodes e
+                JOIN episode_file_stats efs ON efs.episode_id = e.id AND efs.has_video = 1
+                JOIN watch_progress wp ON wp.episode_id = e.id
+                WHERE e.is_ignored = 0 AND wp.completed = 0 AND wp.current_time_seconds > 5
             ),
             series_card_stats AS (
                 SELECT
@@ -162,13 +172,18 @@ def get_library_series_list(db_path: Path) -> list[dict]:
                 COALESCE(ses.completed_episodes, 0) AS completed_episodes,
                 COALESCE(ses.in_progress_episodes, 0) AS in_progress_episodes,
                 COALESCE(ses.watched_seconds, 0) AS watched_seconds,
-                ses.latest_current_time_seconds,
+                resume.id AS resume_episode_id,
+                resume.episode_number AS resume_episode_number,
+                resume.season_number AS resume_season_number,
+                resume.title AS resume_episode_title,
+                resume.current_time_seconds,
                 ses.last_watched_at,
                 s.created_at,
                 COALESCE(scs.cards_count, 0) AS cards_count,
                 COALESCE(scs.mined_words_count, 0) AS mined_words_count
             FROM series s
             LEFT JOIN series_episode_stats ses ON ses.series_id = s.id
+            LEFT JOIN series_resume resume ON resume.series_id = s.id AND resume.position = 1
             LEFT JOIN series_card_stats scs ON scs.series_id = s.id
             ORDER BY s.sort_title, s.title
             """
@@ -193,7 +208,13 @@ def get_library_series_list(db_path: Path) -> list[dict]:
                     "completedEpisodes": int(row["completed_episodes"]),
                     "inProgressEpisodes": int(row["in_progress_episodes"]),
                     "watchedSeconds": float(row["watched_seconds"] or 0),
-                    "currentTimeSeconds": float(row["latest_current_time_seconds"] or 0),
+                    "currentTimeSeconds": float(row["current_time_seconds"] or 0),
+                    "resumeEpisode": {
+                        "id": row["resume_episode_id"],
+                        "episodeNumber": row["resume_episode_number"],
+                        "seasonNumber": row["resume_season_number"],
+                        "title": row["resume_episode_title"],
+                    } if row["resume_episode_id"] is not None else None,
                     "lastWatchedAt": row["last_watched_at"],
                     "createdAt": row["created_at"],
                     "cardsCount": int(row["cards_count"]),
@@ -253,7 +274,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
                 ON subtitle_name.id = ({primary_file_id_sql("subtitle", existing=False)})
             LEFT JOIN episode_card_stats ecs ON ecs.episode_id = e.id
             WHERE e.series_id = ?
-            ORDER BY COALESCE(e.season_number, 1), e.episode_number IS NULL, e.episode_number, e.title
+            ORDER BY {_EPISODE_ORDER_SQL}
             """,
             (series_id,),
         ).fetchall()

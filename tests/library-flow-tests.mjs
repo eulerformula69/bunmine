@@ -233,6 +233,61 @@ for (const completedEpisodes of [0, 1]) {
     }
     assert.equal(navigation.href, nextEpisodeUrl, 'The playback button opens the next episode even without saved time');
 }
+const earlierEpisodeUrl = '/player?serialID=25&episodeId=3';
+const laterEpisodeUrl = '/player?serialID=25&episodeId=7';
+const fallbackEpisodeUrl = '/player?serialID=25&episodeId=5';
+const resumedSeries = {
+    id: 25, title: 'Two episodes in progress', episodesCount: 5,
+    completedEpisodes: 1, currentTimeSeconds: 180, inProgressEpisodes: 3,
+    resumeEpisode: {id: 14, episodeNumber: 3, seasonNumber: 1, title: 'Episode 3'},
+};
+const resumableEpisodes = [
+    {id: 12, episodeNumber: 1, hasVideo: true, isIgnored: true, currentTimeSeconds: 1200, playerUrl: '/ignored'},
+    {id: 13, episodeNumber: 2, hasVideo: false, currentTimeSeconds: 1140, playerUrl: '/missing-video'},
+    {id: 14, episodeNumber: 3, hasVideo: true, currentTimeSeconds: 180, playerUrl: earlierEpisodeUrl},
+    {id: 15, episodeNumber: 4, hasVideo: true, currentTimeSeconds: 1300, completed: true, playerUrl: '/completed'},
+    {id: 16, episodeNumber: 5, hasVideo: true, currentTimeSeconds: 0, playerUrl: fallbackEpisodeUrl},
+    {id: 17, episodeNumber: 7, hasVideo: true, currentTimeSeconds: 1020, playerUrl: laterEpisodeUrl},
+];
+let detailEpisodes = resumableEpisodes;
+globalThis.fetch = async () => Response.json({
+    series: {id: resumedSeries.id, title: resumedSeries.title, episodesCount: resumedSeries.episodesCount},
+    episodes: detailEpisodes,
+});
+const assertOpens = async (card, expectedUrl) => {
+    navigation.href = '';
+    card.querySelector('.card-action').click();
+    for (let attempt = 0; attempt < 20 && !navigation.href; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(navigation.href, expectedUrl);
+};
+const card = libraryView.renderSeriesCard(resumedSeries);
+const cardNote = card.querySelector('.continue-note').textContent;
+assert.match(cardNote, /\b3\b.*\b3m\b/, 'the catalog names the episode whose position it shows');
+assert.doesNotMatch(cardNote, /\b17m\b/);
+await assertOpens(card, earlierEpisodeUrl);
+await libraryView.openSeries(resumedSeries.id);
+assert.equal(document.getElementById('seriesPrimaryAction').getAttribute('href'), earlierEpisodeUrl);
+assert.match(document.getElementById('seriesCurrentEpisode').textContent, /\b3\b.*\b3m\b/,
+    'the detail header and button describe the same playable episode');
+
+detailEpisodes = resumableEpisodes.map(item =>
+    [3, 7].includes(item.episodeNumber) ? {...item, completed: true} : item);
+const betweenEpisodes = libraryView.renderSeriesCard({
+    ...resumedSeries, resumeEpisode: null, currentTimeSeconds: 0, completedEpisodes: 3,
+});
+assert.equal(betweenEpisodes.querySelector('.continue-note'), null,
+    'an untouched next episode has no resume timestamp');
+await assertOpens(betweenEpisodes, fallbackEpisodeUrl);
+await libraryView.openSeries(resumedSeries.id);
+assert.equal(document.getElementById('seriesPrimaryAction').getAttribute('href'), fallbackEpisodeUrl);
+const fallbackLabel = document.getElementById('seriesCurrentEpisode').textContent;
+assert.match(fallbackLabel, /\b5\b/);
+assert.doesNotMatch(fallbackLabel, /\d+m\b/, 'the untouched episode has no timestamp even in details');
+
+
+
 mark("Playback navigation");
 state.librarySeriesState.value = Array.from({length: 150}, (_, i) => ({
     id: i + 1, title: "Test " + (i + 1), coverUrl: "/cover/" + i,

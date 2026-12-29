@@ -4,7 +4,10 @@ import { lt } from "./library-i18n.js";
 import { LibraryPresentation } from "./library-presentation.js";
 import { LibraryEpisodeView } from "./library-types.js";
 
-export function episodeNumber(episode: LibraryEpisodeView) {
+export function episodeNumber(episode: LibraryEpisodeView, includeSeason = false) {
+    if (includeSeason && episode.episodeNumber != null && (episode.seasonNumber ?? 1) > 1) {
+        return `${episode.seasonNumber}×${episode.episodeNumber}`;
+    }
     return episode.episodeNumber ?? episode.title ?? "—";
 }
 

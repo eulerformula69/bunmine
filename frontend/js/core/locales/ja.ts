@@ -473,6 +473,7 @@ export default {
         "openEpisodes": "エピソードを開く",
         "detailProgress": "{total}話中{watched}話視聴済み",
         "currentEpisode": "現在のエピソード: {number}",
+        "seriesNoPlayableEpisode": "再生できるエピソードはありません",
         "allEpisodesCompleted": "すべてのエピソードを視聴済み",
         "subtitlesGroup": "字幕",
         "mediaGroup": "メディア",

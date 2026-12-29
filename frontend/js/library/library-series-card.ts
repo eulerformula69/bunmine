@@ -3,6 +3,7 @@ import { formatTime } from "../core/formatters.js";
 import { safeWebUrl } from "../core/safe-url.js";
 import { lt } from "./library-i18n.js";
 import { LibraryPresentation } from "./library-presentation.js";
+import { episodeNumber } from "./library-episode-view.js";
 import { LibrarySeriesView } from "./library-types.js";
 
 export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<void>, play: () => Promise<void>, reportError: (error: unknown) => void) {
@@ -37,8 +38,12 @@ export function createSeriesCard(item: LibrarySeriesView, open: () => Promise<vo
     progressFill.style.width = `${progress}%`;
     progressBar.append(progressFill);
     body.append(el("h3", "", item.title), state, progressBar);
-    if (Number(item.currentTimeSeconds || 0) > 5 && status === "watching") {
-        body.append(el("p", "continue-note", lt("continueAt", { time: formatTime(item.currentTimeSeconds, "duration") })));
+    if (item.resumeEpisode && status === "watching") {
+        const episode = item.resumeEpisode;
+        const label = episode.episodeNumber == null ? episodeNumber(episode)
+            : lt("episodeLabel", { number: episodeNumber(episode, true) });
+        const time = formatTime(item.currentTimeSeconds, "duration");
+        body.append(el("p", "continue-note", label + " · " + lt("continueAt", { time })));
     }
     card.append(cover, body);
     card.addEventListener("click", () => { open().catch(reportError); });

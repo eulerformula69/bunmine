@@ -1,5 +1,6 @@
 import { displayTitle } from "./series-titles.js";
 import { coverImage } from "../core/elements.js";
+import { formatTime } from "../core/formatters.js";
 import { safeWebUrl } from "../core/safe-url.js";
 import { lt } from "./library-i18n.js";
 import { LibraryEpisodeView, LibrarySeriesView, LibrarySeriesStatus } from "./library-types.js";
@@ -40,11 +41,16 @@ export function createSeriesController(handlers: SeriesControllerHandlers) {
         if (!response.ok || data.error || !data.series) throw new Error(String(data.error || lt("couldNotLoadSeries")));
         currentOpenedEpisodesState.value = (data.episodes || []) as LibraryEpisodeView[];
         const episodes = currentOpenedEpisodesState.value.filter((item) => !item.isIgnored);
-        currentOpenedSeriesState.value = { ...(data.series as LibrarySeriesView), completedEpisodes: episodes.filter((item) => item.completed).length };
+        currentOpenedSeriesState.value = {
+            ...(data.series as LibrarySeriesView),
+            completedEpisodes: episodes.filter(item => item.completed).length,
+            inProgressEpisodes: episodes.filter(item => LibraryPresentation.episodeCanResume(item)).length,
+        };
         const series = currentOpenedSeriesState.value;
         const status = LibraryPresentation.seriesStatus(series);
         const primary = LibraryPresentation.primaryAction(series, currentOpenedEpisodesState.value);
-        const current = episodes.find((item) => !item.completed && Number(item.currentTimeSeconds || 0) > 5) || episodes.find((item) => !item.completed);
+        const target = episodes.find(item => item.id === primary.episodeId);
+        const current = primary.kind === "open" ? undefined : target;
         seriesTitle.replaceChildren();
         const titleIcon = document.createElement("img");
         titleIcon.className = "series-link-status-icon";
@@ -56,9 +62,17 @@ export function createSeriesController(handlers: SeriesControllerHandlers) {
         seriesTitle.append(titleIcon, titleText);
         seriesStatus.textContent = statusLabel(status);
         seriesStats.textContent = lt("detailProgress", { watched: series.completedEpisodes, total: series.episodesCount || 0 });
-        seriesCurrentEpisode.textContent = current ? lt("currentEpisode", { number: episodeNumber(current) }) : lt("allEpisodesCompleted");
+        if (current) {
+            seriesCurrentEpisode.textContent = lt("currentEpisode", { number: episodeNumber(current, true) });
+            if (LibraryPresentation.episodeCanResume(current)) {
+                seriesCurrentEpisode.append(" · " + lt("continueAt", { time: formatTime(current.currentTimeSeconds, "duration") }));
+            }
+        } else {
+            seriesCurrentEpisode.textContent = lt(episodes.some(item => !item.completed)
+                ? "seriesNoPlayableEpisode" : "allEpisodesCompleted");
+        }
         seriesPrimaryAction.textContent = lt(primary.kind === "start" ? "startWatching" : primary.kind === "continue" ? "continueWatching" : "openEpisodes");
-        seriesPrimaryAction.href = episodes.find((episode) => episode.id === primary.episodeId)?.playerUrl || "#episodes";
+        seriesPrimaryAction.href = target?.playerUrl || "#episodes";
         seriesDetailCover.replaceChildren(coverImage(safeWebUrl(series.coverUrl || ""), series.title.slice(0, 1)));
         episodeList.replaceChildren(...episodes.map(handlers.renderEpisodeRow));
         handlers.renderFiles();
