@@ -224,6 +224,8 @@ def test_api_routes_for_recommendations(temporary_settings, tmp_path, monkeypatc
         job = get_job(job_id)
     assert job["status"] == "completed", job
     assert job["result"]["ok"] is True
+    assert "recommendations" not in job["result"]
+    assert isinstance(job["result"]["groups"], list)
 
     # A repeat request returns a completed snapshot without scheduling a worker.
     original_start = rec_routes.start_job

@@ -1,5 +1,6 @@
 import { audioCheckButton } from "./recommendation-audio.js";
-import { miningScope } from "./mining-scope.js";
+import { miningScope, readMiningFilters, type MiningForecastStart } from "./mining-scope.js";
+import { episodeScopeText, scopeQuery } from "./episode-range.js";
 import { showToast } from "../core/notifications.js";
 import { normalizeHighlightWord } from "../highlighter/word-status-store.js";
 import { apiJson, getApiErrorMessage } from "../core/api.js";
@@ -57,6 +58,9 @@ export interface MiningRecommendationGroup {
 
 export interface MiningRecommendationsResponse {
     ok: boolean;
+    episodeIds?: number[];
+    analyzedEpisodeCount?: number;
+    subtitleEpisodeCount?: number;
     seriesId: number;
     title: string;
     revision: string;
@@ -162,29 +166,19 @@ function renderExample(rec: MiningRecommendation): HTMLElement {
 function renderRecommendations(
     output: HTMLElement,
     groups: MiningRecommendationGroup[],
-    minScore: number,
-    minQ: number,
-    maxUnknown: number,
+    available: number,
     excludeName: (word: string, button: HTMLButtonElement) => Promise<void>,
 ): void {
     output.replaceChildren();
-    const filtered = groups
-        .map((group) => {
-            const matches = (r: MiningRecommendation) =>
-                r.score >= minScore && r.Q >= minQ && r.unknownCount <= maxUnknown;
-            const all = [group.best, ...group.alternatives].filter(matches);
-            if (!all.length) return null;
-            return { ...group, best: all[0], alternatives: all.slice(1) };
-        })
-        .filter((g): g is MiningRecommendationGroup => g !== null);
-
-    if (!filtered.length) {
+    if (!groups.length) {
         output.append(el("p", "muted", lt("recommendationsEmpty")));
         return;
     }
 
     const list = el("div", "recommendations-list");
-    for (const group of filtered.slice(0, 200)) {
+    const visible = groups.slice(0, 200);
+    output.append(el("p", "muted", lt("recommendationsShown", {shown: visible.length, total: available})));
+    for (const group of visible) {
         const item = el("article", "recommendation-card");
         const header = el("header", "recommendation-header");
         const wordWrap = el("div", "recommendation-word");
@@ -218,7 +212,9 @@ function renderRecommendations(
 export function bindMiningRecommendations(): void {
     const output = document.getElementById("recommendationsOutput");
     const status = document.getElementById("recommendationsStatus");
+    const scopeSummary = document.getElementById("recommendationsScope");
     const loadBtn = document.getElementById("recommendationsLoad") as HTMLButtonElement | null;
+    const forecastBtn = document.getElementById("recommendationsSimulate") as HTMLButtonElement | null;
     const maxUnknownSelect = document.getElementById("recommendationsMaxUnknown") as HTMLSelectElement | null;
     const minScoreInput = document.getElementById("recommendationsMinScore") as HTMLInputElement | null;
     const minQInput = document.getElementById("recommendationsMinQ") as HTMLInputElement | null;
@@ -232,6 +228,10 @@ export function bindMiningRecommendations(): void {
     let lastSeriesId = "";
     let lastRevision = "";
     let activeSeriesId = "";
+    let debounce: number | undefined;
+    let available = 0;
+    let ready: MiningForecastStart | undefined;
+    let reportedScope: Pick<MiningRecommendationsResponse, "episodeIds" | "analyzedEpisodeCount" | "subtitleEpisodeCount"> | undefined;
     let pendingChanges = 0;
     const savedWords = new Set<string>();
     let excludedNames = new Set<string>();
@@ -245,19 +245,17 @@ export function bindMiningRecommendations(): void {
         refreshButton.disabled = !!active || savingNames > 0;
         refreshButton.textContent = lt("seriesNamesRecalculate", { count: pendingChanges });
         if (loadBtn) loadBtn.disabled = !!active || savingNames > 0;
+        if (forecastBtn) forecastBtn.disabled = !ready || !available || !!active || !!pendingChanges || savingNames > 0;
         if (pendingChanges && status) status.textContent = lt("recommendationsStale");
     };
 
     const applyFilters = () => {
-        const maxUnknown = Number(maxUnknownSelect?.value || 5);
-        const minScore = Number(minScoreInput?.value || 0);
-        const minQ = Number(minQInput?.value || 0);
         if (lastRevision) {
             const visible = lastGroups.filter(group => {
                 const word = normalizeHighlightWord(group.word);
-                return group.seriesCount >= scope.frequency.valueAsNumber && !excludedNames.has(word) && !savedWords.has(word);
+                return !excludedNames.has(word) && !savedWords.has(word);
             });
-            renderRecommendations(output, visible, minScore, minQ, maxUnknown, excludeName);
+            renderRecommendations(output, visible, available, excludeName);
         }
     };
 
@@ -283,11 +281,20 @@ export function bindMiningRecommendations(): void {
         }
         const id = String(series.id);
         const selection = scope.selection();
-        if (!selection) return;
+        if (scopeSummary) scopeSummary.textContent = scope.describe();
+        const filters = readMiningFilters("recommendations");
+        if (!selection || !filters) { ready = undefined; updatePending(); return; }
         const { episodeIds } = selection;
-        const key = `bunmine.recommendations.v1.${id}` + (episodeIds ? "." + episodeIds.join("-") : "");
+        const projection = JSON.stringify(filters);
+        const storageKey = `bunmine.recommendations.v2.${id}.` + episodeIds.join("-");
+        const key = storageKey + projection;
+        const showScope = () => {
+            if (scopeSummary) scopeSummary.textContent = episodeScopeText(reportedScope?.episodeIds ?? episodeIds,
+                reportedScope?.analyzedEpisodeCount, reportedScope?.subtitleEpisodeCount);
+        };
         if (savingNames || (!force && active && activeSeriesId === key)) return;
         active?.abort();
+        ready = undefined;
         const controller = new AbortController();
         active = controller;
         activeSeriesId = key;
@@ -300,12 +307,17 @@ export function bindMiningRecommendations(): void {
             excludedNames.clear();
             lastRevision = "";
             lastGroups = [];
+            available = 0;
+            reportedScope = undefined;
             output.replaceChildren();
             try {
-                const saved = JSON.parse(localStorage.getItem(key) || "null");
-                if (typeof saved?.revision === "string" && Array.isArray(saved.groups)) {
+                const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+                if (saved?.projection === projection && typeof saved.revision === "string" && Array.isArray(saved.groups)) {
                     lastRevision = saved.revision;
                     lastGroups = saved.groups;
+                    available = saved.available ?? saved.groups.length;
+                    reportedScope = saved.scope;
+                    showScope();
                     applyFilters();
                 }
             } catch { /* Optional storage. */ }
@@ -314,14 +326,16 @@ export function bindMiningRecommendations(): void {
         updatePending();
 
         try {
-            if (!force && lastRevision && !episodeIds) {
+            if (!force && lastRevision) {
                 const rev = await apiJson<{ revision?: string }>(
-                    `/library/series/${encodeURIComponent(series.id)}/mining-recommendations/revision`,
+                    `/library/series/${encodeURIComponent(series.id)}/mining-recommendations/revision?${scopeQuery({episodeIds, start: 1, count: 0})}`,
                     { signal },
                 );
                 if (signal.aborted) return;
                 if (rev.response.ok && rev.data.revision && rev.data.revision === lastRevision) {
+                    ready = {episodeIds, filters, revision: lastRevision};
                     if (status) status.textContent = "";
+                    showScope();
                     applyFilters();
                     return;
                 }
@@ -333,7 +347,7 @@ export function bindMiningRecommendations(): void {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ mode: "tools", maxExamples: 3, episodeIds }),
+                    body: JSON.stringify({mode: "tools", maxExamples: 3, episodeIds, ...filters}),
                 },
             );
             const job = started.data.job as LibraryJobData["job"];
@@ -352,10 +366,15 @@ export function bindMiningRecommendations(): void {
             lastSeriesId = id;
             lastRevision = result.revision || "";
             lastGroups = result.groups;
+            available = result.uniqueTargets ?? result.groups.length;
+            if (lastRevision) ready = {episodeIds: result.episodeIds ?? episodeIds, filters, revision: lastRevision};
+            reportedScope = {episodeIds: result.episodeIds ?? episodeIds, analyzedEpisodeCount: result.analyzedEpisodeCount,
+                subtitleEpisodeCount: result.subtitleEpisodeCount};
+            showScope();
             pendingChanges = 0;
             savedWords.clear();
             excludedNames.clear();
-            try { localStorage.setItem(key, JSON.stringify({ revision: lastRevision, groups: lastGroups })); } catch { /* Optional storage. */ }
+            try { localStorage.setItem(storageKey, JSON.stringify({projection, revision: lastRevision, groups: lastGroups, available, scope: reportedScope})); } catch { /* Optional storage. */ }
             if (status) status.textContent = "";
             applyFilters();
         } catch (error) {
@@ -463,6 +482,8 @@ export function bindMiningRecommendations(): void {
     });
     for (const input of [scope.from, scope.length]) {
         input.addEventListener("change", () => {
+            clearDebounce();
+            ready = undefined;
             active?.abort();
             active = undefined;
             lastRevision = "";
@@ -471,20 +492,55 @@ export function bindMiningRecommendations(): void {
             void load(true);
         });
     }
-    scope.frequency.addEventListener("input", applyFilters);
-    loadBtn?.addEventListener("click", () => void load(true));
-    maxUnknownSelect?.addEventListener("change", applyFilters);
-    minScoreInput?.addEventListener("input", applyFilters);
-    minQInput?.addEventListener("input", applyFilters);
-    document.addEventListener("recommendations-tools-opened", () => void load(false));
+    function clearDebounce() {
+        if (debounce !== undefined) window.clearTimeout(debounce);
+        debounce = undefined;
+    }
+    function changeFilters() {
+        ready = undefined;
+        active?.abort();
+        active = undefined;
+        output?.replaceChildren();
+        clearDebounce();
+        if (status) status.textContent = lt("preparingReport");
+        updatePending();
+        debounce = window.setTimeout(() => { debounce = undefined; void load(false); }, 180);
+    }
+    forecastBtn?.addEventListener("click", () => {
+        if (ready && !forecastBtn.disabled) {
+            document.dispatchEvent(new CustomEvent<MiningForecastStart>("simulation-recommendations-selection", { detail: ready }));
+        }
+    });
+    scope.frequency.addEventListener("input", changeFilters);
+    loadBtn?.addEventListener("click", () => { clearDebounce(); void load(true); });
+    maxUnknownSelect?.addEventListener("change", changeFilters);
+    minScoreInput?.addEventListener("input", changeFilters);
+    minQInput?.addEventListener("input", changeFilters);
+    document.addEventListener("vocabulary-synced", () => {
+        const visible = !document.getElementById("toolsTab")?.classList.contains("hidden") &&
+            !document.getElementById("tool-panel-recommendations")?.classList.contains("hidden");
+        const hadSource = Boolean(lastRevision);
+        clearDebounce();
+        ready = undefined;
+        active?.abort();
+        active = undefined;
+        updatePending();
+        if (visible && hadSource) void load(false);
+    });
+    document.addEventListener("recommendations-tools-opened", () => { clearDebounce(); void load(false); });
+    updatePending();
     document.addEventListener("coverage-series-changed", () => {
         if (String(currentOpenedSeriesState.value?.id ?? "") !== lastSeriesId) {
+            clearDebounce();
+            ready = undefined;
             active?.abort();
             active = undefined;
             if (loadBtn) loadBtn.disabled = false;
             lastRevision = "";
             lastSeriesId = "";
             scope.reset();
+            reportedScope = undefined;
+            if (scopeSummary) scopeSummary.textContent = scope.describe();
             pendingChanges = 0;
             savedWords.clear();
             excludedNames.clear();

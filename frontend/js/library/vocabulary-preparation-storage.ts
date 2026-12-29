@@ -1,9 +1,10 @@
 import type { Report, Scope, SavedPlan } from "./vocabulary-preparation-model.js";
+import { scopeKey } from "./episode-range.js";
 
 export function preparationStorage(seriesId: string | number | undefined) {
     const rangeKey = `bunmine.preparation.range.${seriesId}`;
     const planKey = `bunmine.preparation.plan.${seriesId}`;
-    const reportKey = (scope: Scope) => `bunmine.preparation.report.v1.${seriesId}.${scope.start}.${scope.count}`;
+    const reportKey = (scope: Scope) => `bunmine.preparation.report.v1.${seriesId}.${scopeKey(scope)}`;
     const planIds = (plan: SavedPlan | undefined) => JSON.stringify([...(plan?.selected || [])].sort());
 
     function read<T>(key: string): T | undefined {

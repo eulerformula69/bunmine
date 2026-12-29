@@ -67,7 +67,10 @@
     <div class="series-detail-layout">
       <aside class="series-identity">
         <button id="closeSeriesPanelBtn" class="back-button" type="button" data-i18n="backToLibrary">Back to library</button>
-        <div id="seriesDetailCover" class="detail-cover"></div>
+        <div class="series-cover-controls">
+          <div id="seriesDetailCover" class="detail-cover"></div>
+          <button id="changeSeriesCoverBtn" class="button secondary series-cover-action" type="button" data-i18n="changeCover">Change cover</button>
+        </div>
         <div class="detail-heading">
           <p id="seriesStatus" class="status-pill"></p>
           <h2 id="seriesTitle"></h2>
@@ -83,7 +86,13 @@
           <button type="button" id="toolsTabButton" role="tab" aria-selected="false" aria-controls="toolsTab" tabindex="-1" data-tab="tools" data-i18n="tools">Tools</button>
         </div>
         <div id="episodesTab" role="tabpanel" aria-labelledby="episodesTabButton" class="tab-panel"><div id="episodeList" class="episode-list"></div></div>
-        <div id="filesTab" role="tabpanel" aria-labelledby="filesTabButton" class="tab-panel hidden"><div id="fileList" class="file-list"></div></div>
+        <div id="filesTab" role="tabpanel" aria-labelledby="filesTabButton" class="tab-panel hidden">
+          <div class="tool-actions series-file-tools">
+            <button id="downloadMissingSubtitlesBtn" class="button secondary" type="button" data-i18n="downloadMissingJpSubs">Download JP subs</button>
+            <button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button>
+          </div>
+          <div id="fileList" class="file-list"></div>
+        </div>
         <div id="toolsTab" role="tabpanel" aria-labelledby="toolsTabButton" class="tab-panel hidden">
           <div class="tools-workspace">
             <nav class="tools-navigation" aria-label="Tools">
@@ -91,14 +100,20 @@
               <button type="button" id="tool-nav-recommendations" data-tool="recommendations" aria-controls="tool-panel-recommendations" aria-pressed="false" data-i18n="recommendationsTab">Recommendations</button>
               <button type="button" id="tool-nav-preparation" data-tool="preparation" aria-controls="tool-panel-preparation" aria-pressed="true" data-i18n="preparationTab">Preparation</button>
               <button type="button" id="tool-nav-simulation" data-tool="simulation" aria-controls="tool-panel-simulation" aria-pressed="false" data-i18n="simulationTab">Simulation</button>
-              <button type="button" id="tool-nav-catalog" data-tool="catalog" aria-controls="tool-panel-catalog" aria-pressed="false" data-i18n="toolsCatalog">Other tools</button>
-              <button id="vocabularySync" type="button" data-i18n-title="preparationRefresh" title="Sync Anki">↻ Anki</button>
-              <span id="vocabularySyncStatus" role="status" class="muted"></span>
+              <button type="button" id="tool-nav-catalog" data-tool="catalog" aria-controls="tool-panel-catalog" aria-pressed="false" data-i18n="libraryManageTitle">Manage title</button>
             </nav>
+            <div class="vocabulary-sync-controls">
+              <button id="vocabularySync" type="button" class="button secondary" data-i18n="vocabularySyncLabel">Sync Anki vocabulary</button>
+              <span id="vocabularySyncStatus" role="status" class="muted"></span>
+            </div>
             <div class="tools-content">
-<div id="tool-panel-catalog" data-tool-panel="catalog" class="tool-groups hidden"><section id="tool-panel-subtitles" class="tool-group"><h3 data-i18n="subtitlesGroup">Subtitles</h3><button id="downloadMissingSubtitlesBtn" class="button secondary" type="button" data-i18n="downloadMissingJpSubs">Download JP subs</button></section>
-<section id="tool-panel-media" class="tool-group"><h3 data-i18n="mediaGroup">Media</h3><div class="tool-actions"><button id="changeSeriesCoverBtn" class="button secondary" type="button" data-i18n="changeCover">Change cover</button><button id="relinkSeriesFilesBtn" class="button secondary" type="button" data-i18n="relinkFiles">Relink files</button></div></section>
-<section id="tool-panel-manage" class="tool-group danger-zone"><h3 data-i18n="dangerZone">Danger zone</h3><p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p><button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="deleteSeries">Delete</button></section></div>
+<div id="tool-panel-catalog" data-tool-panel="catalog" class="tool-groups hidden">
+  <section id="tool-panel-manage" class="tool-group danger-zone">
+    <h3 data-i18n="libraryManageTitle">Manage title</h3>
+    <p class="muted" data-i18n="deleteSeriesHint">Removes the library record, not files on disk.</p>
+    <button id="deleteSeriesBtn" class="button danger" type="button" data-i18n="libraryRemoveTitle">Remove from library</button>
+  </section>
+</div>
 <section id="tool-panel-preparation" data-tool-panel="preparation" class="tool-group coverage-panel preparation-panel" aria-labelledby="vocabularyPreparationTitle">
       <header class="preparation-header">
         <h2 id="vocabularyPreparationTitle" data-i18n="preparationTitle">Vocabulary preparation</h2>
@@ -107,12 +122,13 @@
       <p class="muted tool-hint" data-i18n="preparationHint">Choose episodes to find new Anki cards and plan which words to learn first.</p>
       <div class="preparation-controls preparation-scope">
         <fieldset class="preparation-range"><legend data-i18n="episodes">Episodes</legend>
-          <input id="preparationStart" type="number" min="1" value="1" required data-i18n-aria-label="preparationStart" aria-label="Start episode">
+          <select id="preparationStart" required data-i18n-aria-label="preparationStart" aria-label="Start episode"></select>
           <span aria-hidden="true">–</span>
-          <input id="preparationEnd" type="number" min="1" data-i18n-aria-label="preparationEnd" aria-label="End episode" data-i18n-placeholder="preparationAll" placeholder="All">
+          <select id="preparationEnd" data-i18n-aria-label="preparationEnd" aria-label="End episode"></select>
         </fieldset>
         <button id="preparationLoad" class="button primary" data-i18n="preparationLoad" type="button">Analyze</button>
       </div>
+      <p id="preparationScope" aria-live="polite" class="muted episode-scope"></p>
       <p id="preparationStatus" aria-live="polite" class="muted preparation-status"></p>
       <progress id="preparationJobProgress" class="preparation-job-progress hidden" max="1" aria-labelledby="preparationStatus"></progress>
       <div id="preparationResults" class="hidden">
@@ -163,22 +179,23 @@
       <div id="simulationMiningOptions" class="hidden">
         <p class="muted" data-i18n="simulationMiningHint">Set the number of words to learn from Recommendations.</p>
         <div class="recommendations-filters">
-          <label><span data-i18n="preparationStart">Start episode</span> <input id="simulationFrom" type="number" min="1" value="1" required></label>
+          <label><span data-i18n="preparationStart">Start episode</span> <select id="simulationFrom" required></select></label>
           <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="simulationLength" type="number" min="0" value="0" required></label>
           <label><span data-i18n="recommendationsSeriesFreq">Series count</span> ≥ <input id="simulationFrequency" type="number" min="1" value="1" required></label>
           <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="simulationMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
           <label><span data-i18n="recommendationsMinScore">Min score</span> <input id="simulationMinScore" type="number" min="0" max="100" value="0"></label>
           <label><span data-i18n="recommendationsMinQ">Min quality</span> <input id="simulationMinQ" type="number" min="0" max="100" value="0"></label>
-          <label><span data-i18n="simulationCount">Words to learn</span> <input id="simulationMiningCount" type="number" min="1" step="1" value="20"></label>
+          <label><span data-i18n="simulationCount">Words to learn</span> <input id="simulationMiningCount" type="number" min="1" max="10000" step="1" value="20" required></label>
         </div>
         <p class="muted" data-i18n="simulationMiningOrder">The highest-ranked distinct words are selected first.</p>
       </div>
       <div class="simulation-actions"><button id="simulationRun" type="button" class="button primary" data-i18n="preparationSimulate">Simulate</button></div>
+      <p id="simulationScope" aria-live="polite" class="muted episode-scope"></p>
       <p id="simulationStatus" class="muted" role="status" aria-live="polite"></p>
       <div id="simulationOutput" class="preparation-details-panel hidden" aria-live="polite"></div>
     </section>
     <section id="tool-panel-coverage" data-tool-panel="coverage" class="tool-group coverage-panel hidden" aria-labelledby="vocabularyCoverageTitle">
-      <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" aria-label="Refresh">↻</button></div>
+      <div class="modal-header"><h2 id="vocabularyCoverageTitle" data-i18n="coverageTitle">Vocabulary coverage</h2><button id="refreshVocabularyCoverageBtn" type="button" class="button secondary" data-i18n-aria-label="coverageRefreshAction" aria-label="Recalculate coverage">↻</button></div>
       <p class="muted" data-i18n="coverageHint">Counts Young, Mature and Known Basic words, including kana. i+0 means no unknown words in a line. This does not measure listening comprehension.</p>
       <div id="vocabularyCoverageOutput" aria-live="polite"></div>
     </section>
@@ -186,7 +203,7 @@
       <h2 id="recommendationsTitle" data-i18n="recommendationsTitle">Mining recommendations</h2>
       <p class="muted tool-hint" data-i18n="recommendationsHint">Find sentences for new cards. Limit unknown words per sentence and filter by score and text quality.</p>
       <div class="recommendations-filters">
-        <label><span data-i18n="preparationStart">Start episode</span> <input id="recommendationsFrom" type="number" min="1" value="1" required></label>
+        <label><span data-i18n="preparationStart">Start episode</span> <select id="recommendationsFrom" required></select></label>
         <label><span data-i18n="preparationCount">Episodes (0 = all remaining)</span> <input id="recommendationsLength" type="number" min="0" value="0" required></label>
         <label><span data-i18n="recommendationsSeriesFreq">Series count</span> ≥ <input id="recommendationsFrequency" type="number" min="1" value="1" required></label>
         <label><span data-i18n="recommendationsMaxUnknown">Max unknown</span> <select id="recommendationsMaxUnknown"><option value="1">i+1</option><option value="2">i+2</option><option value="3">i+3</option><option value="5" selected>i+5</option></select></label>
@@ -195,6 +212,7 @@
         <button id="recommendationsLoad" type="button" class="button primary" data-i18n="recommendationsLoad">Refresh results</button>
         <button id="recommendationsSimulate" type="button" class="button secondary" data-i18n="simulationMiningAction">Preview coverage</button>
       </div>
+      <p id="recommendationsScope" aria-live="polite" class="muted episode-scope"></p>
       <p id="recommendationsStatus" class="muted" aria-live="polite"></p>
       <div id="recommendationsOutput" aria-live="polite"></div>
     </section>

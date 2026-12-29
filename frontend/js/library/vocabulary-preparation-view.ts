@@ -34,12 +34,48 @@ export function renderPreparationRows(body: HTMLElement, rows: Row[], selected: 
 
 export function renderSimulation(details: HTMLElement, result: Record<string, unknown>) {
     const before = result.before as Totals, after = result.after as Totals;
-    const pct = (value: Totals) => value.total ? `${(100 * value.known / value.total).toFixed(1)}%` : "?";
-    const heading = document.createElement("p"); heading.textContent = `${lt("preparationSimulation")} ${pct(before)} → ${pct(after)}`;
-    details.append(heading);
+    const pct = (count: number, total: number) => total ? (100 * count / total).toFixed(1) + "%" : "—";
+    const numberOfLines = (value: Totals) => value.bins.reduce((sum, bin) => sum + bin, 0);
+    const metric = (label: string, a: number, aTotal: number, b: number, bTotal: number) => {
+        const line = document.createElement("p");
+        line.textContent = label + ": " + pct(a, aTotal) + " → " + pct(b, bTotal) +
+            " (" + a + "/" + aTotal + " → " + b + "/" + bTotal + ")";
+        details.append(line);
+    };
+    metric(lt("forecastKnown"), before.known, before.total, after.known, after.total);
+    metric(lt("forecastCompleteCues"), before.bins[0], numberOfLines(before), after.bins[0], numberOfLines(after));
+    if (typeof result.selectedCount === "number" && typeof result.appliedCount === "number") {
+        const count = document.createElement("p");
+        count.textContent = lt("preparationSelected") + ": " + result.selectedCount +
+            (typeof result.availableCount === "number" ? " / " + result.availableCount : "") +
+            " · " + lt("simulationMatched") + ": " + result.appliedCount;
+        details.append(count);
+    }
+    const distribution = document.createElement("details"), distributionHeading = document.createElement("summary");
+    distributionHeading.textContent = lt("forecastOtherBins");
     const list = document.createElement("ul");
-    before.bins.forEach((value, index) => {const li = document.createElement("li"); li.textContent = `i+${index}${index === 5 ? "+" : ""}: ${value} → ${after.bins[index]}`; list.append(li);});
-    details.append(list, document.createTextNode(lt("preparationComprehension")));
+    before.bins.forEach((value, index) => {
+        const li = document.createElement("li");
+        li.textContent = "i+" + index + (index === 5 ? "+" : "") + ": " + value + " → " + after.bins[index];
+        list.append(li);
+    });
+    distribution.append(distributionHeading, list);
+    details.append(distribution);
+    const targets = Array.isArray(result.selectedTargets) ? result.selectedTargets as {word: string; reading?: string}[]
+        : Array.isArray(result.selectedWords) ? result.selectedWords.map(word => ({word: String(word), reading: ""})) : [];
+    if (targets.length) {
+        const chosen = document.createElement("details"), heading = document.createElement("summary");
+        heading.textContent = lt("forecastSelectedTargets", {count: targets.length});
+        const words = document.createElement("ul");
+        for (const target of targets) {
+            const item = document.createElement("li");
+            item.textContent = target.word + (target.reading && target.reading !== target.word ? " (" + target.reading + ")" : "");
+            words.append(item);
+        }
+        chosen.append(heading, words);
+        details.append(chosen);
+    }
+    details.append(document.createTextNode(lt("preparationComprehension")));
 }
 
 export function renderPreview(details: HTMLElement, result: Record<string, unknown>, onCancel: () => void, onConfirm: () => void) {

@@ -20,18 +20,20 @@ def latest_observation(settings, series):
 def with_history(settings, result):
     total = result["total"]
     series = result["seriesId"]
+    # Reindexing a track changes provenance, not the difficulty observation.
+    revision = result["analysisRevision"]
     try:
         with get_db(settings.library_db_path, immediate=True) as db:
             last = db.execute(
                 "SELECT revision FROM coverage_history WHERE series_id=? ORDER BY id DESC LIMIT 1",
                 (series,),
             ).fetchone()
-            if total["total"] and (not last or last["revision"] != result["revision"]):
+            if total["total"] and (not last or last["revision"] != revision):
                 db.execute(
                     """INSERT INTO coverage_history
                        (series_id, revision, source, known, total, complete, cues, episodes)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (series, result["revision"], result["sourceRevision"], total["known"], total["total"],
+                    (series, revision, result["sourceRevision"], total["known"], total["total"],
                      total["bins"][0], sum(total["bins"]), result["subtitleEpisodeCount"]),
                 )
             history = db.execute(

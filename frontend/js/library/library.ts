@@ -189,7 +189,7 @@ export async function addAnimeFromPath() {
 }
 
 export async function deleteSeriesFromLibrary(seriesId: string | number, title?: string) {
-    if (!await confirmToast(lt("deleteSeriesConfirm", { title: title || currentOpenedSeriesState.value?.title || lt("untitled") }), lt("deleteSeries"), lt("cancel"))) return;
+    if (!await confirmToast(lt("deleteSeriesConfirm", { title: title || currentOpenedSeriesState.value?.title || lt("untitled") }), lt("libraryRemoveTitle"), lt("cancel"))) return;
     const { response, data } = await libraryDeleteSeries(seriesId);
     if (!response.ok || data.error) throw new Error(String(data.error || lt("deleteSeriesFailed")));
     closeSeriesView();

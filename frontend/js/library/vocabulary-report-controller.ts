@@ -7,6 +7,7 @@ import { pollLibraryJob } from "./job-polling.js";
 import { LibraryJobData } from "./library-types.js";
 import { currentOpenedEpisodesState, currentOpenedSeriesState } from "./library-state.js";
 import { LibraryPresentation } from "./library-presentation.js";
+import { formatVocabularyTimestamp } from "./vocabulary-sync.js";
 
 export type CoverageExclusionReason = "noJapaneseText" | "incompleteAnalysis" | "noEligibleUnits";
 export type CoverageExclusionReasons = Record<CoverageExclusionReason, number>;
@@ -29,7 +30,46 @@ type CoverageSummary = {
     unique: Map<string, { known: number; unknown: number }>;
 };
 
-function render(output: HTMLElement, { total, episodes, unique }: CoverageSummary, meta: { history?: Observation[] | null; subtitleEpisodeCount?: number; episodeCount?: number }) {
+type CoverageSource = {
+    episodeId: number;
+    trackId: number | null;
+    filename: string | null;
+    analysisStatus: "analyzed" | "no_text" | "no_tokens";
+};
+type CoverageMeta = {
+    history?: Observation[] | null;
+    subtitleEpisodeCount?: number;
+    episodeCount?: number;
+    sourceTracks?: CoverageSource[];
+    analyzedEpisodeCount?: number;
+    snapshotUpdatedAt?: string | null;
+};
+type CoveragePayload = CoverageMeta & {
+    revision?: string;
+    total: CoverageTotals;
+    episodes: [number, CoverageTotals & { title: string }][];
+    unique: [string, { known: number; unknown: number }][];
+};
+type CoverageFreshness = "current" | "checking" | "unverified" | "unavailable";
+
+function showCoverageFreshness(output: HTMLElement, state: CoverageFreshness, snapshot?: string | null) {
+    const note = output.querySelector<HTMLElement>(".coverage-freshness");
+    const dateNote = output.querySelector<HTMLElement>(".coverage-snapshot");
+    if (note) {
+        note.dataset.state = state;
+        note.hidden = state === "current";
+        note.textContent = state === "checking" ? lt("coverageCheckingSaved")
+            : state === "unverified" ? lt("coverageSavedUnverified")
+            : state === "unavailable" ? lt("coverageSourceUnavailable") : "";
+    }
+    if (dateNote && snapshot !== undefined) {
+        const date = formatVocabularyTimestamp(snapshot);
+        dateNote.hidden = false;
+        dateNote.textContent = date ? lt("coverageSnapshotDate", {date}) : lt("coverageSnapshotUnknown");
+    }
+}
+
+function render(output: HTMLElement, { total, episodes, unique }: CoverageSummary, meta: CoverageMeta, freshness: CoverageFreshness = "current") {
     const episodeDetailsOpen = output.querySelector<HTMLDetailsElement>(".coverage-episode-details")?.open ?? true;
     output.replaceChildren();
     const count = lines(total);
@@ -37,6 +77,7 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
     const primary = seriesInfo && LibraryPresentation.primaryAction(seriesInfo, currentOpenedEpisodesState.value);
     const opened = currentOpenedEpisodesState.value;
     const eligible = opened.filter(episode => !episode.isIgnored);
+    const sourceByEpisode = new Map((meta.sourceTracks ?? []).map(source => [source.episodeId, source]));
     const multipleSeasons = new Set(eligible.map(episode => episode.seasonNumber ?? 1)).size > 1;
     const rows = opened.length ? eligible.map(episode => {
         const totals = episode.hasSubtitle === false ? undefined : episodes.get(episode.id);
@@ -47,9 +88,11 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
         const generatedNumber = title?.trim().match(/^(?:(?:episode|эпизод|серия)\s+(\d+)|第\s*(\d+)\s*話)$/i);
         const duplicate = generatedNumber && Number(generatedNumber[1] ?? generatedNumber[2]) === episode.episodeNumber;
         const label = numbered && title && numbered !== title && !duplicate ? numbered + " · " + title : numbered || title || "—";
-        return { id: episode.id, number, label, totals, rank: lexicalRank(totals) };
+        return { id: episode.id, number, label, totals, rank: lexicalRank(totals), hasSubtitle: episode.hasSubtitle,
+            playbackTrack: episode.subtitleFileId, source: sourceByEpisode.get(episode.id) };
     }) : [...episodes].map(([id, totals]) => ({
         id, number: undefined, label: totals.title, totals, rank: lexicalRank(totals),
+        hasSubtitle: undefined, playbackTrack: undefined, source: sourceByEpisode.get(id),
     }));
     const target = primary && primary.kind !== "open" ? rows.find(row => row.id === primary.episodeId) : undefined;
     const difficulty = (rank?: number) => rank === undefined ? lt("coverageNoRating") : lt(levels[rank]);
@@ -69,6 +112,14 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
             ? "coverage-scale-active " + difficultyTone(rank) : ""));
     }
     rating.append(scale);
+    const rated = opened.length ? rows.filter(row => row.rank !== undefined).length
+        : (meta.analyzedEpisodeCount ?? rows.filter(row => row.rank !== undefined).length);
+    const freshnessNote = el("p", "coverage-heading-meta coverage-freshness");
+    const snapshotNote = el("p", "coverage-heading-meta coverage-snapshot");
+    snapshotNote.hidden = true;
+    rating.append(el("p", "coverage-heading-meta", lt("coverageRatedEpisodes", { rated, total: opened.length
+        ? rows.length : (meta.episodeCount ?? rows.length) })), freshnessNote, snapshotNote);
+    showCoverageFreshness(output, freshness, meta.snapshotUpdatedAt);
     const table = document.createElement("table");
     const tableRow = (cells: string[], header = false) => {
         const tr = table.insertRow();
@@ -91,9 +142,29 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
         if (episode.rank !== undefined) row.dataset.coverageRank = String(episode.rank);
         else row.cells[1].title = lt("coverageNoEpisodeRating");
         row.cells[1].className = difficultyTone(episode.rank);
+        const {source, playbackTrack} = episode;
+        if (episode.rank === undefined) {
+            const missing = source?.analysisStatus === "no_tokens" ? lt("coverageAnalysisNoTokens")
+                : source?.analysisStatus === "no_text" || episode.hasSubtitle === false ? lt("coverageAnalysisNoText") : "";
+            if (missing) row.cells[1].append(el("span", "coverage-episode-note", missing));
+        }
         if (episode === target) {
             row.setAttribute("aria-current", "true");
             row.cells[0].append(" · " + lt("coveragePlaybackEpisode"));
+        }
+        if (source?.trackId != null && typeof playbackTrack === "number" && source.trackId !== playbackTrack && source.filename) {
+            const note = el("span", "coverage-episode-note", lt("coverageAnalysisAlternate", {file: source.filename}));
+            const openFiles = document.createElement("button");
+            openFiles.className = "coverage-files-link";
+            openFiles.type = "button";
+            openFiles.textContent = lt("coverageOpenFiles");
+            openFiles.addEventListener("click", () => {
+                const files = document.getElementById("filesTabButton");
+                files?.click();
+                files?.focus();
+            });
+            note.append(" ", openFiles);
+            row.cells[0].append(note);
         }
     }
     const details = document.createElement("details");
@@ -102,10 +173,6 @@ function render(output: HTMLElement, { total, episodes, unique }: CoverageSummar
     const summary = document.createElement("summary");
     const episodeHeading = lt("coverageByEpisodeDifficulty");
     summary.append(el("strong", "", episodeHeading));
-    const rated = rows.filter(row => row.rank !== undefined).length;
-    if (rated < rows.length) {
-        summary.append(" · ", el("span", "coverage-muted", lt("coverageRatedEpisodes", { rated, total: rows.length })));
-    }
     const tableRegion = el("div", "coverage-episode-table");
     tableRegion.tabIndex = 0;
     tableRegion.setAttribute("role", "region");
@@ -211,6 +278,8 @@ export function bindVocabularyReportController() {
     let activeId = "";
     let renderedSeries = currentOpenedSeriesState.value;
     let renderedEpisodes = currentOpenedEpisodesState.value;
+    const coverageVisible = () => !document.getElementById("toolsTab")?.classList.contains("hidden") &&
+        !document.getElementById("tool-panel-coverage")?.classList.contains("hidden");
     const noteRendered = () => {
         renderedSeries = currentOpenedSeriesState.value;
         renderedEpisodes = currentOpenedEpisodesState.value;
@@ -228,33 +297,44 @@ export function bindVocabularyReportController() {
         const signal = controller.signal;
         if (output.dataset.seriesId !== id) { output.replaceChildren(); output.dataset.seriesId = id; }
         const cacheKey = "bunmine.coverage.v2." + id;
-        let saved: any;
-        try { saved = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch { /* unavailable */ }
+        let saved: CoveragePayload | undefined;
+        try {
+            const value = JSON.parse(localStorage.getItem(cacheKey) || "null") as CoveragePayload | null;
+            if (value?.total && Array.isArray(value.episodes) && Array.isArray(value.unique)) saved = value;
+        } catch { /* localStorage may be unavailable */ }
         if (saved && (!output.childElementCount || renderedSeries !== series ||
             renderedEpisodes !== currentOpenedEpisodesState.value)) {
             try {
-                render(output, { total: saved.total, episodes: new Map(saved.episodes), unique: new Map(saved.unique) },
-                    { history: saved.history, subtitleEpisodeCount: saved.subtitleEpisodeCount, episodeCount: saved.episodeCount });
+                render(output, { total: saved.total, episodes: new Map(saved.episodes), unique: new Map(saved.unique) }, saved, "checking");
                 noteRendered();
-            } catch { output.replaceChildren(); }
+            } catch { saved = undefined; output.replaceChildren(); }
         }
         if (!output.childElementCount) output.textContent = lt("preparingReport");
+        else if (saved) showCoverageFreshness(output, "checking");
         try {
-            const source = await apiJson<{ revision?: string; lastObservation?: string; errorInfo?: { code?: string } }>(
+            const source = await apiJson<CoverageMeta & {revision?: string; lastObservation?: string; errorInfo?: { code?: string } }>(
                 `/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage/revision`, { signal }
             );
             if (signal.aborted) return;
             if (source.data.errorInfo?.code === "COVERAGE_SOURCE_UNAVAILABLE") {
                 const total = { known: 0, total: 0, bins: [0, 0, 0, 0, 0, 0], excluded: 0,
                     excludedReasons: { noJapaneseText: 0, incompleteAnalysis: 0, noEligibleUnits: 0 } };
-                render(output, { total, episodes: new Map(), unique: new Map() },
-                    { episodeCount: currentOpenedEpisodesState.value.filter(item => !item.isIgnored).length });
+                try { localStorage.removeItem(cacheKey); } catch { /* optional storage */ }
+                render(output, { total, episodes: new Map(), unique: new Map() }, { ...source.data,
+                    episodeCount: currentOpenedEpisodesState.value.filter(item => !item.isIgnored).length }, "unavailable");
                 noteRendered();
                 return;
             }
             if (!source.response.ok || !source.data.revision) throw new Error(lt("reportFailed"));
-            if (!force && saved?.revision === source.data.revision && output.childElementCount &&
-                source.data.lastObservation && saved.history?.[0]?.date === source.data.lastObservation) return;
+            if (!force && saved && saved.revision === source.data.revision && output.childElementCount &&
+                (saved.history?.[0]?.date ?? null) === (source.data.lastObservation ?? null)) {
+                showCoverageFreshness(output, "current", source.data.snapshotUpdatedAt);
+                if (source.data.snapshotUpdatedAt !== undefined && saved.snapshotUpdatedAt !== source.data.snapshotUpdatedAt) {
+                    try { localStorage.setItem(cacheKey, JSON.stringify({...saved, snapshotUpdatedAt: source.data.snapshotUpdatedAt})); }
+                    catch { /* optional storage */ }
+                }
+                return;
+            }
             const started = await libraryStartJob(`/library/series/${encodeURIComponent(series.id)}/vocabulary-coverage`, { method: "POST" });
             const job = started.data.job as LibraryJobData["job"];
             if (!started.response.ok || !job?.id) throw new Error(lt("reportFailed"));
@@ -263,24 +343,29 @@ export function bindVocabularyReportController() {
             if (!result?.total || !Array.isArray(result.episodes) || !Array.isArray(result.unique)) {
                 throw new Error(result?.error || lt("reportFailed"));
             }
-            const revision = result.revision;
-            const total = result.total as CoverageTotals;
-            const episodes = new Map<number, CoverageTotals & { title: string }>(result.episodes);
-            const unique = new Map<string, { known: number; unknown: number }>(result.unique);
-            try { localStorage.setItem(cacheKey, JSON.stringify({ revision, history: result.history, total, episodes: [...episodes], unique: [...unique], subtitleEpisodeCount: result.subtitleEpisodeCount, episodeCount: result.episodeCount })); } catch { /* quota */ }
-            render(output, { total, episodes, unique }, {
-                history: result.history as Observation[] | null,
-                subtitleEpisodeCount: typeof result.subtitleEpisodeCount === "number" ? result.subtitleEpisodeCount : undefined,
-                episodeCount: typeof result.episodeCount === "number" ? result.episodeCount : undefined,
-            });
+            const {revision, total, episodes, unique, history, episodeCount, subtitleEpisodeCount,
+                sourceTracks, analyzedEpisodeCount, snapshotUpdatedAt} = result as CoveragePayload;
+            const complete = {revision, total, episodes, unique, history, episodeCount, subtitleEpisodeCount,
+                sourceTracks, analyzedEpisodeCount, snapshotUpdatedAt};
+            try { localStorage.setItem(cacheKey, JSON.stringify(complete)); } catch { /* optional storage */ }
+            render(output, {total, episodes: new Map(episodes), unique: new Map(unique)}, complete);
             noteRendered();
         } catch (error) {
-            if (!signal.aborted) { const message = error instanceof Error ? error.message : lt("reportFailed"); if (output.childElementCount) { const note = document.createElement("p"); note.textContent = message; output.append(note); } else output.textContent = message; }
+            if (!signal.aborted) {
+                if (saved && output.querySelector(".coverage-freshness")) showCoverageFreshness(output, "unverified");
+                else output.textContent = error instanceof Error ? error.message : lt("reportFailed");
+            }
         } finally { if (active === controller) active = undefined; }
     };
     document.addEventListener("coverage-series-changed", () => {
         if (String(currentOpenedSeriesState.value?.id ?? "") !== activeId) active?.abort();
-        if (!document.getElementById("toolsTab")?.classList.contains("hidden") && !document.getElementById("tool-panel-coverage")?.classList.contains("hidden")) void load();
+        if (coverageVisible()) void load();
+    });
+    document.addEventListener("vocabulary-synced", () => {
+        const id = String(currentOpenedSeriesState.value?.id ?? "");
+        if (!coverageVisible() || output?.dataset.seriesId !== id || !output.querySelector(".coverage-freshness")) return;
+        active?.abort();
+        void load();
     });
     document.addEventListener("coverage-tools-opened", () => void load());
     document.getElementById("refreshVocabularyCoverageBtn")?.addEventListener("click", () => void load(true));

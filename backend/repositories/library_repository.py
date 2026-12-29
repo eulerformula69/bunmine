@@ -9,10 +9,8 @@ from pathlib import Path
 from backend.subtitles.vobsub import has_pair
 from backend.episode_links import episode_player_url
 from backend.repositories.connection import get_db
-from backend.repositories.episode_file_query import primary_file_id_sql
+from backend.repositories.episode_file_query import EPISODE_ORDER_SQL, primary_file_id_sql
 
-
-_EPISODE_ORDER_SQL = "COALESCE(e.season_number, 1), e.episode_number IS NULL, e.episode_number, e.title, e.id"
 
 def init_library_db(db_path: Path) -> None:
     """Initialize the library database schema."""
@@ -147,7 +145,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
             series_resume AS (
                 -- The first playable episode with saved progress, as in LibraryPresentation.primaryAction.
                 SELECT e.series_id, e.id, e.episode_number, e.season_number, e.title, wp.current_time_seconds,
-                    ROW_NUMBER() OVER (PARTITION BY e.series_id ORDER BY {_EPISODE_ORDER_SQL}) AS position
+                    ROW_NUMBER() OVER (PARTITION BY e.series_id ORDER BY {EPISODE_ORDER_SQL}) AS position
                 FROM episodes e
                 JOIN episode_file_stats efs ON efs.episode_id = e.id AND efs.has_video = 1
                 JOIN watch_progress wp ON wp.episode_id = e.id
@@ -274,7 +272,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
                 ON subtitle_name.id = ({primary_file_id_sql("subtitle", existing=False)})
             LEFT JOIN episode_card_stats ecs ON ecs.episode_id = e.id
             WHERE e.series_id = ?
-            ORDER BY {_EPISODE_ORDER_SQL}
+            ORDER BY {EPISODE_ORDER_SQL}
             """,
             (series_id,),
         ).fetchall()

@@ -27,6 +27,12 @@ The backend also persists completed coverage aggregates under `coverage-result-c
 
 The completed job returns total, episodes and unique, with the episode counts and revision. The two maps use arrays of key-value pairs. The browser stores these aggregates in localStorage under bunmine.coverage.v2.{id}. It can render a saved result immediately, then check the revision without transferring the full vocabulary or subtitle corpus. Manual refresh bypasses the browser's saved totals, but can reuse a matching server-side aggregate. A series change aborts the browser request.
 
+The difficulty view shows whether a saved result is being checked or could not be verified. The
+Anki snapshot timestamp describes the vocabulary input, not the age of the subtitle analysis.
+Per-episode source notes identify an alternate text track when the analyzed track differs from
+the one used for playback. No text track and text with no analyzable lines are not treated as
+zero coverage. Older cached results without source metadata do not imply a known track.
+
 ## Lexical difficulty
 
 Choose the first row satisfying both thresholds in descending order, using unrounded ratios. No eligible data means no rating.

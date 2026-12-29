@@ -27,6 +27,11 @@ class VocabularyContext:
     def revision(self):
         return coverage_input_revision(self.eligible, self.files, self.words, self.names)
 
+    @property
+    def scope_metadata(self):
+        return {"episodeIds": list(self.eligible), "episodeCount": len(self.eligible),
+                "subtitleEpisodeCount": len(self.files)}
+
     def cues(self):
         return cached_cues(self.settings, self.files)
 
@@ -45,7 +50,7 @@ class VocabularyContext:
             _totals[revision] = result["total"], baseline
         return result, baseline
 
-    def simulate(self, cues, statuses, readings):
+    def simulate(self, cues, statuses, readings, *, with_scope=False):
         revision = self.revision
         with _lock:
             cached = _totals.get(revision)
@@ -68,7 +73,11 @@ class VocabularyContext:
             after["known"] += updated["known"] - known
             after["bins"][min(5, total - known)] -= 1
             after["bins"][min(5, total - updated["known"])] += 1
-        return {"ok": True, "before": before, "after": after}
+        result = {"ok": True, "before": before, "after": after}
+        if with_scope:
+            analyzed = {cue["episodeId"] for cue, (_, _, total) in zip(cues, baseline, strict=True) if total}
+            result.update(self.scope_metadata, analyzedEpisodeCount=len(analyzed))
+        return result
 
 
 def load_context(settings, series_id, eligible, files):

@@ -21,6 +21,7 @@ import { applyBulkSubtitleSet,analyzeMissingSubtitlesForCurrentSeries,closeBulkS
 import { renderBulkSubtitlePlan,updateBulkSubtitleConfirmState } from "./bulk-subtitle-view.js";
 
 import { bindVocabularyPreparation } from "./vocabulary-preparation-controller.js";
+import { bindVocabularySync } from "./vocabulary-sync.js";
 import { bindVocabularyReportController } from "./vocabulary-report-controller.js";
 import { bindMiningRecommendations } from "./mining-recommendations-controller.js";
 import { bindVocabularySimulation } from "./vocabulary-simulation-controller.js";
@@ -206,6 +207,7 @@ document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", 
 
 bindVocabularyReportController();
 bindVocabularyPreparation();
+bindVocabularySync();
 bindMiningRecommendations();
 bindVocabularySimulation();
 

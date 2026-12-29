@@ -18,8 +18,9 @@ from backend.services.vocabulary_report_service import (
 )
 from backend.settings import current_settings
 from backend.services.vocabulary_preparation import (
-    collect_preparation, cached_preparation_result, preparation_revision, simulate_preparation,
+    collect_preparation, cached_preparation_result, preparation_revision, preparation_sources, simulate_preparation,
 )
+from backend.services.mining_recommendations import StaleRecommendationsError
 from backend.services.mining_simulation import simulate_mining
 from backend.services.anki_highlight_store import read_anki_highlight_settings, write_json_atomic
 from backend.services.anki_word_sync_service import refresh_vocabulary
@@ -137,8 +138,10 @@ def get_coverage_revision(series_id):
         settings = current_settings()
         return jsonify({**coverage_revision(settings, series_id),
                         "lastObservation": latest_observation(settings, series_id)})
-    except (VocabularyReportError, OSError) as error:
+    except VocabularyReportError as error:
         return error_response(str(error), 409, "COVERAGE_SOURCE_UNAVAILABLE")
+    except OSError:
+        return error_response("Could not access coverage subtitle inputs", 409, "COVERAGE_SOURCE_UNAVAILABLE")
 
 
 @vocabulary_report_bp.post("/library/series/<int:series_id>/vocabulary-coverage")
@@ -146,9 +149,9 @@ def start_vocabulary_coverage(series_id):
     settings = current_settings()
     key = None
     try:
-        revision = coverage_revision(settings, series_id)["revision"]
-        key = f"{settings.library_db_path}:{series_id}:{revision}"
-        cached = cached_coverage_result(settings, series_id, revision=revision)
+        current = coverage_revision(settings, series_id)
+        key = f"{settings.library_db_path}:{series_id}:{current['revision']}"
+        cached = cached_coverage_result(settings, series_id, current=current)
         if cached is not None:
             job = completed_job("vocabulary-coverage", with_history(settings, cached))
             return jsonify({"ok": True, "job": job}), 202
@@ -193,7 +196,9 @@ def vocabulary_preparation_addon_status():
 @vocabulary_report_bp.get("/library/series/<int:series_id>/vocabulary-preparation/revision")
 def get_preparation_revision(series_id):
     try:
-        scope = {"start": int(request.args.get("start", 1)), "count": int(request.args.get("count", 0))}
+        scope = {k: int(request.args[k]) for k in ("start", "count") if k in request.args}
+        if "episodeIds" in request.args:
+            scope["episodeIds"] = [int(value) for value in request.args.getlist("episodeIds")]
         return jsonify(preparation_revision(current_settings(), series_id, scope))
     except (ValueError, RuntimeError, OSError) as error:
         return error_response(str(error), 409, "PREPARATION_SOURCE_UNAVAILABLE")
@@ -209,6 +214,8 @@ def start_mining_simulation(series_id):
     def worker():
         try:
             return simulate_mining(settings, series_id, payload)
+        except StaleRecommendationsError as error:
+            return {"ok": False, "error": str(error), "errorCode": "STALE_RECOMMENDATIONS"}
         except (ValueError, RuntimeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
@@ -219,6 +226,7 @@ def start_mining_simulation(series_id):
 def start_vocabulary_preparation(series_id, operation):
     def refresh_report(settings, series_id, payload):
         started = monotonic()
+        preparation_sources(settings, series_id, payload)  # Reject a stale scope before contacting Anki.
         options = {"fullRebuild": True} if payload.get("fullRebuild") else {}
         refresh = refresh_vocabulary(settings, options)
         refresh_seconds = monotonic() - started

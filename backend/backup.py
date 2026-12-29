@@ -87,7 +87,7 @@ def create_backup(root, archive, plans=None):
                 if path.is_file() and _allowed(path.relative_to(root).as_posix()):
                     sources[path.relative_to(root).as_posix()] = path
         if plans:
-            if json.loads(plans.read_bytes()).get("format") != "bunmine-plans-v1":
+            if json.loads(plans.read_bytes()).get("format") not in ("bunmine-plans-v1", "bunmine-plans-v2"):
                 raise ValueError("Invalid browser plans")
             sources[_PLANS] = plans
         bundle = stage / "snapshot.zip"

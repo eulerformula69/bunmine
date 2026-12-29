@@ -8,12 +8,12 @@ import json
 import logging
 import sqlite3
 from pathlib import Path
+from threading import Lock
 
 from backend.services.analysis_memory import reuse_analysis
 from backend.services.job_service import check_cancelled
 from backend.repositories.candidate_repository import recommendation_candidate_rows, recommendation_candidate_revisions
 from backend.repositories.episode_repository import episode_series_id
-from backend.repositories.subtitle_analysis_repository import text_subtitle_sources
 from backend.services.anki_highlight_store import write_json_atomic
 from backend.services.japanese_analysis_service import analysis_units
 from backend.services.vocabulary_coverage import analyze_cue
@@ -28,7 +28,7 @@ from backend.services.mining_sentence_quality import (
     evaluate_sentence_quality as evaluate_sentence_quality,
 )
 from backend.services.subtitle_analysis import (
-    VocabularyReportError,
+    VocabularyReportError, scoped_sources,
     analysis_revision as _analysis_revision,
 )
 from backend.settings import Settings
@@ -94,12 +94,7 @@ def _recommendation_sources(
     series_id: int,
     episode_ids: list[int] | None = None,
 ):
-    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id, episode_ids)
-    if series is None:
-        raise VocabularyReportError("Series not found")
-    if not files:
-        raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
-    return dict(series), eligible, files
+    return scoped_sources(settings, series_id, episode_ids)
 
 
 def _recommendation_revision(eligible, files, words, freq_meta, candidates_sig) -> str:
@@ -112,9 +107,9 @@ def _recommendation_revision(eligible, files, words, freq_meta, candidates_sig) 
         ])
     payload = json.dumps(
         [
-            HEURISTICS_VERSION,
+            HEURISTICS_VERSION, "episode-scope-v2",
             _analysis_revision(),
-            sorted(eligible),
+            list(eligible),
             fingerprints,
             words,
             freq_meta,
@@ -479,6 +474,19 @@ def rank_cues(
         key=lambda r: (-r["score"], -r["Q"], -r["seriesCount"], r["episodeId"], r["start"], r["targetId"])
     )
 
+    groups = _group_recommendations(recommendations, max_examples)
+    return {
+        "heuristicsVersion": HEURISTICS_VERSION,
+        "generalFrequencySource": freq_meta,
+        "analyzedEpisodeCount": len({cue["episodeId"] for cue, result in analyzed if result["total"]}),
+        "totalRecommendations": len(recommendations),
+        "uniqueTargets": len(groups),
+        "recommendations": recommendations,
+        "groups": groups,
+    }
+
+
+def _group_recommendations(recommendations, max_examples):
     # Group by target identity: best example + alternatives
     grouped: dict[str, dict] = {}
     for rec in recommendations:
@@ -497,35 +505,88 @@ def rank_cues(
         elif len(entry["alternatives"]) < max_examples:
             entry["alternatives"].append(rec)
 
-    groups = list(grouped.values())
-    return {
-        "heuristicsVersion": HEURISTICS_VERSION,
-        "generalFrequencySource": freq_meta,
-        "totalRecommendations": len(recommendations),
-        "uniqueTargets": len(groups),
-        "recommendations": recommendations,
-        "groups": groups,
+    return list(grouped.values())
+
+
+def tools_recommendation_filters(payload):
+    options = {
+        "min_score": payload.get("minScore", 0.0),
+        "min_q": payload.get("minQ", 0.0),
+        "max_unknown": payload.get("maxUnknown", 5),
+        "min_frequency": payload.get("minFrequency", 1),
     }
+    if any(type(options[k]) not in (int, float) or not 0 <= options[k] <= 100 for k in ("min_score", "min_q")):
+        raise VocabularyReportError("Invalid score filters")
+    if type(options["max_unknown"]) is not int or options["max_unknown"] not in (1, 2, 3, 5):
+        raise VocabularyReportError("Invalid unknown word limit")
+    if type(options["min_frequency"]) is not int or options["min_frequency"] < 1:
+        raise VocabularyReportError("Invalid frequency")
+    return options
+
+
+class StaleRecommendationsError(VocabularyReportError):
+    def __init__(self):
+        super().__init__("Recommendations are stale; refresh before simulation")
+
+
+def _project_result(base, mode, max_examples, min_score, min_q, max_unknown, min_frequency):
+    if mode != "tools":
+        return base
+    # Compare the same rounded, serialized scores and order the UI sees.
+    recommendations = [
+        rec for rec in base["recommendations"]
+        if rec["score"] >= (0 if min_score is None else min_score)
+        and rec["Q"] >= (0 if min_q is None else min_q)
+        and rec["unknownCount"] <= (5 if max_unknown is None else max_unknown)
+        and rec["seriesCount"] >= min_frequency
+    ]
+    groups = _group_recommendations(recommendations, max_examples)
+    return {**base, "groups": groups, "recommendations": recommendations,
+            "uniqueTargets": len(groups), "totalRecommendations": len(recommendations)}
+
+
+# Filter edits can arrive while a cold ranking is running for the same scope.
+_tools_cache_locks = [Lock() for _ in range(16)]
 
 
 def _result_cache_path(settings, series_id, eligible, mode, max_examples, min_score, min_q, max_unknown, include_known):
-    if mode == "player":
-        eff_min_score = PLAYER_MIN_SCORE if min_score is None else min_score
-        eff_min_q = PLAYER_MIN_Q if min_q is None else min_q
-        eff_max_unknown = 2 if max_unknown is None else max_unknown
+    if mode == "tools":
+        options = (series_id, sorted(eligible), "tools-ranked-v1", include_known)
     else:
-        eff_min_score = 0.0 if min_score is None else min_score
-        eff_min_q = 0.0 if min_q is None else min_q
-        eff_max_unknown = 5 if max_unknown is None else max_unknown
-    options = (series_id, sorted(eligible), mode, max_examples, eff_min_score,
-               eff_min_q, eff_max_unknown, include_known)
+        options = (series_id, sorted(eligible), mode, max_examples,
+                   PLAYER_MIN_SCORE if min_score is None else min_score,
+                   PLAYER_MIN_Q if min_q is None else min_q,
+                   2 if max_unknown is None else max_unknown, include_known)
     key = hashlib.sha256(json.dumps(options).encode()).hexdigest()
     return settings.data_dir / "recommendation-result-cache" / f"{key}.json"
 
 
+def _read_result_cache(cache, revision, series_id, mode):
+    try:
+        base = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return None
+    if (not isinstance(base, dict) or base.get("ok") is not True
+            or base.get("seriesId") != series_id or base.get("revision") != revision
+            or not isinstance(base.get("recommendations"), list)):
+        return None
+    if mode == "tools":
+        if not all(
+            isinstance(rec, dict)
+            and all(type(rec.get(k)) in (int, float) for k in ("score", "Q"))
+            and all(type(rec.get(k)) is int for k in ("unknownCount", "seriesCount", "episodeCount"))
+            and all(isinstance(rec.get(k), str) for k in ("targetId", "word", "reading"))
+            for rec in base["recommendations"]
+        ):
+            return None
+    elif not isinstance(base.get("groups"), list):
+        return None
+    return base
+
+
 def cached_recommendations_result(settings, series_id, *, episode_ids=None, mode="tools",
                                   max_examples=3, min_score=None, min_q=None,
-                                  max_unknown=None, include_known=False):
+                                  max_unknown=None, min_frequency=1, include_known=False):
     """Return a completed recommendations snapshot only for matching source inputs."""
     _, eligible, files = _recommendation_sources(settings, series_id, episode_ids)
     cache = _result_cache_path(settings, series_id, eligible, mode, max_examples,
@@ -538,15 +599,10 @@ def cached_recommendations_result(settings, series_id, *, episode_ids=None, mode
     cand_sig = _candidates_signature(settings.library_db_path)
     ignored_names = context.names
     revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
-    try:
-        saved = json.loads(cache.read_text(encoding="utf-8"))
-        if (isinstance(saved, dict) and saved.get("ok") is True
-                and saved.get("seriesId") == series_id and saved.get("revision") == revision
-                and isinstance(saved.get("groups"), list)
-                and isinstance(saved.get("recommendations"), list)):
-            return {**saved, "cached": True}
-    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
-        pass
+    base = _read_result_cache(cache, revision, series_id, mode)
+    if base is not None:
+        result = _project_result(base, mode, max_examples, min_score, min_q, max_unknown, min_frequency)
+        return {**result, **context.scope_metadata, "cached": True}
     return None
 
 
@@ -561,6 +617,8 @@ def collect_recommendations(
     min_q: float | None = None,
     max_unknown: int | None = None,
     include_known: bool = False,
+    min_frequency: int = 1,
+    expected_revision: str | None = None,
     source_context=None,
 ) -> dict:
     if source_context is None:
@@ -575,70 +633,74 @@ def collect_recommendations(
     ignored_names = context.names
     revision = _recommendation_revision(eligible, files, words, freq_meta, [cand_sig, ignored_names])
 
+    if expected_revision is not None and revision != expected_revision:
+        raise StaleRecommendationsError()
+
     if mode == "player":
         eff_min_score = PLAYER_MIN_SCORE if min_score is None else min_score
         eff_min_q = PLAYER_MIN_Q if min_q is None else min_q
         eff_max_unknown = 2 if max_unknown is None else max_unknown
     else:
-        eff_min_score = 0.0 if min_score is None else min_score
-        eff_min_q = 0.0 if min_q is None else min_q
-        eff_max_unknown = 5 if max_unknown is None else max_unknown
+        eff_min_score, eff_min_q, eff_max_unknown = 0.0, 0.0, 5
 
     cache = _result_cache_path(settings, series_id, eligible, mode, max_examples,
                                min_score, min_q, max_unknown, include_known)
-    try:
-        saved = json.loads(cache.read_text(encoding="utf-8"))
-        if (saved.get("revision") == revision and isinstance(saved.get("groups"), list)
-                and isinstance(saved.get("recommendations"), list)):
-            return {**saved, "cached": True}
-    except (OSError, ValueError, TypeError, AttributeError, UnicodeError):
-        pass
+    lock = _tools_cache_locks[hash(cache) % len(_tools_cache_locks)] if mode == "tools" else contextlib.nullcontext()
+    with lock:
+        check_cancelled()
+        base = _read_result_cache(cache, revision, series_id, mode)
+        if base is not None:
+            result = _project_result(base, mode, max_examples, min_score, min_q, max_unknown, min_frequency)
+            return {**result, **context.scope_metadata, "cached": True}
 
-    pending_keys, rejected_pairs = _candidate_filters(settings.library_db_path)
-    track_by_episode = {item["episodeId"]: item.get("trackId") for item in files}
-    raw_cues = [{**row, "trackId": track_by_episode.get(row["episodeId"])}
-                for row in context.cues()]
+        pending_keys, rejected_pairs = _candidate_filters(settings.library_db_path)
+        track_by_episode = {item["episodeId"]: item.get("trackId") for item in files}
+        raw_cues = [{**row, "trackId": track_by_episode.get(row["episodeId"])}
+                    for row in context.cues()]
 
-    result = rank_cues(
-        raw_cues,
-        *words,
-        settings=settings,
-        freq_index=freq_index,
-        freq_meta=freq_meta,
-        pending_keys=pending_keys,
-        rejected_pairs=rejected_pairs,
-        revision=revision,
-        max_examples=max_examples,
-        min_score=eff_min_score,
-        min_q=eff_min_q,
-        max_unknown=eff_max_unknown,
-        include_known=include_known,
-        ignored_names=ignored_names,
-        analyze=reuse_analysis,
-    )
-    if mode == "player":
-        # Default Player filter: i+1, or i+2 with 1 unique unknown word
-        filtered = [
-            r for r in result["recommendations"]
-            if r["unknownCount"] == 1 or (r["unknownCount"] == 2 and r["uniqueUnknownCount"] == 1)
-        ]
-        result["recommendations"] = filtered
-        result["totalRecommendations"] = len(filtered)
+        result = rank_cues(
+            raw_cues,
+            *words,
+            settings=settings,
+            freq_index=freq_index,
+            freq_meta=freq_meta,
+            pending_keys=pending_keys,
+            rejected_pairs=rejected_pairs,
+            revision=revision,
+            max_examples=0 if mode == "tools" else max_examples,
+            min_score=eff_min_score,
+            min_q=eff_min_q,
+            max_unknown=eff_max_unknown,
+            include_known=include_known,
+            ignored_names=ignored_names,
+            analyze=reuse_analysis,
+        )
+        if mode == "player":
+            # Default Player filter: i+1, or i+2 with 1 unique unknown word
+            filtered = [
+                r for r in result["recommendations"]
+                if r["unknownCount"] == 1 or (r["unknownCount"] == 2 and r["uniqueUnknownCount"] == 1)
+            ]
+            result["recommendations"] = filtered
+            result["totalRecommendations"] = len(filtered)
 
-    response = {
-        "ok": True,
-        "seriesId": series_id,
-        "title": series["title"],
-        "episodeCount": len(eligible),
-        "subtitleEpisodeCount": len(files),
-        "revision": revision,
-        **result,
-    }
-    if revision != recommendations_revision(settings, series_id, episode_ids)["revision"]:
-        raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh recommendations")
-    with contextlib.suppress(OSError):
-        write_json_atomic(cache, response, compact=True)
-    return {**response, "cached": False}
+        if mode == "tools":
+            result.pop("groups", None)
+
+        response = {
+            "ok": True,
+            "seriesId": series_id,
+            "title": series["title"],
+            **context.scope_metadata,
+            "revision": revision,
+            **result,
+        }
+        if revision != recommendations_revision(settings, series_id, episode_ids)["revision"]:
+            raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh recommendations")
+        with contextlib.suppress(OSError):
+            write_json_atomic(cache, response, compact=True)
+        projected = _project_result(response, mode, max_examples, min_score, min_q, max_unknown, min_frequency)
+        return {**projected, "cached": False}
 
 
 def recommendations_revision(

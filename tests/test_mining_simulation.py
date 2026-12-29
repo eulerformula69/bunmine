@@ -40,7 +40,10 @@ def test_simulate_mining_uses_ranked_distinct_targets_without_modifying_snapshot
         {"targetId": "犬[いぬ]", "word": "犬", "reading": "イヌ", "unknownCount": 2, "score": 81, "Q": 72},
     ]
     monkeypatch.setattr(service, "collect_recommendations",
-                        lambda *_args, **_kwargs: {"recommendations": recs, "revision": "r"})
+                        lambda *_args, **_kwargs: {
+                            "groups": [{"best": recs[0]}, {"best": recs[2]}],
+                            "uniqueTargets": 2, "revision": "r",
+                        })
     monkeypatch.setattr(service, "_recommendation_sources",
                         lambda *_args: ({}, [1], [{"episodeId": 1, "episode": "1", "path": str(path)}]))
     monkeypatch.setattr(context, "cached_cues", lambda *_args: iter(cues))

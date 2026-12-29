@@ -1,11 +1,16 @@
 const prefix = "bunmine.preparation.plan.";
-const format = "bunmine-plans-v1";
+const legacyFormat = "bunmine-plans-v1";
+const exactFormat = "bunmine-plans-v2";
 
 function validate(key: string, value: unknown): asserts value is string {
     if (!key.startsWith(prefix) || !/^\d+$/.test(key.slice(prefix.length)) || typeof value !== "string") {
         throw Error("Invalid plan key");
     }
     const plan = JSON.parse(value);
+    const episodeIds = plan?.scope?.episodeIds;
+    if (episodeIds !== undefined && (!Array.isArray(episodeIds) || !episodeIds.length ||
+        episodeIds.some(id => !Number.isSafeInteger(id) || id < 1) ||
+        new Set(episodeIds).size !== episodeIds.length)) throw Error("Invalid plan episode IDs");
     if (!Number.isInteger(plan?.scope?.start) || plan.scope.start < 1 ||
         !Number.isInteger(plan.scope.count) || plan.scope.count < 0 ||
         !Number.isFinite(plan.daily) || plan.daily < 1 || !Array.isArray(plan.selected) ||
@@ -14,11 +19,13 @@ function validate(key: string, value: unknown): asserts value is string {
 
 export function exportPlans(storage: Storage): string {
     const plans: Record<string, string> = {};
+    let format = legacyFormat;
     for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i)!;
         if (!key.startsWith(prefix)) continue;
         const value = storage.getItem(key);
         validate(key, value);
+        if (JSON.parse(value).scope.episodeIds) format = exactFormat;
         plans[key] = value;
     }
     return JSON.stringify({ format, plans });
@@ -26,7 +33,7 @@ export function exportPlans(storage: Storage): string {
 
 export function importPlans(storage: Storage, source: string): void {
     const data = JSON.parse(source);
-    if (data.format !== format || !data.plans || typeof data.plans !== "object" || Array.isArray(data.plans)) {
+    if (![legacyFormat, exactFormat].includes(data.format) || !data.plans || typeof data.plans !== "object" || Array.isArray(data.plans)) {
         throw Error("Invalid format");
     }
     const additions = new Map<string, string>();

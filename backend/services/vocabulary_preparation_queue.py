@@ -7,7 +7,7 @@ from backend.services import anki_client
 from backend.services.anki_highlight_store import read_anki_highlight_settings
 from backend.services.anki_readings import note_reading
 from backend.services.anki_word_sync_service import _fetch_cards_info
-from backend.services.vocabulary_preparation import collect_preparation
+from backend.services.vocabulary_preparation import collect_preparation, preparation_request_scope
 from backend.services.job_service import get_job
 from backend.services.subtitle_analysis import VocabularyReportError
 from backend.text_processing import normalize_key
@@ -81,10 +81,11 @@ def preview_reposition(settings, series_id, payload):
         targets = {card["cardId"]: card["targetDue"] for card in plan["cards"]}
         for card in result:
             card["targetDue"] = targets[card["cardId"]]
+    scope = {"episodeIds": report["episodeIds"]} if "episodeIds" in payload else preparation_request_scope(payload)
     return {"ok": True, "cards": result, "skipped": skipped, "available": available,
             "canApply": bool(plan and not plan["alreadyPositioned"]), "queuePlan": plan,
             "expected": expected, "seriesId": series_id, "revision": report["revision"],
-            "scope": {"start": payload.get("start", 1), "count": payload.get("count", 0)}, "selected": selected,
+            "scope": scope, "selected": selected,
             "reason": "" if available else "Install the Bunmine Reposition add-on in Anki and restart Anki."}
 
 
@@ -120,6 +121,17 @@ def apply_reposition(settings, series_id, payload):
         original = job["result"]
         if original["seriesId"] != series_id or not original["canApply"]:
             raise VocabularyReportError("Reposition is unavailable for this preview")
+        if {"episodeIds", "start", "count"}.intersection(payload):
+            scope = preparation_request_scope(payload)
+            if "episodeIds" in scope:
+                differs = set(scope["episodeIds"]) != set(original["scope"].get("episodeIds", []))
+            else:
+                differs = scope != original["scope"]
+            if differs:
+                raise VocabularyReportError("Episode scope changed; preview again")
+        if ("revision" in payload and payload["revision"] != original["revision"]
+                or "selected" in payload and list(dict.fromkeys(payload["selected"])) != original["selected"]):
+            raise VocabularyReportError("Selection or revision changed; preview again")
         if preview_id in _apply_results:
             return _apply_results[preview_id]
         current = preview_reposition(settings, series_id, {

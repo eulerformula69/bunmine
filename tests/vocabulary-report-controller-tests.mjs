@@ -15,12 +15,17 @@ let result = {
 };
 const calls = [];
 let noCoverageSource = false;
+let revisionRequest, revisionResponse;
+let snapshotUpdatedAt = "2026-12-23T12:30:00Z";
 globalThis.fetch = async url => {
     calls.push(url);
     if (url.endsWith("/revision") && noCoverageSource) {
         return Response.json({ ok: false, error: { code: "COVERAGE_SOURCE_UNAVAILABLE", message: "No subtitles" } }, { status: 409 });
     }
-    if (url.endsWith("/revision")) return Response.json({ revision: "r1", lastObservation: point.date });
+    if (url.endsWith("/revision")) {
+        if (revisionRequest) await revisionRequest;
+        return revisionResponse ?? Response.json({ revision: "r1", lastObservation: point.date, snapshotUpdatedAt });
+    }
     if (url.endsWith("/vocabulary-coverage")) return Response.json({ job: { id: "sample" } });
     if (url.endsWith("/jobs/sample")) return Response.json({ job: { status: "completed", result } });
     throw new Error(url);
@@ -40,9 +45,9 @@ assert.equal(calls.length, 4);
 assert.ok(calls.at(-1).endsWith("/revision"));
 
 const nextEpisodes = [
-    { id: 11, episodeNumber: 1, title: "First story", completed: true, hasVideo: true },
-    { id: 19, episodeNumber: 2, title: "Episode 02", hasVideo: true },
-    { id: 25, episodeNumber: 3, title: "Third story", hasVideo: true },
+    { id: 11, episodeNumber: 1, title: "First story", completed: true, hasVideo: true, subtitleFileId: 512 },
+    { id: 19, episodeNumber: 2, title: "Episode 02", hasVideo: true, hasSubtitle: false },
+    { id: 25, episodeNumber: 3, title: "Third story", hasVideo: true, subtitleFileId: 502 },
     { id: 30, episodeNumber: 4, title: "Ignored special", hasVideo: true, isIgnored: true },
     { id: 41, episodeNumber: 5, title: "Empty analysis", hasVideo: true },
 ];
@@ -52,7 +57,14 @@ const empty = { ...total, known: 0, total: 0, bins: [0, 0, 0, 0, 0, 0], title: "
 result = {
     total: { ...total, known: 169, total: 200, bins: [12, 1, 0, 7, 0, 0] },
     episodes: [[25, third], [41, empty], [11, first]],
-    unique: [], revision: "r1", history: [point], episodeCount: 4, subtitleEpisodeCount: 3,
+    unique: [], revision: "r1", history: [point], episodeCount: 4, subtitleEpisodeCount: 3, analyzedEpisodeCount: 2,
+    snapshotUpdatedAt,
+    sourceTracks: [
+        {episodeId: 11, trackId: 501, filename: "alternate<safety>.srt", analysisStatus: "analyzed"},
+        {episodeId: 19, trackId: null, filename: null, analysisStatus: "no_text"},
+        {episodeId: 25, trackId: 502, filename: "same.srt", analysisStatus: "analyzed"},
+        {episodeId: 41, trackId: 504, filename: "other.srt", analysisStatus: "no_tokens"},
+    ],
 };
 currentOpenedSeriesState.value = { id: 22, episodesCount: 4, completedEpisodes: 1 };
 currentOpenedEpisodesState.value = nextEpisodes;
@@ -81,14 +93,25 @@ for (const language of ["en", "ru", "ja"]) {
         assert.match(label, new RegExp("(^|\\D)" + episode.episodeNumber + "(\\D|$)"), "preserve episode numbers");
     }
     const [early, missing, late, emptyRow] = rows;
-    const containsLabel = (row, key) => [...row.cells].some(cell => cell.textContent.trim() === lt(key));
+    const containsLabel = (row, key) => [...row.cells].some(cell => cell.textContent.trim().startsWith(lt(key)));
+    assert.ok(early.querySelector(".coverage-episode-note")?.textContent.startsWith(
+        lt("coverageAnalysisAlternate", {file: "alternate<safety>.srt"})));
+    assert.equal(early.querySelector("button.coverage-files-link")?.textContent, lt("coverageOpenFiles"));
+    assert.ok(!early.querySelector("safety"), "the subtitle name is displayed as text, not markup");
+    assert.equal(late.querySelector(".coverage-episode-note"), null, "normal playback/analysis tracks match");
+    assert.equal(missing.querySelector(".coverage-episode-note")?.textContent, lt("coverageAnalysisNoText"));
+    assert.equal(emptyRow.querySelector(".coverage-episode-note")?.textContent, lt("coverageAnalysisNoTokens"));
     assert.ok(containsLabel(early, "coverageEasy"), "99% words / 90% i+0 is Very easy");
     assert.ok(containsLabel(late, "coverageHard"), "70% words / 30% i+0 is Hard");
     assert.match(early.textContent, /99\.0%/);
     assert.match(late.textContent, /70\.0%/);
     const overall = output.querySelector("h4.coverage-comfort-3");
     assert.equal(overall?.textContent, lt("coverageAttention"), "season still uses the joint thresholds on aggregate totals");
-    assert.equal(overall.closest("section")?.querySelector("h3")?.textContent, lt("coverageTitleDifficulty"));
+    const heading = overall.closest("section");
+    assert.equal(heading?.querySelector("h3")?.textContent, lt("coverageTitleDifficulty"));
+    assert.ok(heading?.textContent.includes(lt("coverageRatedEpisodes", {rated: 2, total: 4})));
+    assert.equal(heading?.querySelector(".coverage-freshness")?.dataset.state, "current");
+    assert.equal(heading?.querySelector(".coverage-snapshot")?.hidden, false);
     const episodeDetails = output.querySelector("details.coverage-episode-details");
     assert.ok(episodeDetails?.querySelector("summary")?.textContent.startsWith(lt("coverageByEpisodeDifficulty")));
     assert.ok(episodeDetails.open, "the difficulty of all episodes is visible without expanding a control");
@@ -128,10 +151,48 @@ assert.deepEqual(markedEpisode(), [25], "follow the library resume target over a
 assert.equal(new Set([...output.querySelectorAll("svg circle[data-episode-id]")].map(dot => dot.getAttribute("r"))).size,
     1, "the table is the only next/resume highlight");
 
+const filesTab = document.getElementById("filesTabButton");
+let filesOpened = 0;
+filesTab.addEventListener("click", () => { filesOpened++; });
+rowsForEpisodes()[0].querySelector("button.coverage-files-link").click();
+assert.equal(filesOpened, 1, "an alternate source goes to the existing Files tab");
+assert.equal(document.activeElement, filesTab, "focus moves to the destination tab");
+const beforeHiddenSync = calls.length;
+document.dispatchEvent(new Event("vocabulary-synced"));
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.length, beforeHiddenSync, "sync does not wake hidden tools");
+document.getElementById("toolsTab").classList.remove("hidden");
+document.getElementById("tool-panel-coverage").classList.remove("hidden");
+const previousDate = output.querySelector(".coverage-snapshot").textContent;
+let releaseRevision;
+revisionRequest = new Promise(resolve => { releaseRevision = resolve; });
+revisionResponse = Response.json({}, {status: 503});
+document.dispatchEvent(new Event("vocabulary-synced"));
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(output.querySelector(".coverage-freshness").dataset.state, "checking");
+assert.equal(rowsForEpisodes().filter(row => row.dataset.coverageRank).length, 2);
+releaseRevision();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.length, beforeHiddenSync + 1);
+assert.equal(output.querySelector(".coverage-freshness").dataset.state, "unverified");
+assert.equal(output.querySelector(".coverage-freshness").textContent, lt("coverageSavedUnverified"));
+assert.equal(rowsForEpisodes().filter(row => row.dataset.coverageRank).length, 2);
+revisionRequest = undefined;
+revisionResponse = undefined;
+snapshotUpdatedAt = "2026-12-24T12:30:00Z";
+document.dispatchEvent(new Event("vocabulary-synced"));
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.length, beforeHiddenSync + 2, "same-data sync revalidates cheaply without a fresh analysis job");
+assert.equal(output.querySelector(".coverage-freshness").hidden, true);
+assert.notEqual(output.querySelector(".coverage-snapshot").textContent, previousDate);
+assert.equal(JSON.parse(localStorage.getItem("bunmine.coverage.v2.22")).snapshotUpdatedAt, snapshotUpdatedAt);
+
 noCoverageSource = true;
 await refresh();
 assert.deepEqual(rowsForEpisodes().map(episodeId), [11, 19, 25, 41], "keep library rows without a text source");
-assert.ok(rowsForEpisodes().every(row => row.cells[1].textContent === lt("coverageNoRating")));
+assert.ok(rowsForEpisodes().every(row => row.cells[1].textContent.startsWith(lt("coverageNoRating"))));
+assert.equal(output.querySelector(".coverage-freshness").dataset.state, "unavailable");
+assert.equal(localStorage.getItem("bunmine.coverage.v2.22"), null, "don't resurrect cached data after an explicit unavailable source");
 assert.deepEqual(markedEpisode(), [25], "lack of text does not change the library resume target");
 assert.equal(output.querySelectorAll("svg circle[data-episode-id]").length, 0, "don't show stale data points");
 assert.ok(output.querySelector("details.coverage-episode-details[open] [aria-current=true]").textContent.includes(lt("coverageNoRating")));

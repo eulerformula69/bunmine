@@ -1,7 +1,7 @@
 export type Row = { id: string; word: string; reading: string; deck: string; count: number; episodes: number[];
     firstEpisode: string; firstEpisodeId: number; firstStart: number; firstOrder: number; example: string; cardIds: number[] };
-export type Report = { cached?: boolean; rows: Row[]; revision: string; episodeCount: number; subtitleEpisodeCount: number; analyzedEpisodeCount?: number; incompleteCueCount?: number; stale: boolean; planStatuses?: Record<string, string>; updatedAt: string | null };
-export type Scope = { start: number; count: number };
+export type Report = { cached?: boolean; rows: Row[]; revision: string; episodeIds?: number[]; episodeCount: number; subtitleEpisodeCount: number; analyzedEpisodeCount?: number; incompleteCueCount?: number; stale: boolean; planStatuses?: Record<string, string>; updatedAt: string | null };
+export type Scope = { start: number; count: number; episodeIds?: number[] };
 export type Totals = { known: number; total: number; bins: number[] };
 export type SavedPlan = { scope: Scope; selected: string[]; daily: number };
 

@@ -11,24 +11,14 @@ from backend.services.mining_recommendations import (
     collect_episode_recommendations,
     collect_recommendations,
     cached_recommendations_result,
-    recommendations_revision,
+    recommendations_revision, tools_recommendation_filters,
 )
 from backend.services.recommendation_audio import check_recommendation_audio
 from backend.services.recommendation_capture import capture_recommendation
-from backend.services.subtitle_analysis import VocabularyReportError
+from backend.services.subtitle_analysis import VocabularyReportError, validate_episode_ids
 from backend.settings import current_settings
 
 mining_recommendation_bp = Blueprint("mining-recommendations", __name__)
-
-
-def _parse_episode_ids(value):
-    if value is None:
-        return None
-    if not isinstance(value, list) or not all(
-        isinstance(item, int) and not isinstance(item, bool) and item > 0 for item in value
-    ):
-        raise ValueError("episodeIds must be a list of positive integers")
-    return value or None
 
 
 def _parse_float(value, default):
@@ -50,8 +40,9 @@ def _parse_int(value, default):
 @mining_recommendation_bp.get("/library/series/<int:series_id>/mining-recommendations/revision")
 def get_mining_recommendations_revision(series_id):
     try:
-        return jsonify(recommendations_revision(current_settings(), series_id))
-    except (VocabularyReportError, OSError) as error:
+        ids = [int(value) for value in request.args.getlist("episodeIds")] if "episodeIds" in request.args else None
+        return jsonify(recommendations_revision(current_settings(), series_id, ids))
+    except (ValueError, OSError) as error:
         return error_response(str(error), 409, "RECOMMENDATIONS_SOURCE_UNAVAILABLE")
 
 
@@ -61,14 +52,16 @@ def start_mining_recommendations(series_id):
     if not isinstance(payload, dict):
         return error_response("Invalid recommendations options", 400, "INVALID_RECOMMENDATIONS_OPTIONS")
     try:
-        episode_ids = _parse_episode_ids(payload.get("episodeIds"))
+        episode_ids = validate_episode_ids(payload["episodeIds"]) if "episodeIds" in payload else None
         mode = payload.get("mode", "tools")
         if mode not in {"tools", "player"}:
             raise ValueError("Invalid mode")
         max_examples = max(0, min(10, _parse_int(payload.get("maxExamples"), 3)))
-        min_score = _parse_float(payload.get("minScore"), None)
-        min_q = _parse_float(payload.get("minQ"), None)
-        max_unknown = _parse_int(payload.get("maxUnknown"), None)
+        filters = tools_recommendation_filters(payload) if mode == "tools" else {
+            "min_score": _parse_float(payload.get("minScore"), None),
+            "min_q": _parse_float(payload.get("minQ"), None),
+            "max_unknown": _parse_int(payload.get("maxUnknown"), None),
+        }
         include_known = bool(payload.get("includeKnown"))
     except ValueError as error:
         return error_response(str(error), 400, "INVALID_RECOMMENDATIONS_OPTIONS")
@@ -78,10 +71,11 @@ def start_mining_recommendations(series_id):
     try:
         cached = cached_recommendations_result(
             settings, series_id, episode_ids=episode_ids, mode=mode,
-            max_examples=max_examples, min_score=min_score, min_q=min_q,
-            max_unknown=max_unknown, include_known=include_known,
+            max_examples=max_examples, include_known=include_known, **filters,
         )
         if cached is not None:
+            if mode == "tools":
+                cached.pop("recommendations", None)
             return jsonify({"ok": True, "job": completed_job("mining-recommendations", cached)}), 202
         revision = recommendations_revision(settings, series_id, episode_ids)["revision"]
     except (VocabularyReportError, OSError):
@@ -89,23 +83,24 @@ def start_mining_recommendations(series_id):
 
     def worker():
         try:
-            return collect_recommendations(
+            result = collect_recommendations(
                 settings,
                 series_id,
                 episode_ids=episode_ids,
                 mode=mode,
                 max_examples=max_examples,
-                min_score=min_score,
-                min_q=min_q,
-                max_unknown=max_unknown,
                 include_known=include_known,
+                **filters,
             )
+            if mode == "tools":
+                result.pop("recommendations", None)
+            return result
         except (VocabularyReportError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
     dedupe_key = json.dumps(
         [str(settings.library_db_path), series_id, revision, sorted(set(episode_ids)) if episode_ids else None,
-         mode, max_examples, min_score, min_q, max_unknown, include_known],
+         mode, max_examples, filters, include_known],
         separators=(",", ":"),
     )
     return jsonify({"ok": True, "job": start_job("mining-recommendations", worker,

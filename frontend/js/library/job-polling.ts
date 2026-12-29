@@ -5,6 +5,7 @@ import { LibraryJobData } from "./library-types.js";
 
 export async function pollLibraryJob(jobId: string, options: {
     failureMessage: string;
+    failureMessageForJob?: (job: NonNullable<LibraryJobData["job"]>) => string | undefined;
     subscription?: string;
     interval?: number;
     timeoutMs?: number;
@@ -36,7 +37,7 @@ export async function pollLibraryJob(jobId: string, options: {
             finished = ["completed", "failed", "cancelled"].includes(job?.status ?? "");
             if (job?.status === "cancelled") throw new DOMException(options.failureMessage, "AbortError");
             if (job?.status === "completed") return job.result;
-            if (job?.status === "failed") throw new Error(job.error || job.result?.error || options.failureMessage);
+            if (job?.status === "failed") throw new Error(options.failureMessageForJob?.(job) || job.error || job.result?.error || options.failureMessage);
             await dependencies.wait(options.interval ?? 700, controller.signal);
         }
         throw timeout;

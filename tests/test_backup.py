@@ -8,7 +8,8 @@ import pytest
 from backend.backup import create_backup, restore_backup
 
 
-def test_restore_snapshot_and_retry_without_overwriting(tmp_path):
+@pytest.mark.parametrize("plan_format", ["bunmine-plans-v1", "bunmine-plans-v2"])
+def test_restore_snapshot_and_retry_without_overwriting(tmp_path, plan_format):
     root = tmp_path / "source"
     root.mkdir()
     with closing(sqlite3.connect(root / "library.sqlite3")) as db:
@@ -30,7 +31,11 @@ def test_restore_snapshot_and_retry_without_overwriting(tmp_path):
         path.write_text("{}")
     archive = tmp_path / "snapshot.zip"
     plans = tmp_path / "plans.json"
-    plans.write_text(json.dumps({"format": "bunmine-plans-v1", "plans": {}}))
+    scope = {"start": 2, "count": 2}
+    if plan_format.endswith("-v2"):
+        scope["episodeIds"] = [31, 51]
+    plan = json.dumps({"scope": scope, "selected": ["cat"], "daily": 10})
+    plans.write_text(json.dumps({"format": plan_format, "plans": {"bunmine.preparation.plan.42": plan}}))
     create_backup(root, archive, plans)
     with pytest.raises(FileExistsError):
         create_backup(root, archive)

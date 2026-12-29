@@ -1,3 +1,5 @@
+import json
+
 from backend.services import vocabulary_context as context
 from backend.services.anki_readings import merge_reading, vocabulary_index
 from backend.services.japanese_analysis_service import analysis_units
@@ -128,6 +130,9 @@ def test_persistent_coverage_result_checks_revision_and_recovers(temporary_setti
     changed_subtitles = service.collect_coverage_cues(temporary_settings, 1)
     assert changed_subtitles["revision"] != renewed["revision"]
     cache = service._coverage_result_path(temporary_settings, 1)
+    legacy_payload = {key: value for key, value in changed_subtitles.items() if key != "sourceTracks"}
+    cache.write_text(json.dumps(legacy_payload), encoding="utf-8")
+    assert service.cached_coverage_result(temporary_settings, 1) is None
     cache.write_text("{", encoding="utf-8")
     assert service.cached_coverage_result(temporary_settings, 1) is None
     assert service.collect_coverage_cues(temporary_settings, 1)["revision"] == changed_subtitles["revision"]
@@ -141,7 +146,8 @@ def test_coverage_route_serves_persisted_result_without_job(temporary_settings, 
     path.write_text("1\n00:00:01,000 --> 00:00:03,000\n猫\n", encoding="utf-8")
     files = [{"path": str(path), "episodeId": 1, "episode": "One"}]
     monkeypatch.setattr(service, "_coverage_sources", lambda *_: ({"title": "Show"}, [1], files))
-    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": {"猫": {"status": "new"}}})
+    snapshot = {"updatedAt": "2026-12-01T10:00:00+00:00", "words": {"猫": {"status": "new"}}}
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: snapshot)
     service.collect_coverage_cues(temporary_settings, 1)
     monkeypatch.setattr(routes, "start_job", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("Existing result must not start a worker")))
@@ -161,7 +167,15 @@ def test_coverage_route_serves_persisted_result_without_job(temporary_settings, 
     check = client.get("/library/series/1/vocabulary-coverage/revision")
     assert check.json["lastObservation"] == first[0]["date"]
     assert first == job["result"]["history"] and len(first) == 1 and first[0]["known"] == 0
-    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": {"猫": {"status": "young"}}})
+    assert check.json["snapshotUpdatedAt"] == job["result"]["snapshotUpdatedAt"] == snapshot["updatedAt"]
+    snapshot["updatedAt"] = "2026-12-02T10:00:00+00:00"
+    checked_again = client.get("/library/series/1/vocabulary-coverage/revision").json
+    refreshed = client.post("/library/series/1/vocabulary-coverage").json["job"]["result"]
+    assert checked_again["revision"] == check.json["revision"] == refreshed["revision"]
+    assert checked_again["snapshotUpdatedAt"] == refreshed["snapshotUpdatedAt"] == snapshot["updatedAt"]
+    assert checked_again["lastObservation"] == first[0]["date"]
+    assert refreshed["history"] == first and refreshed["cached"] is True
+    snapshot["words"]["猫"]["status"] = "young"
     service.collect_coverage_cues(temporary_settings, 1)
     second = observations()
     assert second[1:] == first and second[0]["known"] == second[0]["total"] == 1
@@ -208,3 +222,59 @@ def test_repeated_coverage_tracks_added_words_readings_and_exclusions(temporary_
     assert totals() == (1, 2)
     words.clear()
     assert totals() == (0, 2)
+
+
+def test_coverage_reports_actual_text_sources_and_unscored_reasons(temporary_settings, tmp_path, monkeypatch):
+    from backend.app import create_app
+    from backend.repositories.connection import get_db
+    from backend.repositories.library_repository import init_library_db
+
+    init_library_db(temporary_settings.library_db_path)
+    monkeypatch.setattr(context, "read_analysis_snapshot", lambda *_: {"words": {}})
+    with get_db(temporary_settings.library_db_path) as db:
+        db.execute("INSERT INTO series(id, title, normalized_title) VALUES (1, 'Show', 'show')")
+        db.executemany(
+            """INSERT INTO episodes(id, series_id, normalized_key, episode_number, is_ignored)
+               VALUES (?, 1, ?, ?, ?)""",
+            [(1, "ep1", 1, 0), (2, "ep2", 2, 0), (3, "ep3", 3, 0), (4, "ep4", 4, 1)],
+        )
+        for track, episode, filename, content, primary in [
+            (11, 1, "primary.idx", "", True),
+            (12, 1, "analyzed.srt", "\u732b", False),
+            (15, 1, "unused.srt", "English alternative", False),
+            (22, 2, "no-eligible-words.srt", "English only", True),
+            (33, 3, "only-bitmap.idx", "", True),
+            (44, 4, "ignored.srt", "\u732b", True),
+        ]:
+            path = tmp_path / filename
+            path.write_text(f"1\n00:00:01,000 --> 00:00:02,000\n{content}\n", encoding="utf-8")
+            db.execute(
+                """INSERT INTO library_files(id, series_id, episode_id, file_type, path, relative_path, is_primary)
+                   VALUES (?, 1, ?, 'subtitle', ?, ?, ?)""",
+                (track, episode, str(path), filename, primary),
+            )
+
+    report = service.collect_coverage_cues(temporary_settings, 1)
+    assert (report["episodeCount"], report["subtitleEpisodeCount"], report["analyzedEpisodeCount"]) == (3, 2, 1)
+    assert report["snapshotUpdatedAt"] is None
+    assert report["total"]["total"] == 1
+    assert report["sourceTracks"] == [
+        {"episodeId": 1, "trackId": 12, "filename": "analyzed.srt", "analysisStatus": "analyzed"},
+        {"episodeId": 2, "trackId": 22, "filename": "no-eligible-words.srt", "analysisStatus": "no_tokens"},
+        {"episodeId": 3, "trackId": None, "filename": None, "analysisStatus": "no_text"},
+    ]
+    assert str(tmp_path) not in repr(report)
+
+    client = create_app(temporary_settings, initialize=False).test_client()
+    url = "/library/series/1/vocabulary-coverage"
+    history = client.post(url).json["job"]["result"]["history"]
+    with get_db(temporary_settings.library_db_path) as db:
+        db.execute("UPDATE library_files SET is_primary = (id = 12) WHERE episode_id=1")
+    assert service.cached_coverage_result(temporary_settings, 1)["revision"] == report["revision"]
+    with get_db(temporary_settings.library_db_path) as db:
+        db.execute("UPDATE library_files SET id = 19 WHERE id = 12")
+    assert service.cached_coverage_result(temporary_settings, 1) is None
+    reindexed = service.collect_coverage_cues(temporary_settings, 1)
+    assert reindexed["sourceTracks"][0]["trackId"] == 19
+    assert reindexed["total"] == report["total"]
+    assert client.post(url).json["job"]["result"]["history"] == history

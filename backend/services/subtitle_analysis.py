@@ -77,14 +77,31 @@ def cached_cues(settings, files):
             yield {**row, "episodeId": item["episodeId"], "episode": item["episode"]}
 
 
-def coverage_sources(settings: Settings, series_id: int):
-    series, eligible, files = text_subtitle_sources(settings.library_db_path, series_id)
+def validate_episode_ids(value):
+    if (not isinstance(value, list) or not value or any(type(i) is not int or i <= 0 for i in value)
+            or len(set(value)) != len(value)):
+        raise VocabularyReportError("episodeIds must be a nonempty list of distinct positive integers")
+    return value
+
+
+def scoped_sources(settings: Settings, series_id: int, episode_ids=None, *, legacy_order=False):
+    if episode_ids is not None:
+        validate_episode_ids(episode_ids)
+    series, eligible, files = text_subtitle_sources(
+        settings.library_db_path, series_id, episode_ids, legacy_order=legacy_order,
+    )
     if series is None:
         raise VocabularyReportError("Series not found")
-    files = [{key: value for key, value in item.items() if key != "trackId"} for item in files]
-    if not files:
+    if episode_ids is not None and len(eligible) != len(episode_ids):
+        raise VocabularyReportError("Selected episodes are no longer available for this series; review the selection")
+    if episode_ids is None and not files:
         raise VocabularyReportError("No text subtitle tracks available. VobSub requires a text transcription.")
-    return series, eligible, files
+    return dict(series), eligible, files
+
+
+def coverage_sources(settings: Settings, series_id: int):
+    series, eligible, files = scoped_sources(settings, series_id, legacy_order=True)
+    return series, eligible, [{k: v for k, v in item.items() if k != "trackId"} for item in files]
 
 
 def coverage_input_revision(eligible, files, words, ignored_names=()):

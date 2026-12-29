@@ -12,27 +12,44 @@ from backend.services.lexical_matching import match_units
 from backend.services.vocabulary_context import load_context
 from backend.services.vocabulary_coverage import _complete, _eligible_indices
 from backend.services.subtitle_analysis import (
-    VocabularyReportError, coverage_sources as _coverage_sources,
+    VocabularyReportError, coverage_sources as _coverage_sources, scoped_sources, validate_episode_ids,
 )
 from backend.text_processing import normalize_key
 
 
-def _scope(settings, series_id, payload):
+def preparation_request_scope(payload):
+    if "episodeIds" in payload:
+        if "start" in payload or "count" in payload:
+            raise VocabularyReportError("Use episodeIds or a positional range, not both")
+        return {"episodeIds": validate_episode_ids(payload["episodeIds"])}
     start, count = payload.get("start", 1), payload.get("count", 0)
     if type(start) is not int or type(count) is not int or start < 1 or count < 0:
         raise VocabularyReportError("Invalid episode range")
+    return {"start": start, "count": count}
+
+
+def preparation_sources(settings, series_id, payload):
+    scope = preparation_request_scope(payload)
+    if "episodeIds" in scope:
+        return scoped_sources(settings, series_id, scope["episodeIds"])
+    start, count = scope["start"], scope["count"]
     series, eligible, files = _coverage_sources(settings, series_id)
     ordered = list(eligible) if isinstance(eligible, list) else sorted(eligible)
     selected = ordered[start - 1:start - 1 + count if count else None]
     if not selected:
         raise VocabularyReportError("Episode range is empty")
     files = [item for item in files if item["episodeId"] in selected]
+    return series, selected, files
+
+
+def _scope(settings, series_id, payload):
+    series, selected, files = preparation_sources(settings, series_id, payload)
     context = load_context(settings, series_id, selected, files)
     config = read_anki_highlight_settings(settings)
     snapshot = context.snapshot
     metadata = [(word, info.get("noteId"), info.get("cardIds"), info.get("deck"), note_reading(info.get("fields")))
                 for word, info in sorted(snapshot["words"].items()) if isinstance(info, dict)]
-    inputs = [context.revision, metadata, bool(snapshot.get("updatedAt")),
+    inputs = [selected, context.revision, metadata, bool(snapshot.get("updatedAt")),
               [(source.get("decks"), source.get("wordFields")) for source in (snapshot, config)]]
     revision = hashlib.sha256(json.dumps(inputs, ensure_ascii=False).encode()).hexdigest()
     return series, context, config, revision
@@ -114,7 +131,10 @@ def preparation_revision(settings, series_id, payload):
 
 
 def _cache_path(settings, series_id, payload):
-    cache_scope = f"preparation-v1:{series_id}:{payload.get('start', 1)}:{payload.get('count', 0)}"
+    scope = preparation_request_scope(payload)
+    if "episodeIds" in scope:
+        scope["episodeIds"] = sorted(scope["episodeIds"])
+    cache_scope = json.dumps(["preparation-v2", series_id, scope])
     cache_key = hashlib.sha256(cache_scope.encode()).hexdigest()
     return settings.data_dir / "preparation-cache" / f"{cache_key}.json"
 
@@ -159,7 +179,7 @@ def collect_preparation(settings, series_id, payload):
     if revision != _scope(settings, series_id, payload)[-1]:
         raise VocabularyReportError("Subtitles or vocabulary changed during analysis; refresh the report")
     result = {"ok": True, "seriesId": series_id, "title": series["title"], "revision": revision,
-            "episodeCount": len(context.eligible), "subtitleEpisodeCount": len(context.files),
+            **context.scope_metadata,
             "updatedAt": snapshot.get("updatedAt"),
             "stale": not snapshot.get("updatedAt") or any(
                 snapshot.get(key) != config.get(key) for key in ("decks", "wordFields")),
@@ -186,15 +206,18 @@ def simulate_preparation(settings, series_id, payload):
     )
     selected = set(payload.get("selected", []))
     statuses, readings = deepcopy(words)
+    picked = []
     for row in rows:
         if row["id"] not in selected:
             continue
+        picked.append({"targetId": row["id"], "word": row["word"], "reading": row["reading"]})
         key, reading = row["key"], row["identityReading"]
         if reading:
             readings[key][reading] = "young"
         else:
             statuses[key] = "young"
-    result = context.simulate(cues, statuses, readings)
+    result = context.simulate(cues, statuses, readings, with_scope=True)
     if revision != _scope(settings, series_id, payload)[-1]:
         raise VocabularyReportError("Report is stale; refresh before simulation")
-    return result
+    return {**result, "revision": revision, "selectedTargets": picked,
+            "selectedCount": len(picked), "appliedCount": len(picked)}

@@ -1,24 +1,47 @@
-import { currentOpenedEpisodesState } from "./library-state.js";
+import { eligibleEpisodes, episodeScopeText, fillEpisodeSelect, selectedEpisodeIds } from "./episode-range.js";
 
 export function miningScope(prefix: "recommendations" | "simulation") {
     const input = (suffix: string) => document.getElementById(prefix + suffix) as HTMLInputElement;
-    const from = input("From"), length = input("Length"), frequency = input("Frequency");
-    function selection() {
-        const episodes = currentOpenedEpisodesState.value.filter(ep => !ep.isIgnored);
-        from.max = String(Math.max(1, episodes.length));
-        if (![from, length, frequency].every(el => el.reportValidity())) return null;
-        const start = from.valueAsNumber - 1;
-        const count = length.valueAsNumber;
-        const episodeIds = start || count
-            ? episodes.slice(start, count ? start + count : undefined).map(ep => ep.id)
-            : undefined;
-        if (episodeIds && !episodeIds.length) return null;
-        return { episodeIds, minFrequency: frequency.valueAsNumber };
+    const from = document.getElementById(prefix + "From") as HTMLSelectElement;
+    const length = input("Length"), frequency = input("Frequency");
+    let signature = "";
+    function selection(validate = true) {
+        const items = eligibleEpisodes();
+        const key = JSON.stringify(items.map(item => [item.id, item.episodeNumber, item.seasonNumber, item.title]));
+        if (key !== signature) {
+            fillEpisodeSelect(from, items);
+            signature = key;
+        }
+        const start = items.findIndex(item => String(item.id) === from.value);
+        length.max = String(Math.max(0, items.length - start));
+        if (start < 0 || (validate && ![from, length, frequency].every(el => el.reportValidity()))) return null;
+        const episodeIds = selectedEpisodeIds(from.value, length.valueAsNumber, items);
+        return episodeIds ? { episodeIds, minFrequency: frequency.valueAsNumber } : null;
     }
     function reset() {
-        from.removeAttribute("max");
-        from.value = frequency.value = "1";
+        fillEpisodeSelect(from, eligibleEpisodes());
+        from.selectedIndex = 0;
+        frequency.value = "1";
         length.value = "0";
+        signature = "";
     }
-    return { from, length, frequency, selection, reset };
+    function describe() {
+        return episodeScopeText(selection(false)?.episodeIds ?? []);
+    }
+    return { from, length, frequency, selection, reset, describe };
+}
+
+export type MiningFilters = {minFrequency: number; maxUnknown: number; minScore: number; minQ: number};
+export type MiningForecastStart = {episodeIds: number[]; filters: MiningFilters; revision: string};
+
+export function readMiningFilters(prefix: "recommendations" | "simulation"): MiningFilters | null {
+    const number = (suffix: string) => {
+        const input = document.getElementById(prefix + suffix) as HTMLInputElement | HTMLSelectElement | null;
+        return input?.value.trim() ? Number(input.value) : NaN;
+    };
+    const minFrequency = number("Frequency"), maxUnknown = number("MaxUnknown");
+    const minScore = number("MinScore"), minQ = number("MinQ");
+    if (!Number.isSafeInteger(minFrequency) || minFrequency < 1 || ![1, 2, 3, 5].includes(maxUnknown) ||
+        [minScore, minQ].some(value => !Number.isFinite(value) || value < 0 || value > 100)) return null;
+    return {minFrequency, maxUnknown, minScore, minQ};
 }
