@@ -7,6 +7,8 @@ export function refreshShortcutLabels() {
         const field = document.getElementById("shortcut-" + command) as HTMLInputElement | null;
         if (field) field.value = displayShortcut(assigned[command]);
     }
+    const ask = document.getElementById("ask");
+    if (ask) ask.title = t("keyAsk") + " (" + displayShortcut(assigned.keyAsk) + ")";
     const capture = document.getElementById("addCardToDeck");
     if (capture) capture.title = displayShortcut(assigned.saveCandidate);
     const empty = document.querySelector('#candidatePanel [data-empty="true"]');

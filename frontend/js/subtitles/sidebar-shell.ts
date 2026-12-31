@@ -14,6 +14,7 @@ export function initSubtitleSidebarToggle() {
     const closeButton = document.getElementById("closeSubtitleSidebarBtn");
 
     const setOpen = (isOpen: boolean) => {
+        sidebar.inert = !isOpen;
         if (!isOpen) {
             const currentWidth = sidebar.style.width || `${Math.round(sidebar.getBoundingClientRect().width)}px`;
             if (currentWidth && currentWidth !== "0px") state.lastSidebarWidth = currentWidth;
@@ -40,7 +41,7 @@ export function initSubtitleSidebarToggle() {
     });
 
     closeButton?.addEventListener("click", () => setOpen(false));
-    setOpen(!sidebar.classList.contains("hidden"));
+    setOpen(window.innerWidth > 600 && !sidebar.classList.contains("hidden"));
 }
 
 export function updateSubtitleSidebarLabels() {

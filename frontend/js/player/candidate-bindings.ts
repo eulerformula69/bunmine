@@ -28,6 +28,7 @@ import { ankiAcquireRunningState,runExclusiveAnkiAcquire } from "./anki-acquire-
 
 import { getCurrentVideoPayload } from "../video/media-payload.js";
 
+import { playMedia } from "../video/media-playback.js";
 import { fetchFragment } from "./fragment-api.js";
 import { setStudyAnchor } from "../video/progress.js";
 
@@ -120,16 +121,28 @@ export const candidateReview = createCandidateReviewController({
 export const candidateLoop = createCandidateLoop(video);
 
 let reviewAudio: AbortController | undefined;
-function stopReview() {
+let origin: { src: string; time: number; playing: boolean } | undefined;
+function position() {
+    return { src: video.src, time: video.currentTime, playing: !video.paused };
+}
+function stopReview(restore = true) {
+    const saved = origin;
+    origin = undefined;
     reviewAudio?.abort();
     reviewAudio = undefined;
+    candidateLoop.set(null);
+    if (restore && saved && saved.src === video.src) {
+        video.pause();
+        video.currentTime = saved.time;
+        if (saved.playing) void playMedia(video);
+    }
     setStudyAnchor();
 }
 video.addEventListener("emptied", () => {
-    if (reviewAudio) stopReview();
+    if (reviewAudio) stopReview(false);
 });
 video.addEventListener("global-seek", () => {
-    if (reviewAudio) stopReview();
+    if (reviewAudio) stopReview(false);
     if (candidatePanel.isCandidateMode()) candidatePanel.leaveReview();
     candidatePanel.selectionCleared();
 });
@@ -146,10 +159,11 @@ export const candidatePanel = createCandidatePanel({
             reviewAudio?.abort();
             const job = reviewAudio = new AbortController();
             const snapshot = candidate.snapshot;
-            setStudyAnchor(video.currentTime);
+            if (origin?.src !== video.src) origin = position();
+            setStudyAnchor(origin.time);
             video.pause();
             candidateLoop.set(null);
-            void fetchFragment(snapshot.audioStart, snapshot.audioEnd, false, job.signal).then(data => {
+            void fetchFragment(snapshot.audioStart, snapshot.audioEnd, false, job.signal, snapshot.trackIndex).then(data => {
                 if (job.signal.aborted) return;
                 if (snapshot.trackIndex !== data.trackIndex) throw new Error("Аудиодорожка изменилась");
                 candidateLoop.set({ ...snapshot, audio: data.audio }, true);
@@ -166,7 +180,11 @@ export const candidatePanel = createCandidatePanel({
     },
     select: async (candidate) => {
         video.dispatchEvent(new Event("candidate-selected"));
+        const before = position();
         Object.assign(candidate, await playCandidateSource(candidate));
+        if (candidate.snapshot.kind === "asr-fragment" && candidatePanel.isCandidateMode()) {
+            origin = before.src === video.src ? before : position();
+        }
         return restoreCandidateContext(candidate.snapshot, state.subtitles);
     },
     saveContext: (candidate, context, start, end) => candidateExports.trackSave(candidate.id,

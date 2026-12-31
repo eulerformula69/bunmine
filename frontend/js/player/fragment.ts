@@ -26,43 +26,110 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     const save = button("saveFragment");
     const manual = button("updateLastCardBtn");
     let manualDisabled = false;
+    const tracks = document.getElementById("fragmentTrack") as HTMLSelectElement;
+    const info = document.getElementById("fragmentSource")!;
+    let trackIndex: string | undefined;
+    let typed = false;
+    let generated = "";
+    let requestMode: "asr" | "audio" | "manual" = "asr";
+
+    const details = panel.querySelector("details")!;
+    const dismiss = button("closeFragment");
+    let initiator: HTMLElement | null = null;
+    let warmedUntil = 0;
+    function announce(state: string, message: string) {
+        panel.dataset.state = state;
+        status.textContent = message;
+        draft.setAttribute("aria-busy", String(state === "busy"));
+        button("recognize").disabled = state === "busy";
+    }
+
+    function selectionWord() {
+        const selection = window.getSelection();
+        if (!selection || !draft.contains(selection.anchorNode) || !draft.contains(selection.focusNode)) return "";
+        return selection.toString().trim();
+    }
+    function updateSave() {
+        save.hidden = !session || !result || !selectionWord();
+        save.disabled = save.hidden || !!pending || saving;
+    }
+
+    function showTracks(data: FragmentResult) {
+        tracks.replaceChildren();
+        info.textContent = "";
+        const choices = data.tracks || [];
+        tracks.hidden = !data.chooseTrack && choices.length < 2;
+        if (data.chooseTrack) tracks.append(new Option(t("fragChoose"), ""));
+        for (const track of choices) {
+            const language = t(track.language === "und" ? "fragUnknown" : "fragLanguage");
+            const label = [t("fragTrack", { track: track.index }), language, track.title].filter(Boolean).join(" · ");
+            tracks.append(new Option(label, track.index));
+            if (tracks.hidden && track.index === data.trackIndex) info.textContent = label;
+        }
+        tracks.value = data.trackIndex || "";
+        if (data.multipleStreams && !data.chooseTrack) {
+            info.textContent = [info.textContent, t("fragCheck")].filter(Boolean).join(" · ");
+        }
+    }
+    tracks.onchange = () => {
+        if (!tracks.value) return;
+        trackIndex = tracks.value;
+        changed();
+        void request(requestMode === "asr", requestMode === "audio");
+    };
 
     function cancel() {
         pending?.abort();
         pending = undefined;
         result = undefined;
-        save.disabled = true;
+        save.hidden = save.disabled = true;
     }
 
-    async function request(recognize: boolean) {
+    async function request(recognize: boolean, play = !recognize) {
         if (!session) return;
         const saved = session;
         const { audioStart, audioEnd } = bounds();
         pending?.abort();
         const job = pending = new AbortController();
-        const previous = draft.textContent;
-        if (recognize) result = undefined;
-        status.textContent = recognize ? t("fragBusy") : t("fragLoading");
+        requestMode = recognize ? "asr" : play ? "audio" : "manual";
+        if (recognize) {
+            info.title = "";
+            result = undefined;
+            if (!typed) draft.textContent = "";
+            generated = "";
+        }
+        announce("busy", recognize ? t(Date.now() < warmedUntil ? "fragBusy" : "fragCold") : t("fragLoading"));
         save.disabled = true;
         try {
-            const data = await fetchFragment(audioStart, audioEnd, recognize, job.signal);
+            const data = await fetchFragment(audioStart, audioEnd, recognize, job.signal, trackIndex, video);
             if (job.signal.aborted || session !== saved || saved.src !== video.src) return;
-            if (recognize) {
-                result = data;
-                if (draft.textContent === previous && data.text) draft.textContent = data.text;
-                status.textContent = data.text
-                    ? t("fragDraft", { model: data.model, track: data.trackIndex })
-                    : t("fragSilent");
-                save.disabled = !data.text;
+            showTracks(data);
+            if (data.chooseTrack) {
+                announce("choose", t("fragChoose"));
+                return;
+            }
+            if (recognize && data.model) warmedUntil = Date.now() + 300_000;
+            result = data;
+            trackIndex = data.trackIndex;
+            if (recognize && data.text) {
+                generated = data.text;
+                draft.textContent = generated;
+                typed = false;
+                info.title = t("fragDraft", { model: data.model, track: data.trackIndex });
+                announce("ready", t("fragReady"));
             } else {
-                status.textContent = t("fragTrack", { track: data.trackIndex });
-                save.disabled = !result?.text;
-                playClip(data);
+                if (typed) announce("manual", t("fragManual"));
+                else if (recognize) announce("empty", t("fragSilent"));
+                else announce("audio", t("fragTrack", { track: data.trackIndex }));
+                if (play) playClip(data);
             }
         } catch (error) {
-            if (!job.signal.aborted) status.textContent = (error as Error).message;
+            if (!job.signal.aborted) announce("error", (error as Error).message);
         } finally {
-            if (pending === job) pending = undefined;
+            if (pending === job) {
+                pending = undefined;
+                updateSave();
+            }
         }
     }
 
@@ -73,29 +140,33 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
 
     save.onmousedown = e => e.preventDefault();
     save.onclick = async () => {
-        if (!session || !result?.text || saving || pending) return;
+        if (!session || !result || saving || pending) return;
         if (source !== JSON.stringify(getCurrentVideoPayload()) || video.src !== session.src) return close(false);
-        const selection = window.getSelection();
-        const word = selection?.toString().trim();
+        const word = selectionWord();
         const text = draft.textContent?.trim() || "";
-        if (!selection || !word || !draft.contains(selection.anchorNode) || !draft.contains(selection.focusNode) || !text.includes(word)) {
-            status.textContent = t("fragSelect");
+        if (!word || !text.includes(word)) {
+            announce("ready", t("fragSelect"));
             return;
         }
         const current = result;
         saving = save.disabled = true;
         try {
             const snapshot = options.controller.buildSnapshot({ validateAnki: false, fragment: {
-                ...bounds(), trackIndex: current.trackIndex, model: current.model, text, word
+                ...bounds(), trackIndex: current.trackIndex, text, word,
+                origin: generated ? (text === generated ? "asr" : "edited") : "manual",
+                model: generated ? current.model : undefined
             } });
             const key = JSON.stringify(snapshot);
             if (capture?.key !== key) capture = { key, id: crypto.randomUUID() };
             await candidateApi.capture({ ...snapshot, captureId: capture.id });
-            if (current === result) status.textContent = t("candidateSaved");
+            if (current === result && text === draft.textContent?.trim()) {
+                announce("saved", t("candidateSaved"));
+                if (document.activeElement === document.body) button("resume").focus();
+            }
             await options.refresh().catch(error => console.warn("Candidate list refresh failed", error));
         } catch (error) {
             if (current === result) {
-                status.textContent = (error as Error).message;
+                announce("error", (error as Error).message);
                 save.disabled = false;
             }
         } finally {
@@ -110,9 +181,19 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         video.pause();
         loop.set(null);
         cancel();
+        if (!typed) draft.textContent = "";
+        info.title = "";
+        generated = "";
         a.value = formatTime(left.value);
         b.value = formatTime(right.value);
-        status.textContent = draft.textContent ? t("fragChanged") : "";
+        const duration = Number((+right.value - +left.value).toFixed(2));
+        document.getElementById("fragmentTitle")!.textContent = t("fragTitle", { length: duration });
+        for (const input of [left, right]) {
+            const percent = 100 * (+input.value - +input.min) / (+input.max - +input.min);
+            input.style.setProperty("--played", percent + "%");
+            input.setAttribute("aria-valuetext", formatTime(input.value));
+        }
+        announce("changed", t(typed ? "fragVerify" : "fragChanged"));
         button("saveFragment").disabled = true;
     }
     left.oninput = () => {
@@ -125,6 +206,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     };
     function open() {
         if (session || !Number.isFinite(video.duration) || video.duration < 0.25) return;
+        initiator = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const range = loop.getRange();
         session = { time: video.currentTime, playing: !video.paused, src: video.src };
         source = JSON.stringify(getCurrentVideoPayload());
@@ -132,20 +214,31 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         setStudyAnchor(session.time);
         void saveLibraryWatchProgress({ force: true });
         video.pause();
-        if (window.innerWidth < 760 && button("toggleSubs")?.getAttribute("aria-expanded") === "true") {
+        if ((window.innerWidth < 760 || window.innerHeight < 500) && button("toggleSubs")?.getAttribute("aria-expanded") === "true") {
             button("toggleSubs").click();
         }
-        const end = range?.end ?? Math.max(0.25, session.time);
-        const start = range?.start ?? Math.max(0, end - 8);
+        const end = Math.min(video.duration, Math.max(0.25, range?.end ?? session.time));
+        const start = Math.max(0, end - 15, Math.min(end - 0.25, range?.start ?? end - 8));
         for (const input of [left, right]) {
             input.min = String(Math.max(0, Math.floor(start - 6)));
             input.max = String(Math.min(video.duration, Math.ceil(end + 6)));
         }
         left.value = String(start);
         right.value = String(end);
+        trackIndex = undefined;
+        tracks.hidden = true;
+        info.textContent = "";
+        typed = false;
         capture = undefined;
         draft.textContent = "";
+        details.open = false;
+        info.title = "";
+        dismiss.title = t("fragClose") + " (Esc)";
+        dismiss.setAttribute("aria-label", t("fragClose"));
+        draft.setAttribute("aria-label", t("fragDraftLabel"));
+        tracks.setAttribute("aria-label", t("fragAudio"));
         panel.hidden = false;
+        panel.focus({ preventScroll: true });
         manualDisabled = manual.disabled;
         manual.disabled = true;
         changed();
@@ -163,6 +256,11 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             video.pause();
             video.currentTime = saved.time;
             if (resume && saved.playing) void playMedia(video);
+            if (resume) {
+                const target = initiator && initiator !== document.body && !initiator.closest("[inert],[hidden]")
+                    ? initiator : button("ask");
+                target.focus({ preventScroll: true });
+            }
         }
     }
     function replay() {
@@ -171,6 +269,12 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         if (result) return playClip(result);
         return request(false);
     }
+    dismiss.onclick = () => close();
+    document.addEventListener("keydown", event => {
+        if (!session || event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+        event.preventDefault();
+        close();
+    });
     button("listen").onclick = replay;
     button("resume").onclick = () => close();
     button("recognize").onclick = () => void request(true);
@@ -179,18 +283,21 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         open();
         void request(true);
     };
-    document.addEventListener("selectionchange", () => {
-        if (session && result?.text && !pending && !saving && draft.contains(window.getSelection()?.anchorNode ?? null)) {
-            save.disabled = false;
-        }
-    });
+    document.addEventListener("selectionchange", updateSave);
     draft.oninput = () => {
-        if (pending) {
+        typed = !!draft.textContent?.trim();
+        if (pending && requestMode === "asr") {
             pending.abort();
             pending = undefined;
-            status.textContent = t("fragCancel");
         }
-        save.disabled = !result?.text;
+        if (typed && !result && !pending && (tracks.hidden || tracks.value)) void request(false, false);
+        if (!result && !tracks.hidden && !tracks.value) {
+            requestMode = "manual";
+            announce("choose", t("fragChoose"));
+            return;
+        }
+        if (!pending) announce("manual", t(generated ? "fragSelect" : "fragManual"));
+        updateSave();
     };
     video.addEventListener("play", () => {
         if (session && !loop.getRange()) {

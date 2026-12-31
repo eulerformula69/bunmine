@@ -36,8 +36,8 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #progress:focus-visible { outline: 2px solid var(--bm-accent); }
 #seekHint { position: absolute; bottom: 100%; background: #171721; padding: 5px 10px; border-radius: 6px; }
 @media (pointer: coarse) { #progress { height: 44px; } }
-#progress::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
-#progress::-webkit-slider-thumb { background: var(--bm-accent); border-color: #e4e1ff; }
+:is(#progress, #fragment input)::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
+:is(#progress, #fragment input)::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-focus); }
 .slider::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-accent); }
 #sidebar {
   width: 350px;
@@ -97,16 +97,53 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #fragment {
   width: min(100%, 620px);
   margin: auto;
-  max-height: 50vh;
+  max-height: 65dvh;
   overflow: auto;
-  background: #191925;
-  color: #fff;
-  border-radius: 12px;
-  padding: 12px;
+  background: var(--bm-surface);
+  color: var(--bm-text);
+  border: 1px solid var(--bm-border-strong);
+  border-radius: var(--bm-radius);
+  box-shadow: var(--bm-shadow);
+  padding: 8px 14px 14px;
   box-sizing: border-box;
 }
-#fragment label { display: grid; grid-template-columns: 5em 1fr 7em; align-items: center; }
-#fragment input { width: 100%; min-width: 0; height: 32px; accent-color: var(--bm-accent); }
-#fragment .controls-row { flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#fragment header { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+#fragment small, #fragmentSource { display: block; font-size: 12px; color: var(--bm-muted); line-height: 1.4; }
+#fragment[data-state="error"] small { color: var(--bm-danger); }
+#fragment[data-state="busy"] small, #fragment[data-state="saved"] small { color: var(--bm-accent-text); }
+#controls #closeFragment { width: 34px; background: transparent; border: 0; font-size: 20px; box-shadow: none; }
+#fragmentTrack { max-width: 100%; }
+#fragment label { display: grid; grid-template-columns: 5em 1fr 7em; align-items: center; font-size: 13px; }
+#fragment input { width: 100%; min-width: 0; height: 34px; accent-color: var(--bm-accent); }
 #fragment output { text-align: right; font-variant-numeric: tabular-nums; }
-#draft { padding: 8px; min-height: 1.5em; background: #303044; font-size: 20px; user-select: text; }
+#fragment summary { cursor: pointer; font-size: 13px; color: var(--bm-accent); padding: 8px 0; }
+#fragment .controls-row { flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+#controls #resume { margin-left: auto; background: var(--bm-accent); color: var(--bm-on-accent); }
+#controls #resume:hover { background: var(--bm-accent-hover) !important; }
+#controls #saveFragment { border-color: var(--bm-accent); color: var(--bm-accent-text); }
+#draft {
+  padding: 6px 10px;
+  margin: 6px 0;
+  min-height: 1.5em;
+  max-height: 6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--bm-surface-raised);
+  border-radius: var(--bm-radius-sm);
+  font-size: 20px;
+  line-height: 1.5;
+  user-select: text;
+}
+#fragment :focus-visible { outline: 2px solid var(--bm-focus); }
+#controls:has(#fragment:not([hidden])) :is(#ask, #updateLastCardBtn) { display: none; }
+@media (max-width: 600px) {
+  #sidebar { bottom: var(--dock-height, 160px); }
+  #fragment { padding: 6px 10px 10px; max-height: 58dvh; }
+  #controls #fragment button { padding-inline: 7px; }
+}
+@media (max-height: 500px) {
+  #controls:has(#fragment:not([hidden])) .player-action-controls { display: none; }
+  #fragment { padding-block: 4px 8px; max-height: calc(100dvh - 106px); }
+  #fragment summary { padding-block: 5px; }
+  #draft { font-size: 18px; max-height: 3em; }
+}

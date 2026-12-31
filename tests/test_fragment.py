@@ -45,3 +45,31 @@ def test_fragment_bounds_and_silence(temporary_settings):
         assert result["requestId"] == 10
         assert result["text"] == ""
         assert result["audio"].startswith("UklG")
+
+    conflict = client.post("/asr-fragment", json={**data, "playingTrack": 0, "trackIndex": "99"})
+    assert conflict.status_code == 400
+    uncertain = client.post("/asr-fragment", json={**data, "playingTrack": 0}).get_json()
+    assert uncertain["chooseTrack"] and "audio" not in uncertain
+    second = temporary_settings.video_dir / "dual.mkv"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(second.with_name("test.mkv")),
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-metadata:s:a:0",
+            "language=jpn",
+            str(second),
+        ],
+        check=True,
+    )
+    data["filename"] = second.name
+    choice = client.post("/asr-fragment", json=data).get_json()
+    assert choice["chooseTrack"] and "audio" not in choice
+    assert client.post("/asr-fragment", json={**data, "playingTrack": 1}).get_json()["trackIndex"] == "1"
+    assert client.post("/asr-fragment", json={**data, "trackIndex": "0"}).get_json()["trackIndex"] == "0"

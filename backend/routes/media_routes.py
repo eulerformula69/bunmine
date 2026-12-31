@@ -246,10 +246,12 @@ def delete_video():
 
 @media_bp.post("/asr-fragment")
 def asr_fragment():
-    from backend.services.fragment_service import fragment
+    from backend.services.fragment_service import RecognitionBusy, fragment
 
     try:
         return ok_response(fragment(request.get_json(silent=True), _settings()))
+    except RecognitionBusy:
+        return error_response("Предыдущий фрагмент ещё обрабатывается", 409, "ASR_BUSY")
     except ValueError as err:
         return error_response(str(err), 400, "INVALID_FRAGMENT")
     except Exception as err:

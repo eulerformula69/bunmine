@@ -69,15 +69,24 @@
     </div>
 
 <div id="controls">
-  <section id="fragment" hidden aria-label="Фрагмент">
-    <label><span data-i18n="fragStart">Начало</span><input type="range" step="0.05"><output></output></label>
-    <label><span data-i18n="fragEnd">Конец</span><input type="range" step="0.05"><output></output></label>
-    <div id="draft" lang="ja" contenteditable="plaintext-only" role="textbox" aria-label="Текст реплики"></div>
-    <small role="status"></small>
+  <section id="fragment" hidden tabindex="-1" aria-labelledby="fragmentTitle">
+    <header>
+      <strong id="fragmentTitle"></strong>
+      <button id="closeFragment" type="button">×</button>
+    </header>
+    <small role="status" aria-live="polite"></small>
+    <div id="draft" lang="ja" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div>
+    <select id="fragmentTrack" hidden></select>
+    <span id="fragmentSource"></span>
+    <details>
+      <summary data-i18n="fragBounds">Границы</summary>
+      <label><span data-i18n="fragStart">Начало</span><input type="range" class="slider" step="0.05"><output></output></label>
+      <label><span data-i18n="fragEnd">Конец</span><input type="range" class="slider" step="0.05"><output></output></label>
+    </details>
     <div class="controls-row">
       <button id="listen" data-i18n="fragReplay">Повторить</button>
-      <button id="recognize" data-i18n="fragRun">Распознать</button>
-      <button id="saveFragment" disabled data-i18n="fragSave">В кандидаты</button>
+      <button id="recognize" data-i18n="fragRetry">Распознать заново</button>
+      <button id="saveFragment" hidden disabled data-i18n="fragSave">В кандидаты</button>
       <button id="resume" data-i18n="fragResume">Продолжить</button>
     </div>
   </section>

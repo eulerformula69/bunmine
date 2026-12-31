@@ -59,7 +59,11 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
         controls.style.pointerEvents = visible ? "auto" : "none";
     };
     const updateControlsHeight = () => {
-        if (controls.offsetHeight) videoContainer.style.setProperty("--player-controls-height", `${controls.offsetHeight}px`);
+        if (controls.offsetHeight) {
+            const height = controls.offsetHeight + "px";
+            videoContainer.style.setProperty("--player-controls-height", height);
+            document.documentElement.style.setProperty("--dock-height", height);
+        }
     };
     updateControlsHeight();
     new ResizeObserver(updateControlsHeight).observe(controls);

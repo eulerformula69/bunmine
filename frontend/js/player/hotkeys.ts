@@ -14,7 +14,7 @@ export function isEditableHotkeyTarget(target: EventTarget | null): boolean {
 
 export function shouldHandlePlayerHotkey(event: KeyboardEvent): boolean {
     if (document.querySelector("#settingsModal:not(.hidden)")) return false;
-    if (event.code === "Space" && event.target instanceof HTMLElement && event.target.tagName === "BUTTON") return false;
+    if (event.code === "Space" && event.target instanceof HTMLElement && ["BUTTON", "SUMMARY"].includes(event.target.tagName)) return false;
     return !event.defaultPrevented && !isEditableHotkeyTarget(event.target);
 }
 

@@ -23,6 +23,7 @@ export interface AnkiMediaSnapshot {
     currentIdx?: number;
     kind?: "asr-fragment";
     model?: string;
+    transcriptOrigin?: "manual" | "asr" | "edited";
     captureId?: string;
     targetTime: number;
     audioStart: number;

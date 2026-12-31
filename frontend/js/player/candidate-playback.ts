@@ -34,7 +34,8 @@ export async function playCandidateSource(candidate: MiningCandidate): Promise<M
             );
             if (!response.ok || data.error) throw new Error(getApiErrorMessage(data));
             await loadLibraryEpisodePlayback({ ...data, videoFileId: payload.videoFileId,
-                videoUrl: `/library/file/${payload.videoFileId}`, currentTimeSeconds: candidate.snapshot.audioStart });
+                videoUrl: `/library/file/${payload.videoFileId}`, currentTimeSeconds: candidate.snapshot.kind === "asr-fragment"
+                    ? data.currentTimeSeconds : candidate.snapshot.audioStart });
         } else if ("filename" in payload) {
             state.currentLibraryEpisodeId = null;
             state.currentLibraryVideoFileId = null;

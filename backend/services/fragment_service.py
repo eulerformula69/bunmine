@@ -15,7 +15,11 @@ _engine = None
 _idle = None
 
 
-def audio_stream(path):
+class RecognitionBusy(Exception):
+    pass
+
+
+def audio_tracks(path):
     probe = subprocess.run(
         [
             "ffprobe",
@@ -24,7 +28,7 @@ def audio_stream(path):
             "-select_streams",
             "a",
             "-show_entries",
-            "stream=index:stream_tags=language",
+            "stream=index:stream_tags=language,title",
             "-of",
             "json",
             str(path),
@@ -34,12 +38,41 @@ def audio_stream(path):
         timeout=10,
     )
     streams = json.loads(probe.stdout)["streams"]
-    for stream in streams:
-        if stream.get("tags", {}).get("language", "").lower() in ("ja", "jpn"):
-            return stream["index"]
-    if len(streams) == 1 and streams[0].get("tags", {}).get("language", "und") == "und":
-        return streams[0]["index"]
-    raise ValueError("Не удалось определить японскую дорожку")
+    tracks = []
+    for position, stream in enumerate(streams):
+        tags = stream.get("tags", {})
+        language = tags.get("language", "und").lower()
+        if language in ("ja", "jpn", "und", ""):
+            tracks.append(
+                {
+                    "index": str(stream["index"]),
+                    "position": position,
+                    "language": language or "und",
+                    "title": tags.get("title", ""),
+                }
+            )
+    if not tracks:
+        raise ValueError("Не удалось определить японскую дорожку")
+    return tracks, len(streams)
+
+
+def select_track(tracks, count, data):
+    if data.get("trackIndex") is not None:
+        for track in tracks:
+            if track["index"] == data["trackIndex"]:
+                return track
+        raise ValueError("Выбранная дорожка недоступна")
+    if data.get("trackCount", count) != count:
+        return None
+    position = data.get("playingTrack")
+    if type(position) is int:
+        return next(
+            (track for track in tracks if track["position"] == position and (count == 1 or track["language"] != "und")),
+            None,
+        )
+    japanese = [track for track in tracks if track["language"] in ("ja", "jpn")]
+    choices = japanese or tracks
+    return choices[0] if len(choices) == 1 else None
 
 
 def extract(path, start, end, index):
@@ -121,7 +154,7 @@ def recognize(pcm):
     if not samples.size or np.max(np.abs(samples)) < 0.001:
         return "", ""
     if not _lock.acquire(timeout=0.1):
-        raise ValueError("Распознавание занято. Повторите запрос")
+        raise RecognitionBusy
     try:
         if _engine is None:
             _engine = load_engine()
@@ -147,7 +180,11 @@ def fragment(data, settings):
     path, source, error = resolve_video_path_from_payload(data, settings)
     if error:
         raise ValueError(error[0]["error"])
-    index = audio_stream(path)
+    tracks, count = audio_tracks(path)
+    selected = select_track(tracks, count, data)
+    if selected is None:
+        return {"requestId": data.get("requestId"), "tracks": tracks, "chooseTrack": True}
+    index = selected["index"]
     pcm = extract(path, start, end, index)
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
@@ -159,7 +196,9 @@ def fragment(data, settings):
         "start": start,
         "end": end,
         "source": source["source"],
-        "trackIndex": str(index),
+        "trackIndex": index,
+        "tracks": tracks,
+        "multipleStreams": count > 1,
         "model": model,
         "text": text,
         "audio": base64.b64encode(buffer.getvalue()).decode("ascii"),

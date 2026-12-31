@@ -42,7 +42,12 @@ export function shortcuts(): Record<Command, string> {
         const value = settings["shortcut." + command];
         if (typeof value === "string" && valid.test(value)) result[command] = value;
     }
-    return new Set(Object.values(result)).size === commands.length ? result : defaults;
+    const used = new Set(commands.filter(key => key !== "keyAsk").map(key => result[key]));
+    if (used.has(result.keyAsk)) {
+        const alternatives = ["KeyW", "Shift+KeyW", "Alt+KeyW", ...Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", c => "Key" + c)];
+        result.keyAsk = alternatives.find(code => !used.has(code))!;
+    }
+    return result;
 }
 
 export function shortcutCommand(event: KeyboardEvent): Command | undefined {
