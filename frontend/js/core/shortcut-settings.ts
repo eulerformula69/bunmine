@@ -1,4 +1,4 @@
-import { assignShortcut, combination, commands, displayShortcut, resetShortcuts, shortcuts } from "./shortcuts.js";
+import { assignShortcut, combination, commands, displayShortcut, isVolumeCommand, resetShortcuts, shortcuts, wheelCombination } from "./shortcuts.js";
 import { t } from "./translate.js";
 
 export function refreshShortcutLabels() {
@@ -28,15 +28,25 @@ export function bindShortcutSettings() {
         input.id = "shortcut-" + command;
         input.readOnly = true;
         input.setAttribute("aria-describedby", "shortcutHelp shortcutStatus");
+        const assign = (code: string) => {
+            const issue = assignShortcut(command, code);
+            status.textContent = issue === "invalid" ? t("shortcutUnsupported")
+                : issue ? t("shortcutConflict", {command: t(issue)}) : "";
+            refreshShortcutLabels();
+        };
         input.addEventListener("keydown", event => {
             if (event.key === "Escape" || event.key === "Tab") return;
             event.preventDefault();
             if (event.repeat || event.isComposing || ["Control", "Shift", "Meta", "Alt"].includes(event.key)) return;
-            const issue = assignShortcut(command, combination(event));
-            status.textContent = issue === "invalid" ? t("shortcutUnsupported")
-                : issue ? t("shortcutConflict", {command: t(issue)}) : "";
-            refreshShortcutLabels();
+            assign(combination(event));
         });
+        if (isVolumeCommand(command)) input.addEventListener("wheel", event => {
+            const code = wheelCombination(event);
+            // Scrolling past this field must not accidentally reassign it.
+            if (!code || document.activeElement !== input) return;
+            event.preventDefault();
+            assign(code);
+        }, {passive: false});
         label.append(text, input);
         list.append(label);
     }

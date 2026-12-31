@@ -5,8 +5,8 @@
   font-size: 13px;
   color: var(--bm-accent-text);
 }
-#controls #clipZoom { height: 28px; min-height: 28px; }
-#clipZoom[aria-pressed=true] { border-color: var(--bm-accent); }
+#controls #clipZoom, #controls #clipSpeech { height: 28px; min-height: 28px; }
+#clipZoom[aria-pressed=true], #clipSpeech[aria-pressed=true] { border-color: var(--bm-accent); }
 #clipRange {
   position: relative;
   height: 66px;
@@ -18,8 +18,11 @@
   cursor: crosshair;
 }
 #clipRange svg { position: relative; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+#clipRange.speech-ready .clip-mix { opacity: .62; }
 #clipRange path { stroke: #775B83; stroke-width: 1.3; }
-#clipRange path + path { stroke: #C09CDB; clip-path: inset(0 calc(100% - var(--end)) 0 var(--start)); }
+#clipRange path + path { stroke: #C09CDB; }
+#clipRange .clip-voice path { stroke: #AC88B9; }
+#clipRange .clip-voice path + path { stroke: #DBBFEA; }
 .clip-selection {
   position: absolute;
   inset: 0 calc(100% - var(--end)) 0 var(--start);

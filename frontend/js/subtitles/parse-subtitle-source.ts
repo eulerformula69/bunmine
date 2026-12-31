@@ -21,8 +21,15 @@ export async function parseSubtitleSource(input: SubtitleParseInput): Promise<Su
         try {
             const result = await provider.parse({ ...input, format });
             const normalized = normalizeSubtitleCues(result.cues, result.format);
+            const cues = normalized.cues;
+            // ASS events may be grouped by style (dialogue, opening, ending).
+            // Preserve provider indices only for restoring pre-timeline candidate snapshots.
+            if (cues.some((cue, i) => i > 0 && cue.startTime < cues[i - 1].startTime)) {
+                cues.forEach((cue, i) => { cue.legacyTrackIndex = i; });
+                cues.sort((a, b) => a.startTime - b.startTime);
+            }
             return {
-                cues: normalized.cues,
+                cues,
                 format: result.format,
                 warnings: [...fallbackWarnings, ...result.warnings, ...normalized.warnings]
             };

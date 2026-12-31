@@ -50,16 +50,17 @@ export function buildImageSubtitleExport(snapshot: AnkiMediaSnapshot) {
             start: cue.start + delay, end: cue.end + delay, text: cue.text
         }));
     }
+    const keepDraftAnnotations = snapshot.kind === "asr-fragment" ? true : undefined;
     const hasTimedCueSource = cues.length > 0;
     cues = cues
-        .map((cue) => ({ ...cue, text: getSubtitleDisplayText(cue.text) }))
+        .map((cue) => ({ ...cue, text: getSubtitleDisplayText(cue.text, keepDraftAnnotations) }))
         .filter((cue) => Boolean(cue.text));
     if (enabled && mode === "timed" && !hasTimedCueSource) {
         throw new Error(t("candidateSubtitleTimingMissing"));
     }
     return {
         imageSubtitleMode: mode,
-        text: enabled ? getSubtitleDisplayText(snapshot.combinedText) : "",
+        text: enabled ? getSubtitleDisplayText(snapshot.combinedText, keepDraftAnnotations) : "",
         imageSubtitleCues: enabled ? cues : []
     };
 }

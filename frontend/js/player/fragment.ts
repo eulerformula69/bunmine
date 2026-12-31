@@ -1,3 +1,5 @@
+import { likelyPrewarmed } from "./fragment-prewarm.js";
+import { attachFragmentCard } from "./fragment-card.js";
 import { t } from "../core/translate.js";
 import { fetchFragment, FragmentResult, listeningAudio } from "./fragment-api.js";
 import { AnkiMediaController } from "./anki-actions.js";
@@ -8,6 +10,7 @@ import { setStudyAnchor, saveLibraryWatchProgress } from "../video/progress.js";
 import { playMedia } from "../video/media-playback.js";
 import { fragmentMemory, matches, sameClip, SavedFragment } from "./fragment-memory.js";
 import { createFragmentRange } from "./fragment-range.js";
+import { renderMachineDraft } from "./fragment-draft.js";
 
 export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof createCandidateLoop>,
     options: { controller: AnkiMediaController; leaveReview(): void; refresh(): Promise<void> }) {
@@ -25,6 +28,9 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     let saving = false;
     let capture: { key: string; id: string } | undefined;
     const save = button("saveFragment");
+    const mine = button("mineFragment");
+    let mining: AbortController | undefined;
+    let bound: { key: string; noteId: number; done: boolean; clip: FragmentResult; text: string; word: string } | undefined;
     const manual = button("updateLastCardBtn");
     let manualDisabled = false;
     const tracks = document.getElementById("fragmentTrack") as HTMLSelectElement;
@@ -57,7 +63,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     }
     function applyMachine(data: FragmentResult) {
         generated = data.text;
-        draft.textContent = generated;
+        renderMachineDraft(draft, generated, data.breakOffsets);
         typed = corrected = false;
         firstEdit = true;
         useRecognition.hidden = true;
@@ -88,8 +94,16 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         return selection.toString().trim();
     }
     function updateSave() {
-        save.hidden = !session || !result || !selectionWord();
+        const word = selectionWord();
+        const selectable = !!(session && result && word);
+        const sameBound = bound && bound.clip === result && bound.word === word && bound.text === draft.textContent?.trim();
+        save.hidden = !selectable || !!mining;
         save.disabled = save.hidden || !!pending || saving;
+        mine.hidden = !mining && !selectable;
+        mine.disabled = !mining && (mine.hidden || !!pending || saving);
+        const action = mining ? "cancel" : sameBound ? (bound?.done ? "candidateDone" : "fragCardRetry") : "fragMine";
+        mine.textContent = t(action);
+        mine.title = t(action === "fragMine" ? "fragMineHint" : action);
     }
 
     function showTracks(data: FragmentResult) {
@@ -124,17 +138,22 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     };
 
     function cancel() {
+        draft.classList.remove("asr-paused");
         useRecognition.hidden = true;
         listening?.abort();
         pending?.abort();
         pending = undefined;
         result = undefined;
-        save.hidden = save.disabled = true;
+        mining?.abort();
+        mining = undefined;
+        updateSave();
     }
 
     async function request(recognize: boolean, play = !recognize, restore?: SavedFragment) {
         if (!session) return;
         const saved = session;
+        mining?.abort();
+        mining = undefined;
         const { audioStart, audioEnd } = bounds();
         pending?.abort();
         const job = pending = new AbortController();
@@ -142,14 +161,15 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         requestMode = recognize ? "asr" : play ? "audio" : "manual";
         useRecognition.hidden = true;
         if (recognize) {
+            draft.classList.remove("asr-paused");
             listening?.abort();
             info.title = "";
             result = undefined;
             if (!typed) draft.textContent = "";
             generated = "";
         }
-        announce("busy", recognize ? t(Date.now() < warmedUntil ? "fragBusy" : "fragCold") : t("fragLoading"));
-        save.disabled = true;
+        announce("busy", recognize ? t(Date.now() < warmedUntil || likelyPrewarmed() ? "fragBusy" : "fragCold") : t("fragLoading"));
+        updateSave();
         try {
             const data = await fetchFragment(audioStart, audioEnd, recognize, job.signal, trackIndex, video);
             if (job.signal.aborted || session !== saved || saved.src !== video.src) return;
@@ -166,8 +186,10 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             if (recognize && data.model) warmedUntil = Date.now() + 300_000;
             if (restore) {
                 data.model = restore.model;
-                if (restore.origin === "asr") data.text = restore.text;
-                else {
+                if (restore.origin === "asr") {
+                    data.text = restore.text;
+                    data.breakOffsets = undefined;
+                } else {
                     draft.textContent = restore.text;
                     typed = true;
                     corrected = restore.origin === "edited";
@@ -221,24 +243,76 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         if (session) announce("error", t("fragAudioFailed"));
     });
 
-    save.onmousedown = e => e.preventDefault();
-    save.onclick = async () => {
-        if (!session || !result || saving || pending) return;
-        if (source !== JSON.stringify(getCurrentVideoPayload()) || video.src !== session.src) return close(false);
+    function selectedSnapshot(validateAnki: boolean) {
+        if (!session || !result || saving || pending || mining) return;
+        if (source !== JSON.stringify(getCurrentVideoPayload()) || video.src !== session.src) {
+            close(false);
+            return;
+        }
         const word = selectionWord();
         const text = draft.textContent?.trim() || "";
         if (!word || !text.includes(word)) {
             announce("ready", t("fragSelect"));
             return;
         }
-        const current = result;
-        saving = save.disabled = true;
+        return options.controller.buildSnapshot({validateAnki, fragment: {
+            ...bounds(), trackIndex: result.trackIndex, sourceVersion: result.sourceVersion, text, word,
+            origin: corrected ? "edited" : generated ? "asr" : "manual",
+            model: generated || corrected ? result.model : undefined
+        }});
+    }
+
+    mine.onmousedown = e => e.preventDefault();
+    mine.onclick = async () => {
+        if (mining) {
+            mining.abort();
+            mining = undefined;
+            announce("ready", t("fragReady"));
+            updateSave();
+            return;
+        }
+        let job: AbortController | undefined;
         try {
-            const snapshot = options.controller.buildSnapshot({ validateAnki: false, fragment: {
-                ...bounds(), trackIndex: current.trackIndex, sourceVersion: current.sourceVersion, text, word,
-                origin: corrected ? "edited" : generated ? "asr" : "manual",
-                model: generated || corrected ? current.model : undefined
-            } });
+            const snapshot = selectedSnapshot(true);
+            if (!snapshot) return;
+            const clip = result!;
+            const word = snapshot.selectedWord!;
+            const text = snapshot.combinedText;
+            const key = JSON.stringify([snapshot.videoPayload, snapshot.sourceVersion, snapshot.trackIndex,
+                snapshot.audioStart, snapshot.audioEnd, word, text, snapshot.ankiUrl, snapshot.deckName]);
+            if (bound?.key === key && bound.done) {
+                announce("saved", t("candidateDone"));
+                return;
+            }
+            job = mining = new AbortController();
+            updateSave();
+            announce("anki", t("fragCardConnecting"));
+            await attachFragmentCard(snapshot, options.controller, {
+                signal: job.signal, retryNoteId: bound?.key === key ? bound.noteId : undefined,
+                waiting: () => announce("anki", t("fragCardWait", { word: snapshot.selectedWord })),
+                attaching: noteId => {
+                    bound = {key, noteId, done:false, clip, word, text};
+                    announce("anki", t("candidateAttaching"));
+                }
+            });
+            if (bound?.key === key) bound.done = true;
+            if (mining === job) announce("saved", t("candidateDone"));
+        } catch (error) {
+            if (!job || !job.signal.aborted) announce("error", (error as Error).message);
+        } finally {
+            if (mining === job) mining = undefined;
+            updateSave();
+        }
+    };
+    save.onmousedown = e => e.preventDefault();
+    save.onclick = async () => {
+        const current = result;
+        const text = draft.textContent?.trim();
+        try {
+            const snapshot = selectedSnapshot(false);
+            if (!snapshot) return;
+            saving = true;
+            updateSave();
             const key = JSON.stringify(snapshot);
             if (capture?.key !== key) capture = { key, id: crypto.randomUUID() };
             await candidateApi.capture({ ...snapshot, captureId: capture.id });
@@ -254,6 +328,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             }
         } finally {
             saving = false;
+            updateSave();
         }
     };
 
@@ -293,6 +368,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         info.textContent = "";
         typed = false;
         capture = undefined;
+        bound = undefined;
         draft.textContent = "";
         details.open = false;
         info.title = "";
@@ -395,8 +471,13 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             replaceAllowed = window.confirm(t("fragReplace"));
             if (!replaceAllowed) event.preventDefault();
         }
+        if (!event.defaultPrevented) draft.classList.remove("asr-paused");
     };
+    draft.addEventListener("compositionstart", () => draft.classList.remove("asr-paused"));
     draft.oninput = () => {
+        draft.classList.remove("asr-paused");
+        mining?.abort();
+        mining = undefined;
         typed = !!draft.textContent?.trim();
         if (generated) corrected = typed && draft.textContent !== generated;
         rememberEdit();

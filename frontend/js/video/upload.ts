@@ -8,10 +8,12 @@ import { t } from "../core/translate.js";
 import { showToast } from "../player/ui.js";
 
 import { state } from "../core/state.js";
+import { video } from "../core/dom.js";
 
 import { prefetchRuntimeStatusesForAllSubtitles } from "../player/controllers.js";
 
 export async function uploadVideoInBackground(videoFile: File, subtitleFile: File | null = null): Promise<void> {
+    const sourceUrl = video.src;
     const form = new FormData();
     form.append("videoFile", videoFile);
 
@@ -29,7 +31,8 @@ export async function uploadVideoInBackground(videoFile: File, subtitleFile: Fil
 
         if (!data.filename) return;
 
-        state.currentVideoFile = data.filename;
+        // A slow upload finishing after an episode switch must not rebind the player.
+        if (video.src === sourceUrl) state.currentVideoFile = data.filename;
         if (subtitleFile) {
             await uploadSubtitleInBackground(subtitleFile, data.filename);
         }

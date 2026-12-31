@@ -31,10 +31,11 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 }
 #playPause:hover { background: var(--bm-accent-hover) !important; color: var(--bm-on-accent) !important; }
 #volume { width: clamp(70px,8vw,112px); }
-#time { font-size: 12px; font-weight: 600; color: #e3e6ee; font-variant-numeric: tabular-nums; }
+#time, .seek-hint-slot { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#time { color: #e3e6ee; }
+.seek-hint-slot { flex: 0 0 8ch; height: var(--control-height); display: flex; align-items: center; white-space: nowrap; color: var(--bm-accent); }
 #progress { min-width: 0; height: 34px; background: transparent; touch-action: none; }
 #progress:focus-visible { outline: 2px solid var(--bm-accent); }
-#seekHint { position: absolute; bottom: 100%; background: #171721; padding: 5px 10px; border-radius: 6px; }
 @media (pointer: coarse) { #progress { height: 44px; } }
 #progress::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
 #progress::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-focus); }
@@ -88,6 +89,8 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
   #controls { gap: 9px; }
   .controls-main-row { gap: 9px; }
   .playback-controls, .player-action-controls { flex-wrap: wrap; }
+  .playback-controls { gap: 6px; }
+  #time, .seek-hint-slot { font-size: 14px; }
   #volume { width: 74px; }
   #controls button { min-width: 36px; }
 }
@@ -118,7 +121,7 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #fragment .controls-row { flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 #controls #resume { margin-left: auto; background: var(--bm-accent); color: var(--bm-on-accent); }
 #controls #resume:hover { background: var(--bm-accent-hover) !important; }
-#controls #saveFragment { border-color: var(--bm-accent); color: var(--bm-accent-text); }
+#controls #mineFragment { border-color: var(--bm-accent); color: var(--bm-accent-text); }
 #draft {
   padding: 6px 10px;
   margin: 6px 0;
@@ -132,6 +135,7 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
   line-height: 1.5;
   user-select: text;
 }
+#draft.asr-paused > .asr-pause { margin-inline-start: .55em; }
 #fragment :focus-visible { outline: 2px solid var(--bm-focus); }
 #controls:has(#fragment:not([hidden])) :is(#ask, #updateLastCardBtn) { display: none; }
 @media (max-width: 600px) {

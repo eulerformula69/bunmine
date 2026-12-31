@@ -27,7 +27,7 @@ assert.equal(errors.length,1);
 assert.equal(errors[0].message,'broken');
 const hotkeys=await import('../dist/esm/player/hotkeys.js');
 const actions=[];
-hotkeys.bindPlayerHotkeys({seekBySeconds:n=>actions.push(n),seekBySubtitle:n=>actions.push(`cue:${n}`),toggleFullscreen(){},stepFrame(){},togglePlayback:()=>actions.push('play'),replaySubtitle(){},focusSearch(){},toggleSubtitles(){}});
+hotkeys.bindPlayerHotkeys({adjustVolume:n=>actions.push(`volume:${n}`),seekBySeconds:n=>actions.push(n),seekBySubtitle:n=>actions.push(`cue:${n}`),toggleFullscreen(){},stepFrame(){},togglePlayback:()=>actions.push('play'),replaySubtitle(){},focusSearch(){},toggleSubtitles(){}});
 document.dispatchEvent(new dom.window.KeyboardEvent('keydown',{code:'ArrowRight',shiftKey:true,bubbles:true,cancelable:true}));
 document.getElementById('ankiUrl').dispatchEvent(new dom.window.KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true}));
 assert.deepEqual(actions,[5]);

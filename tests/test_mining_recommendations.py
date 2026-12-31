@@ -39,6 +39,15 @@ def _cue(text, episode_id=1, start=10.0, end=12.0, episode="Ep 1"):
     }
 
 
+def test_recommendation_neighbors_follow_episode_timeline_and_stable_ties():
+    def row(episode, start, text):
+        return {"episodeId": episode, "start": start, "end": start + 1, "sentence": text}
+
+    original = [row(3, 70, "main"), row(3, 5, "sign"), row(3, 5, "intro"),
+                row(3, 5, "intro"), row(1, 13, "other")]
+    assert mr._dedupe_cues(original) == [original[i] for i in [1, 2, 0, 4]]
+
+
 def test_analyze_cue_shared_with_coverage():
     res = analyze_cue("猫を見る", analysis_units("猫を見る"), {"見る": "mature"}, {})
     assert res["excludedReason"] is None

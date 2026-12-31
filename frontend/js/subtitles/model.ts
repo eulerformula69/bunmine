@@ -12,6 +12,7 @@ export interface SubtitleLayout {
 }
 
 export interface SubtitleCue extends SubtitleLayout {
+    legacyTrackIndex?: number;
     id: string;
     startTime: number;
     endTime: number;
@@ -29,6 +30,7 @@ export interface SubtitleReading {
 }
 
 export interface RuntimeSubtitleCue extends SubtitleLayout {
+    legacyTrackIndex?: number;
     readings?: () => SubtitleReading[];
     start: number;
     end: number;
@@ -40,6 +42,7 @@ export interface RuntimeSubtitleCue extends SubtitleLayout {
 
 export function toRuntimeSubtitleCue(cue: SubtitleCue): RuntimeSubtitleCue {
     return {
+        ...(cue.legacyTrackIndex === undefined ? {} : { legacyTrackIndex: cue.legacyTrackIndex }),
         start: cue.startTime,
         end: cue.endTime,
         text: cue.text,

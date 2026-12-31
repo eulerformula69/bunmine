@@ -5,7 +5,7 @@ Use one playback path for all subtitle formats. A new format supplies data to th
 ## Data flow
 
 1. Load and replace tracks through `loadSubtitleTracks` in [playback-tracks.ts](../frontend/js/subtitles/playback-tracks.ts). Cancel the previous load before switching episodes.
-2. Parse text through the existing parser registry. Normalize timestamps in seconds and retain the original text. Keep the cue index stable for the sidebar, selection and Anki.
+2. Parse text through the existing parser registry. Normalize timestamps in seconds and retain the original text. Use one start-time order for the sidebar, selection and Anki; equal starts retain provider order and overlay layers still control painting. Read older candidate snapshots in their capture order.
 3. Map source geometry to [SubtitleLayout](../frontend/js/subtitles/model.ts). Keep the layer on the cue. Convert coordinates to the visible video rectangle, excluding letterbox bars. Use the same anchor when filtering changes the text width.
 4. Pass active entries through [resolveSubtitleEntry](../frontend/js/subtitles/render-model.ts) and [renderSubtitleFrame](../frontend/js/subtitles/subtitles.ts). Apply visibility and comprehension rules to the display text. Use player font, size, weight, outline, color and vocabulary highlighting for all text.
 5. Discard source typography. Never add a style toggle or an alternative text renderer. Decide whether a transcription exists before applying filters. A hidden caption must stay hidden, even if a bitmap exists.

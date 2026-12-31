@@ -1,32 +1,44 @@
 import { RuntimeSubtitleCue } from "./model.js";
 
+const GROUP_TOLERANCE = 0.02;
+const RESTART_THRESHOLD = 0.25;
+
+type StartGroup = { start: number; end: number; index: number };
+
+export function getSubtitleStartGroups(cues: RuntimeSubtitleCue[]): StartGroup[] {
+    // ASS files can contain separately authored blocks (dialogue, OP, ED).
+    // Navigate on the timeline, but return the caller's original cue index.
+    const entries = cues.map(({ start, end }, index) => ({ start, end, index }))
+        .sort((a, b) => a.start - b.start);
+    const groups: StartGroup[] = [];
+    for (const entry of entries) {
+        const last = groups[groups.length - 1];
+        if (!last || entry.start > last.start + GROUP_TOLERANCE) groups.push(entry);
+        else last.end = Math.max(last.end, entry.end);
+    }
+    return groups;
+}
+
 export function findSubtitleIndexForOffset(
     cues: RuntimeSubtitleCue[],
     currentTime: number,
-    offset: number
+    offset: number,
+    previousBehavior: "restart" | "skip-active" = "restart"
 ): number {
-    if (!cues.length) return -1;
+    if (!cues.length || !Number.isFinite(currentTime)) return -1;
 
     const groups = getSubtitleStartGroups(cues);
-    if (!groups.length) return -1;
-    if (offset > 0) {
-        const next = groups.find((group) => group.start > currentTime + 0.02);
-        return (next || groups[groups.length - 1]).index;
-    }
-    const current = [...groups].reverse().find((group) => group.start <= currentTime + 0.02);
-    if (current && currentTime - current.start > 0.25) return current.index;
-    const previous = [...groups].reverse().find((group) => group.start < (current?.start ?? currentTime) - 0.02);
-    return (previous || groups[0]).index;
-}
+    const next = groups.findIndex((group) => group.start > currentTime + GROUP_TOLERANCE);
+    if (offset > 0) return groups[next === -1 ? groups.length - 1 : next].index;
 
-export function getSubtitleStartGroups(cues: RuntimeSubtitleCue[]): Array<{ start: number; index: number }> {
-    const groups: Array<{ start: number; index: number }> = [];
-    cues.forEach((cue, index) => {
-        if (!groups.length || Math.abs(groups[groups.length - 1].start - cue.start) > 0.02) {
-            groups.push({ start: cue.start, index });
-        }
-    });
-    return groups;
+    const current = next === -1 ? groups.length - 1 : next - 1;
+    if (current < 0) return groups[0].index;
+    const group = groups[current];
+    // Keyboard Left restarts a line, then steps back on a second press.
+    // The sidebar's Previous button goes directly to the preceding line.
+    if (currentTime - group.start > RESTART_THRESHOLD
+        && (previousBehavior === "restart" || currentTime > group.end)) return group.index;
+    return groups[Math.max(0, current - 1)].index;
 }
 
 export function findSubtitleIndexForPlaybackTime(
@@ -34,14 +46,16 @@ export function findSubtitleIndexForPlaybackTime(
     currentTime: number,
     delaySeconds: number
 ): number {
-    if (!cues.length || !Number.isFinite(currentTime)) return -1;
-
-    const adjustedTime = currentTime - delaySeconds;
-    let index = cues.findIndex((cue) => adjustedTime >= cue.start && adjustedTime <= cue.end);
-
-    if (index === -1) {
-        index = cues.findIndex((cue) => cue.start > adjustedTime);
-    }
-
-    return index;
+    const time = currentTime - delaySeconds;
+    if (!Number.isFinite(time)) return -1;
+    let active = -1;
+    let next = -1;
+    cues.forEach((cue, index) => {
+        if (time >= cue.start && time <= cue.end) {
+            if (active < 0 || cue.start < cues[active].start) active = index;
+        } else if (cue.start > time && (next < 0 || cue.start < cues[next].start)) {
+            next = index;
+        }
+    });
+    return active < 0 ? next : active;
 }

@@ -20,6 +20,7 @@ export function shouldHandlePlayerHotkey(event: KeyboardEvent): boolean {
 
 export interface PlayerHotkeyActions {
     seekBySeconds: (seconds: number) => void;
+    adjustVolume: (direction: number) => void;
     seekBySubtitle: (direction: number) => void;
     toggleFullscreen: () => void;
     stepFrame: (direction: number) => void;
@@ -31,6 +32,8 @@ export interface PlayerHotkeyActions {
 
 export function bindPlayerHotkeys(actions: PlayerHotkeyActions): void {
     const handlers = {
+        keyVolumeUp: () => actions.adjustVolume(1),
+        keyVolumeDown: () => actions.adjustVolume(-1),
         keyPrevious: () => actions.seekBySubtitle(-1),
         keyNext: () => actions.seekBySubtitle(1),
         keyBackward: () => actions.seekBySeconds(-5),

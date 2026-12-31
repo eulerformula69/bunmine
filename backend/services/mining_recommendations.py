@@ -47,7 +47,7 @@ MAX_MERGE_GAP_SEC = 1.5
 
 def _dedupe_cues(cues: list[dict]) -> list[dict]:
     seen = set()
-    result = []
+    episodes: dict[int, list[dict]] = {}
     for cue in cues:
         key = (
             cue.get("episodeId"),
@@ -58,8 +58,9 @@ def _dedupe_cues(cues: list[dict]) -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
-        result.append(cue)
-    return result
+        episodes.setdefault(cue["episodeId"], []).append(cue)
+    # Keep episode order and equal starts stable, but merge only timeline neighbours.
+    return [cue for rows in episodes.values() for cue in sorted(rows, key=lambda row: row["start"])]
 
 
 def _candidate_filters(db_path: Path) -> tuple[set[tuple], set[tuple]]:
@@ -107,7 +108,7 @@ def _recommendation_revision(eligible, files, words, freq_meta, candidates_sig) 
         ])
     payload = json.dumps(
         [
-            HEURISTICS_VERSION, "episode-scope-v2",
+            HEURISTICS_VERSION, "episode-scope-v2", "chronological-neighbors-v1",
             _analysis_revision(),
             list(eligible),
             fingerprints,

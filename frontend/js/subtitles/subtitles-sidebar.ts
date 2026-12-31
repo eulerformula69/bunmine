@@ -33,12 +33,14 @@ export function seekBySubtitle(offset: number) {
 
     clearSearchMatches();
 
-    const currentIdx = findSubtitleIndexForOffset(state.subtitles, video.currentTime, offset);
+    const delay = state.globalSubDelay;
+    const currentIdx = findSubtitleIndexForOffset(state.subtitles, video.currentTime - delay, offset);
+    if (currentIdx === -1) return;
 
     const targetSub = state.subtitles[currentIdx];
 
     video.pause();
-    seekGlobally(video, targetSub.start + 0.05);
+    seekGlobally(video, targetSub.start + delay + 0.05);
 
     renderSubtitleOverlay({
         overlay,

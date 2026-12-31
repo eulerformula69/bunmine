@@ -26,7 +26,8 @@ export async function handleFiles(files: FileList | File[] | null) {
     }
 
     if (!videoFile && !subtitleFile) return;
-    if (await loadSubtitleTracks(subtitleFile ?? {}) === "cancelled") return;
+    const nextSrc = videoFile ? URL.createObjectURL(videoFile) : video.src;
+    if (await loadSubtitleTracks(subtitleFile ?? {}, nextSrc) === "cancelled") return;
     if (videoFile) {
         state.currentVideoFile = null;
         await saveLibraryWatchProgress({ force: true, skipAutoCompletePrompt: true });
@@ -34,7 +35,7 @@ export async function handleFiles(files: FileList | File[] | null) {
         state.currentLibraryVideoFileId = null;
         state.currentLibrarySubtitleFileId = null;
         resetEpisodeNavigation();
-        video.src = URL.createObjectURL(videoFile);
+        video.src = nextSrc;
         dropzone.classList.add("hidden");
 
         uploadVideoInBackground(videoFile, subtitleFile);

@@ -88,11 +88,19 @@
       <summary data-i18n="fragBounds">Границы</summary>
       <div class="clip-times">
         <output></output>
+        <button id="clipSpeech" type="button" aria-pressed="false" hidden data-i18n="clipSpeech">Подсветить речь</button>
         <button id="clipZoom" type="button" aria-pressed="false">2×</button>
         <output></output>
       </div>
       <div id="clipRange">
-        <svg viewBox="0 0 640 66" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg>
+        <svg viewBox="0 0 640 66" preserveAspectRatio="none" aria-hidden="true">
+          <g class="clip-mix"><path/><path clip-path="url(#clipSelectionMask)"/></g>
+          <g class="clip-voice" clip-path="url(#clipSpeechMask)"><path/><path clip-path="url(#clipSelectionMask)"/></g>
+          <defs>
+            <clipPath id="clipSelectionMask" clipPathUnits="userSpaceOnUse"><rect y="0" height="66"/></clipPath>
+            <clipPath id="clipSpeechMask" clipPathUnits="userSpaceOnUse"><path/></clipPath>
+          </defs>
+        </svg>
         <i class="clip-anchor"></i>
         <div class="clip-selection"></div>
         <span tabindex="0" role="slider"></span>
@@ -104,13 +112,13 @@
     <div class="controls-row">
       <button id="listen" data-i18n="fragReplay">Повторить</button>
       <button id="recognize" data-i18n="fragRetry">Распознать заново</button>
+      <button id="mineFragment" type="button" hidden disabled data-i18n="fragMine">В Anki</button>
       <button id="saveFragment" hidden disabled data-i18n="fragSave">В кандидаты</button>
       <button id="resume" data-i18n="fragResume">Продолжить</button>
     </div>
   </section>
   <div class="controls-row">
     <input type="range" aria-label="Перемотка" id="progress" class="slider" value="0" min="0" max="100" step="0.001">
-    <output id="seekHint" hidden></output>
   </div>
 
   
@@ -119,6 +127,7 @@
       <button id="playPause" type="button">▶</button>
       <input type="range" id="volume" class="slider" min="0" max="1" step="0.01" value="1">
       <span id="time">0:00 / 0:00</span>
+      <span class="seek-hint-slot"><output id="seekHint" hidden></output></span>
     </div>
 
 	<div class="control-cluster player-action-controls">

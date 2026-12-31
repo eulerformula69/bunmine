@@ -11,6 +11,7 @@ import { overlay,controls,dropzone,multiInput,playPause,progress,toggleBtn,video
 import { handleFiles } from "../video/video.js";
 
 import { bindPlayerHotkeys } from "./hotkeys.js";
+import { adjustPlaybackVolume } from "./volume-control.js";
 
 import { seekBySeconds,stepFrame,toggleFullscreenMode } from "./ui.js";
 
@@ -30,6 +31,8 @@ import { bindPlayerEvents } from "./event-bindings.js";
 import { startPlayer } from "./startup.js";
 
 import { bindFragment } from "./fragment.js";
+import { bindFragmentPrewarm } from "./fragment-prewarm.js";
+import { sourceWithoutExternalSubtitles } from "../subtitles/playback-tracks.js";
 import { candidateLoop, candidatePanel } from "./candidate-bindings.js";
 
 const fragment = bindFragment(video, candidateLoop, {
@@ -37,6 +40,7 @@ const fragment = bindFragment(video, candidateLoop, {
     leaveReview: candidatePanel.leaveReview,
     refresh: candidatePanel.refresh
 });
+bindFragmentPrewarm(video, sourceWithoutExternalSubtitles);
 bindSubtitleViewport(video, overlay);
 
 bindPlayerShell({
@@ -55,6 +59,7 @@ bindPlayerShell({
 
 bindPlayerHotkeys({
     seekBySeconds,
+    adjustVolume: direction => adjustPlaybackVolume(video, volume, direction),
     seekBySubtitle: direction => {
         if (!state.subtitles.length) return seekBySeconds(direction * 5);
         seekBySubtitle(direction);

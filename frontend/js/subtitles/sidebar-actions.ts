@@ -4,7 +4,7 @@ import { overlay,sidebar,toggleBtn,video } from "../core/dom.js";
 
 import { state } from "../core/state.js";
 
-import { findSubtitleIndexForOffset } from "./navigation.js";
+import { findSubtitleIndexForOffset, findSubtitleIndexForPlaybackTime } from "./navigation.js";
 
 import { syncSubtitleStyle } from "./subtitles-sidebar.js";
 
@@ -23,34 +23,27 @@ import { updateSubtitleSidebarLabels } from "./sidebar-shell.js";
 export function getCurrentSubtitleIndexForNavigation(): number {
     const primaryIndex = getPrimarySubtitleIndex();
     if (primaryIndex !== -1) return primaryIndex;
-    const adjustedTime = video.currentTime - state.globalSubDelay;
+    const currentTime = video.currentTime;
+    const delay = state.globalSubDelay;
+    const next = findSubtitleIndexForPlaybackTime(state.subtitles, currentTime, delay);
+    // When playback is past the final cue, context/replay still use the last line.
+    return next >= 0 ? next : findSubtitleIndexForOffset(state.subtitles, currentTime - delay, 1);
+}
 
-    const nextIndex = state.subtitles.findIndex((cue) => cue.start > adjustedTime);
-    if (nextIndex !== -1) return nextIndex;
-
-    return state.subtitles.length - 1;
+function goToAdjacentSubtitle(offset: number): void {
+    const delay = state.globalSubDelay;
+    const index = findSubtitleIndexForOffset(state.subtitles, video.currentTime - delay, offset, "skip-active");
+    if (index < 0) return;
+    seekGlobally(video, state.subtitles[index].start + delay + 0.01);
+    syncSubtitleStyle(index);
 }
 
 export function goToPreviousSubtitle(): void {
-    if (!state.subtitles.length) return;
-
-    const currentIndex = getCurrentSubtitleIndexForNavigation();
-    const referenceTime = state.subtitles[currentIndex]?.start ?? (video.currentTime - state.globalSubDelay);
-    const targetIndex = findSubtitleIndexForOffset(state.subtitles, referenceTime, -1);
-
-    seekGlobally(video, Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01));
-    syncSubtitleStyle(targetIndex);
+    goToAdjacentSubtitle(-1);
 }
 
 export function goToNextSubtitle(): void {
-    if (!state.subtitles.length) return;
-
-    const currentIndex = getCurrentSubtitleIndexForNavigation();
-    const referenceTime = state.subtitles[currentIndex]?.start ?? (video.currentTime - state.globalSubDelay);
-    const targetIndex = findSubtitleIndexForOffset(state.subtitles, referenceTime, 1);
-
-    seekGlobally(video, Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01));
-    syncSubtitleStyle(targetIndex);
+    goToAdjacentSubtitle(1);
 }
 
 export function replayCurrentSubtitle(): void {

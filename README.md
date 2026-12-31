@@ -45,6 +45,10 @@ For another device on the same local network, replace `127.0.0.1` with the serve
 
 On Linux or macOS, use `python3` instead of `py`. The npm test commands select Python for the current platform.
 
+## Player controls
+
+Mouse wheel up/down over the video changes playback volume in 5% steps. In **Settings > Shortcuts**, select the Volume up or Volume down field and press a key or turn the wheel to reassign it. Changes save automatically; Restore default shortcuts restores the wheel controls.
+
 ## Vocabulary and export
 
 Open **Settings > Anki Integration** with Anki running. Select a note type and choose a field for each export value. You can still type a name or leave a field blank for automatic matching. Selecting a note type only changes the suggestions. Bunmine checks the fields on the actual note during export.

@@ -1,7 +1,7 @@
 import { setAnalysisTrack } from "../japanese/backend-analysis.js";
 import { getSubtitleDisplayText } from "./display-text.js";
 import { buildApiUrl } from "../core/api.js";
-import { overlay } from "../core/dom.js";
+import { overlay, video } from "../core/dom.js";
 import { state } from "../core/state.js";
 import { clearRuntimeWordStatuses } from "../highlighter/word-status-store.js";
 import type { LibraryPlaybackPayload } from "../types/runtime-types.js";
@@ -11,10 +11,12 @@ import { renderSubtitles } from "./sidebar-render.js";
 import { renderSubtitleOverlay } from "./subtitles.js";
 import { setVobSub } from "./vobsub-overlay.js";
 
-type Tracks = Pick<LibraryPlaybackPayload, "subtitleUrl" | "vobSubUrl" | "preferVobSub">;
+type Tracks = Pick<LibraryPlaybackPayload, "subtitleUrl" | "vobSubUrl" | "preferVobSub" | "subtitleFileId">;
 type TextSource = File | string;
 
 let active: AbortController | undefined;
+let noTracksFor = "";
+export const sourceWithoutExternalSubtitles = () => noTracksFor;
 
 async function readText(input: TextSource, signal: AbortSignal) {
     if (typeof input !== "string") return input.text();
@@ -35,12 +37,15 @@ function replaceCues(cues: typeof state.subtitles) {
     document.dispatchEvent(new Event("subtitle-track-changed"));
 }
 
-export async function loadSubtitleTracks(input: Tracks | File = {}) {
+export async function loadSubtitleTracks(input: Tracks | File = {}, targetSrc = video.src) {
     active?.abort();
     active = new AbortController();
     const { signal } = active;
     const tracks = "text" in input ? {} : input;
     const text = "text" in input ? input : tracks.subtitleUrl;
+    // Never infer absence from an empty cue list: it is also empty during loading,
+    // on errors, and for bitmap subtitles. Bind the decision to this exact video.
+    noTracksFor = !text && !tracks.vobSubUrl && !tracks.subtitleFileId ? targetSrc : "";
     const refresh = setVobSub(tracks.vobSubUrl, Boolean(text), tracks.preferVobSub);
     state.currentLibrarySubtitleFileId = null;
     replaceCues([]);

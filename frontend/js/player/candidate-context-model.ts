@@ -23,8 +23,12 @@ export function captureCandidateContext(snapshot: AnkiMediaSnapshot, cues: Candi
     };
 }
 
-export function restoreCandidateContext(snapshot: AnkiMediaSnapshot, cues: CandidateCue[]): CandidateContext | null {
+export function restoreCandidateContext(snapshot: AnkiMediaSnapshot, track: (CandidateCue & { legacyTrackIndex?: number })[]): CandidateContext | null {
     if (snapshot.context) return snapshot.context;
+    // Snapshots without embedded context predate the chronological track. Interpret
+    // their saved anchor and neighbours in the order used at capture, not today's UI.
+    const cues = track[0]?.legacyTrackIndex === undefined ? track
+        : [...track].sort((a, b) => a.legacyTrackIndex! - b.legacyTrackIndex!);
     const anchor = snapshot.currentIdx;
     if (anchor === undefined || !cues[anchor]) return null;
     // Old candidates retain their original snapshot until the user edits a boundary.

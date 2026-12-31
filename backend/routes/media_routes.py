@@ -244,6 +244,18 @@ def delete_video():
     return ok_response({"success": True})[0]
 
 
+@media_bp.post("/asr-prewarm")
+def asr_prewarm():
+    from backend.services.fragment_prewarm import prewarm_for_source
+
+    try:
+        return ok_response(prewarm_for_source(request.get_json(silent=True), _settings()))
+    except ValueError as err:
+        return error_response(str(err), 400, "INVALID_PREWARM")
+    except Exception as err:
+        return exception_response(err, 503, "ASR_UNAVAILABLE")
+
+
 @media_bp.post("/asr-fragment")
 def asr_fragment():
     from backend.services.fragment_service import RecognitionBusy, fragment
@@ -276,8 +288,13 @@ def fragment_audio():
 def fragment_waveform():
     from backend.services.fragment_audio import waveform
 
+    from backend.services.fragment_speech import model_path, speech_activity
+
     try:
-        return ok_response({"peaks": waveform(request.get_json(silent=True), _settings())})
+        data = request.get_json(silent=True)
+        if isinstance(data, dict) and data.get("mode") == "speech":
+            return ok_response({"speech": speech_activity(data, _settings()), "frameMs": 32})
+        return ok_response({"peaks": waveform(data, _settings()), "speechAvailable": model_path() is not None})
     except ValueError as err:
         return error_response(str(err), 400, "INVALID_FRAGMENT")
     except Exception as err:

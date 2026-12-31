@@ -1,3 +1,4 @@
+import { escapeHtml } from "../core/formatters.js";
 import { tokenizeJapaneseText } from "../japanese/japanese-tokenizer.js";
 
 export function hasKanji(text: string): boolean {
@@ -56,7 +57,7 @@ export function splitKanjiStemAndKanaTail(surface: string, readingHiragana: stri
     };
 }
 
-export async function buildSentenceFurigana(text: string, tokenize = tokenizeJapaneseText): Promise<string> {
+export async function buildSentenceFurigana(text: string, tokenize = tokenizeJapaneseText, plain = false): Promise<string> {
     // Anki's bracket-furigana parser only treats an ASCII space as a reliable
     // reading-group separator. Subtitle formats commonly contain visually
     // identical full-width or non-breaking spaces, so normalize them before
@@ -120,7 +121,7 @@ export async function buildSentenceFurigana(text: string, tokenize = tokenizeJap
     // Anki fields are HTML. Literal spaces sent through AnkiConnect can be
     // collapsed before the furigana filter sees them, while a space retyped in
     // Anki's editor is stored as &nbsp;. Emit the same stable separator here.
-    return encodeAnkiFuriganaSpaces(result);
+    return encodeAnkiFuriganaSpaces(plain ? escapeHtml(result) : result);
 }
 
 export function katakanaToHiragana(text: string): string {

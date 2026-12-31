@@ -1,3 +1,4 @@
+import { escapeHtml } from "../core/formatters.js";
 import { createMediaQueue } from "./media-queue.js";
 import { logger } from "../core/logger.js";
 import { getApiErrorMessage } from "../core/api.js";
@@ -127,7 +128,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
     async function updateNote(targetNoteId: number, value: AnkiMediaSnapshot, check?: () => Promise<void>) {
         const snapshot = structuredClone(value);
         const image = buildImageSubtitleExport(snapshot);
-        const text = getSubtitleDisplayText(snapshot.combinedText);
+        const text = snapshot.kind === "asr-fragment" ? snapshot.combinedText : getSubtitleDisplayText(snapshot.combinedText);
         const key = JSON.stringify([targetNoteId, snapshot, image, text]);
         return enqueue(key, () => exportNote(targetNoteId, snapshot, image, text, check));
     }
@@ -190,22 +191,23 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
         }
 
         const targetWord = getNoteWord(targetNoteInfo);
-        const sentence = targetWord
-            ? boldWordInText(exportText, targetWord)
-            : exportText;
+        // The ASR editor is plain text; Anki note fields are HTML.
+        const plain = snapshot.kind === "asr-fragment";
+        const word = plain ? escapeHtml(targetWord) : targetWord;
+        const sentence = boldWordInText(plain ? escapeHtml(exportText) : exportText, word);
         let furiganaSentence = "";
 
         if (resolved.sentenceFuriganaField) {
             try {
                 furiganaSentence = boldWordInText(
                     await Promise.race([
-                        buildSentenceFurigana(exportText),
+                        buildSentenceFurigana(exportText, undefined, plain),
                         new Promise<string>((_, reject) => setTimeout(
                             () => reject(new Error("Furigana generation timeout")),
                             1500
                         ))
                     ]),
-                    targetWord
+                    word
                 );
             } catch (error) {
                 logger.warn("Furigana generation skipped:", error);

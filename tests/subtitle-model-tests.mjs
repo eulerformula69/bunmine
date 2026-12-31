@@ -114,6 +114,33 @@ assert.equal((context.getPrimarySubtitleIndex()), 1, "bottom dialogue should bea
 state.lastClickedSubtitleIdx = 0;
 assert.equal((context.getPrimarySubtitleIndex()), 0, "an explicit active selection should win");
 
+// Simulate an ASS track stored as main dialogue first, then an earlier block of songs/signs.
+const groupedSource = ass.slice(0, ass.indexOf("Dialogue: 1,")) + [
+    "Dialogue: 0,0:00:30.00,0:00:34.00,Dialogue,,0,0,0,,Scene A",
+    "Dialogue: 0,0:00:42.00,0:00:44.00,Dialogue,,0,0,0,,Scene B",
+    "Dialogue: 2,0:00:05.00,0:00:14.00,Song,,0,0,0,,{\\an8\\pos(10,20)}Sign",
+    "Dialogue: 0,0:00:05.00,0:00:08.00,Dialogue,,0,0,0,,Intro",
+    "Dialogue: 0,0:00:34.50,0:00:36.00,Song,,0,0,0,,Interlude",
+].join("\n");
+const input = { format: "ass", source: groupedSource };
+const providerCues = (await context.subtitleParserRegistry.resolve("ass").parse(input)).cues;
+const groupedAss = (await context.parseSubtitleSource(input)).cues;
+state.subtitles = context.toRuntimeSubtitleCues(groupedAss);
+const labels = ["Sign", "Intro", "Scene A", "Interlude", "Scene B"];
+assert.deepEqual(state.subtitles.map(c => c.text), labels);
+assert.deepEqual(state.subtitles.map(c => c.legacyTrackIndex), [2,3,0,4,1]);
+assert.deepEqual(groupedAss.map(c => c.id), [2,3,0,4,1].map(i => providerCues[i].id));
+const {renderSubtitles} = await import("../dist/esm/subtitles/sidebar-render.js");
+renderSubtitles();
+const rows = [...document.querySelectorAll("#subtitleList .subtitle")];
+assert.deepEqual(rows.map(row => row.querySelector(".text-content").textContent), labels);
+assert.deepEqual(rows.map(row => Number(row.dataset.index)), [0,1,2,3,4]);
+assert.equal(state.subtitles[0].positionX, 10);
+state.lastClickedSubtitleIdx = null;
+document.getElementById("video").currentTime = 6;
+assert.equal(context.getPrimarySubtitleIndex(), 1, "dialogue wins over the simultaneous sign");
+assert.deepEqual(context.getActiveSubtitleEntries().map(({index}) => index), [1,0], "painting still follows ASS layer order");
+
 await ((async () => {
     const external = new context.ExternalSubtitleParser("fake-external", ["vtt"], async () => [{
         startTime: 2,

@@ -7,7 +7,9 @@ from pathlib import Path
 
 from backend.services.video_service import resolve_video_path_from_payload
 
+IDLE_SECONDS = 300
 _lock = threading.Lock()
+_recognition_gate = threading.Lock()
 _engine = None
 _idle = None
 
@@ -142,7 +144,7 @@ def load_engine():
             segments, _ = model.transcribe(
                 samples, language="ja", beam_size=1, temperature=0, condition_on_previous_text=False, vad_filter=True
             )
-            return "".join(segment.text for segment in segments)
+            return list(segments)
 
         return "Kotoba Whisper v2.0", whisper
 
@@ -171,29 +173,62 @@ def release():
             _engine = None
 
 
-def recognize(pcm):
-    global _engine, _idle
+def _ensure_model():
+    """Caller owns _lock. Warmup and manual recognition share one versioned instance."""
+    global _engine
+    version = model_version()
+    if _engine is None or _engine[0] != version:
+        _engine = None
+        _engine = (version, *load_engine())
+    return _engine
+
+
+def _renew_idle_timer():
+    global _idle
+    if _idle:
+        _idle.cancel()
+    _idle = threading.Timer(IDLE_SECONDS, release)
+    _idle.daemon = True
+    _idle.start()
+
+
+def warm_model():
+    with _lock:
+        _ensure_model()
+        _renew_idle_timer()
+
+
+def _recognize(pcm, with_offsets=False):
     import numpy as np
 
     samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
     if not samples.size or np.max(np.abs(samples)) < 0.001:
-        return "", ""
-    if not _lock.acquire(timeout=0.1):
+        return "", "", []
+    # Only another manual decode is busy. A background model load can be joined.
+    if not _recognition_gate.acquire(timeout=0.1):
         raise RecognitionBusy
     try:
-        version = model_version()
-        if _engine is None or _engine[0] != version:
-            _engine = None
-            _engine = (version, *load_engine())
-        if _idle:
-            _idle.cancel()
-        _idle = threading.Timer(300, release)
-        _idle.daemon = True
-        _idle.start()
-        _, name, decode = _engine
-        return name, decode(samples).strip()
+        with _lock:
+            _, name, decode = _ensure_model()
+            try:
+                decoded = decode(samples)
+            finally:
+                _renew_idle_timer()
     finally:
-        _lock.release()
+        _recognition_gate.release()
+    if isinstance(decoded, str):  # ReazonSpeech has no segment times.
+        return name, decoded.strip(), []
+    text = "".join(segment.text for segment in decoded).strip()
+    if not with_offsets:
+        return name, text, []
+    from backend.services.fragment_breaks import optional_phrase_offsets
+
+    return name, text, optional_phrase_offsets(decoded, text, pcm)
+
+
+def recognize(pcm):
+    name, text, _ = _recognize(pcm)
+    return name, text
 
 
 def resolve_fragment(data, settings, limit=15):
@@ -236,5 +271,7 @@ def fragment(data, settings):
     model, text = "", ""
     if data.get("recognize") is True:
         pcm = extract(path, result["start"], result["end"], result["trackIndex"])
-        model, text = recognize(pcm)
+        model, text, offsets = _recognize(pcm, with_offsets=True)
+        if offsets:
+            result["breakOffsets"] = offsets
     return {**result, "model": model, "text": text, "modelVersion": model_version(), "language": "ja"}

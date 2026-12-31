@@ -19,6 +19,9 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
     const anchor = bar.querySelector<HTMLElement>(".clip-anchor")!;
     const head = bar.querySelector<HTMLElement>(".clip-playhead")!;
     const zoom = panel.querySelector<HTMLButtonElement>("#clipZoom")!;
+    const speechButton = panel.querySelector<HTMLButtonElement>("#clipSpeech")!;
+    let speechEnabled = false;
+    let speechFailed = false;
     let windowMs: Pair = [0, 1];
     let view: Pair = windowMs;
     let selection: Pair = [0, 0];
@@ -27,11 +30,15 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
     let drag: { id: number; edge: number; x: number; initial: Pair; moved: boolean } | undefined;
     let source: FragmentResult | undefined;
     let pending: AbortController | undefined;
-    let cache: { key: string; peaks: number[] } | undefined;
+    let cache: { key: string; peaks: number[]; available: boolean; speech?: number[] } | undefined;
     let unavailable = false;
-    const percent = (ms: number) => 100 * (ms - view[0]) / (view[1] - view[0]) + "%";
+    const fraction = (ms: number) => (ms - view[0]) / (view[1] - view[0]);
+    const percent = (ms: number) => 100 * fraction(ms) + "%";
+    const svgX = (ms: number) => 640 * clamp(fraction(ms), 0, 1);
+    const selectionMask = bar.querySelector("#clipSelectionMask rect")!;
+    const speechMask = bar.querySelector("#clipSpeechMask path")!;
 
-    function draw(peaks: number[]) {
+    function draw(peaks: number[], mask?: number[]) {
         const [start, end] = windowMs;
         const scale = Math.max(1, ...peaks);
         const index = (x: number) => Math.floor(peaks.length * (view[0] - start + x / 320 * (view[1] - view[0])) / (end - start));
@@ -40,38 +47,86 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
             const first = index(x);
             const peak = Math.max(0, ...peaks.slice(first, Math.max(first + 1, index(x + 1))));
             const height = Math.max(0.5, Math.round(30 * Math.sqrt(peak / scale)));
-            path += "M" + (2*x+1) + "," + (33-height) + "v" + 2*height;
+            const segment = "M" + (2*x+1) + "," + (33-height) + "v" + 2*height;
+            path += segment;
         }
-        bar.querySelectorAll("path").forEach(el => el.setAttribute("d", path));
+        // Clip the original waveform in time, not in its path's bounding box.
+        // Narrow 32 ms events can fall between two display-column midpoints.
+        let spans = "";
+        for (let i = 0; mask && i < mask.length;) {
+            if (!mask[i]) { i++; continue; }
+            const left = svgX(start + i * 32);
+            while (i < mask.length && mask[i]) i++;
+            const right = svgX(start + i * 32);
+            if (right > left) spans += `M${left},0H${right}V66H${left}Z`;
+        }
+        speechMask.setAttribute("d", spans);
+        bar.classList.toggle("speech-ready", Boolean(mask));
+        bar.querySelectorAll(".clip-mix path").forEach(el => el.setAttribute("d", path));
+        bar.querySelectorAll(".clip-voice path").forEach(el => el.setAttribute("d", spans ? path : ""));
     }
 
     async function load() {
         pending?.abort();
         unavailable = false;
-        draw([]);
-        if (!source || !details.open || panel.hidden) return;
+        speechFailed = false;
+        speechButton.removeAttribute("aria-busy");
+        speechButton.hidden = true;
+        if (!source || !details.open || panel.hidden) return draw([]);
         const { trackIndex, sourceVersion } = source;
-        const key = JSON.stringify({ ...getCurrentVideoPayload(), trackIndex, sourceVersion,
-            start: windowMs[0]/1000, end: windowMs[1]/1000 });
-        if (cache?.key === key) return draw(cache.peaks);
+        const payload = { ...getCurrentVideoPayload(), trackIndex, sourceVersion,
+            start: windowMs[0]/1000, end: windowMs[1]/1000 };
+        const key = JSON.stringify(payload);
         const job = pending = new AbortController();
-        try {
+        const get = async (body: string) => {
             const response = await fetch("/fragment-waveform", {
-                method: "POST", signal: job.signal, headers: { "Content-Type": "application/json" }, body: key
+                method: "POST", signal: job.signal, headers: { "Content-Type": "application/json" }, body
             });
             if (!response.ok) throw new Error();
-            const { peaks } = await response.json();
-            if (job.signal.aborted) return;
-            if (!Array.isArray(peaks) || !peaks.length || peaks.length > 1200) throw new Error();
-            cache = { key, peaks };
-            draw(peaks);
-        } catch {
-            if (!job.signal.aborted) {
-                unavailable = true;
-                paint();
+            return response.json();
+        };
+        if (cache?.key !== key) {
+            draw([]);
+            try {
+                const { peaks, speechAvailable } = await get(key);
+                if (job.signal.aborted) return;
+                if (!Array.isArray(peaks) || !peaks.length || peaks.length > 1200) throw new Error();
+                cache = { key, peaks, available: speechAvailable === true };
+            } catch {
+                if (!job.signal.aborted) { unavailable = true; paint(); }
+                return;
             }
         }
+        speechButton.hidden = !cache.available;
+        const want = speechEnabled && cache.available;
+        speechButton.setAttribute("aria-pressed", String(want));
+        draw(cache.peaks, want ? cache.speech : undefined);
+        if (!want || cache.speech) return;
+        speechButton.setAttribute("aria-busy", "true");
+        try {
+            const { speech, frameMs } = await get(JSON.stringify({ ...payload, mode: "speech" }));
+            if (job.signal.aborted) return;
+            if (frameMs !== 32 || !Array.isArray(speech) || !speech.length || speech.length > 940
+                || !speech.every(x => x === 0 || x === 1)) throw new Error();
+            cache.speech = speech;
+            draw(cache.peaks, speech);
+        } catch {
+            if (job.signal.aborted) return;
+            speechFailed = true;
+            speechEnabled = false;
+            speechButton.setAttribute("aria-pressed", "false");
+            paint();
+        } finally {
+            if (!job.signal.aborted) speechButton.removeAttribute("aria-busy");
+        }
     }
+
+    speechButton.onclick = () => {
+        speechEnabled = !speechEnabled;
+        speechFailed = false;
+        paint();
+        void load();
+    };
 
     function limits(edge: number): Pair {
         return edge === 0
@@ -89,6 +144,8 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
         zoom.textContent = view === windowMs ? "＋" : "− " + factor.toFixed(1) + "×";
         bar.style.setProperty("--start", percent(a));
         bar.style.setProperty("--end", percent(b));
+        selectionMask.setAttribute("x", String(svgX(a)));
+        selectionMask.setAttribute("width", String(svgX(b) - svgX(a)));
         bar.classList.toggle("tight", (b-a)*bar.clientWidth/(view[1]-view[0]) < 32);
         handles.forEach((handle,i) => {
             handle.toggleAttribute("data-armed", armed === i);
@@ -102,7 +159,7 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
         anchor.hidden = marker < view[0] || marker > view[1];
         anchor.style.left = percent(marker);
         playhead();
-        hint.textContent = t(armed >= 0 ? "clipArm" : unavailable ? "clipUnavailable" : "clipHint");
+        hint.textContent = t(armed >= 0 ? "clipArm" : unavailable ? "clipUnavailable" : speechFailed ? "clipSpeechFailed" : "clipHint");
         panel.querySelector("#fragmentTitle")!.textContent = t("fragTitle", { length: (b-a)/1000 });
     }
     function commit(previous: Pair) {
@@ -204,6 +261,7 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
             view = windowMs;
             handles[0].setAttribute("aria-label",t("fragStart"));
             handles[1].setAttribute("aria-label",t("fragEnd"));
+            speechButton.title = t("clipSpeechAbout");
             zoom.title = t("clipZoom");
             zoom.setAttribute("aria-pressed","false");
             paint();

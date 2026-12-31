@@ -16,6 +16,7 @@ export interface FragmentResult extends ApiPayload {
     model: string;
     text: string;
     trackIndex: string;
+    breakOffsets?: number[]; // Unicode code point offsets in text.
 }
 
 let serial = 0;

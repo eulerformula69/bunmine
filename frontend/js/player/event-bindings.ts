@@ -18,6 +18,7 @@ import { ankiSubtitleHighlighter,ensureStatusesForSubtitleText,rerenderCurrentSu
 import { renderSubtitles } from "../subtitles/sidebar-render.js";
 
 import { clearRuntimeWordStatuses } from "../highlighter/word-status-store.js";
+import { bindVolumeWheel } from "./volume-control.js";
 
 export function bindPlayerEvents() {
 for (const event of ["play", "pause", "ended", "emptied"]) {
@@ -34,21 +35,7 @@ deleteVideoBtn.onclick = async () => {
     location.reload();
 };
 
-videoContainer.addEventListener("wheel", (e) => {
-    if (e.target instanceof Element && e.target.closest(".comprehension-details")) return;
-    e.preventDefault();
-
-    const direction = e.deltaY > 0 ? -0.05 : 0.05;
-
-    let newVolume = video.volume + direction;
-    newVolume = Math.max(0, Math.min(1, newVolume));
-
-    video.volume = newVolume;
-    volume.value = String(newVolume);
-    volume.dispatchEvent(new Event("input", { bubbles: true }));
-    volume.dispatchEvent(new Event("change", { bubbles: true }));
-
-}, { passive: false });
+bindVolumeWheel(videoContainer, video, volume);
 
 fontSizeRange.addEventListener("input", (e) => {
     subtitleOverlay.style.fontSize = `${(e.target as HTMLInputElement).value}px`;

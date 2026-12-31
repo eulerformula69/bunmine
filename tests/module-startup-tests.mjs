@@ -66,6 +66,13 @@ document.getElementById("settingsBtn").click();
 document.querySelector('[data-settings-tab="shortcuts"]').click();
 const playKey = document.getElementById("shortcut-keyPlay");
 assert.equal(playKey.value, "P");
+const volumeUp = document.getElementById("shortcut-keyVolumeUp");
+const volumeDown = document.getElementById("shortcut-keyVolumeDown");
+assert.equal(volumeUp.value, "Wheel ↑");
+assert.equal(volumeDown.value, "Wheel ↓");
+const wheel = (target, deltaY, modifiers = {}) => target.dispatchEvent(
+    new window.WheelEvent("wheel", {deltaY, bubbles: true, cancelable: true, ...modifiers})
+);
 const press = (target, code, modifiers = {}) => target.dispatchEvent(
     new window.KeyboardEvent("keydown", {code, bubbles: true, cancelable: true, ...modifiers})
 );
@@ -77,12 +84,37 @@ assert.equal(playKey.value, "Alt+K");
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(storedSettings["shortcut.keyPlay"], "Alt+KeyK");
 assert.equal(press(document, "KeyK", {altKey: true}), true);
+// Non-focused volume field must not capture ordinary settings-page scrolling.
+assert.equal(wheel(volumeUp, -100, {shiftKey: true}), true);
+press(volumeUp, "KeyU");
+assert.equal(volumeUp.value, "U");
+press(volumeDown, "KeyU");
+assert.equal(volumeDown.value, "Wheel ↓");
+assert.ok(document.getElementById("shortcutStatus").textContent);
+volumeDown.focus();
+assert.equal(wheel(volumeDown, 100, {shiftKey: true}), false);
+assert.equal(volumeDown.value, "Shift+Wheel ↓");
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(storedSettings["shortcut.keyVolumeUp"], "KeyU");
+assert.equal(storedSettings["shortcut.keyVolumeDown"], "Shift+WheelDown");
 document.getElementById("closeSettingsBtn").click();
 if (page === "player") {
     assert.equal(press(document, "KeyP"), true);
     assert.equal(press(document, "KeyK", {altKey: true}), false);
     assert.equal(press(document, "KeyK", {ctrlKey: true}), true);
     assert.equal(press(document.getElementById("deckName"), "KeyK", {altKey: true}), true);
+    const video = document.getElementById("video");
+    const volume = document.getElementById("volume");
+    const container = document.getElementById("videoContainer");
+    video.volume = 0.5;
+    assert.equal(wheel(container, -100), true, "Reassigned wheel must no longer change volume");
+    assert.equal(video.volume, 0.5);
+    assert.equal(press(document, "KeyU"), false);
+    assert.equal(video.volume, 0.55);
+    assert.equal(volume.value, "0.55");
+    assert.equal(wheel(container, 100), true);
+    assert.equal(wheel(container, 100, {shiftKey: true}), false);
+    assert.equal(video.volume, 0.5);
 }
 document.getElementById("settingsBtn").click();
 document.getElementById("shortcutReset").click();
@@ -90,6 +122,24 @@ await new Promise(resolve => setImmediate(resolve));
 assert.equal(storedSettings["shortcut.keyPlay"], "Space");
 assert.equal(playKey.value, "Space");
 assert.equal(storedSettings["shortcut.saveCandidate"], "Alt+KeyQ");
+assert.equal(storedSettings["shortcut.keyVolumeUp"], "WheelUp");
+assert.equal(storedSettings["shortcut.keyVolumeDown"], "WheelDown");
+assert.equal(volumeUp.value, "Wheel ↑");
+assert.equal(volumeDown.value, "Wheel ↓");
+if (page === "player") {
+    document.getElementById("closeSettingsBtn").click();
+    const video = document.getElementById("video");
+    const container = document.getElementById("videoContainer");
+    assert.equal(wheel(container, -100), false);
+    assert.equal(video.volume, 0.55);
+    assert.equal(wheel(container, 100), false);
+    assert.equal(video.volume, 0.5);
+    assert.equal(wheel(container, 0, {deltaX: 100}), true);
+    assert.equal(wheel(document.getElementById("fragment"), -100), true);
+    assert.equal(video.volume, 0.5);
+    const {settingsAutosaveTimerState}=await import("../dist/esm/player/settings.js");
+    clearTimeout(settingsAutosaveTimerState.value);
+}
 dom.window.close();
 console.error = originalError;
 assert.deepEqual(errors, [], "Page startup must not report errors");

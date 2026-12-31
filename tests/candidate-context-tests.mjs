@@ -30,6 +30,16 @@ cues[0].text = "later change";
 assert.equal(captured.cues[0].text, "before");
 assert.ok(context.restoreCandidateContext(snapshot, captured.cues));
 assert.equal(context.restoreCandidateContext({ ...snapshot, combinedText: "missing" }, cues), null);
+const reorderedTrack = [
+    {start: 2, end: 3, text: "word", legacyTrackIndex: 2},
+    {start: 4, end: 5, text: "before", legacyTrackIndex: 0},
+    {start: 9, end: 10, text: "word", legacyTrackIndex: 1},
+];
+const legacy = context.restoreCandidateContext({...snapshot, audioStart: 9, audioEnd: 10}, reorderedTrack);
+assert.equal(legacy.cues[legacy.anchor].start, 9, "duplicate words must not redirect an old candidate to another scene");
+assert.equal(legacy.startOffset, 0);
+assert.deepEqual(reorderedTrack.map(c => c.start), [2,4,9], "restoring a snapshot must not reorder the live sidebar");
+assert.equal(context.restoreCandidateContext({...snapshot, context: captured}, reorderedTrack), captured);
 const expanded = context.candidateContextSnapshot(snapshot, captured, 0, 2);
 const timedExpanded = context.candidateContextSnapshot({ ...snapshot, imageSubtitleMode: "timed", imageSubtitleDelay: 2 }, captured, 0, 2);
 assert.equal(timedExpanded.imageSubtitleCues.length, 3);
