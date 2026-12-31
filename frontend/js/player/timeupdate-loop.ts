@@ -86,7 +86,7 @@ export function createTimeupdateLoop(options: { getCurrentSubtitle?: typeof getC
         });
     }
 
-    timeLabel.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
+    timeLabel.textContent = `${formatTime(video.currentTime).split(".")[0]} / ${formatTime(video.duration).split(".")[0]}`;
 
     if (!video.paused && sub && !isSelectingSubtitleText) {
         const idx = state.subtitles.indexOf(sub);

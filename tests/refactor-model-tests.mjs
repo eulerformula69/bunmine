@@ -31,7 +31,7 @@ Object.defineProperty(video,"duration",{value:100});
 video.currentTime=25;
 let rendered=0;
 createTimeupdateLoop({getCurrentSubtitle:()=>null,render:()=>{rendered++;}})();
-assert.equal(timeLabel.textContent,"0:25.000 / 1:40.000");
+assert.equal(timeLabel.textContent,"0:25 / 1:40");
 assert.equal(rendered,1);
 console.log("Shared retry, translation, furigana and playback loop tests passed");
 dom.window.close();

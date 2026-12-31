@@ -1,3 +1,4 @@
+import { seekGlobally } from "../video/media-playback.js";
 import { clearSearchMatches,initSubtitleSearchPanel } from "./search-controller.js";
 
 import { initSubtitleSidebarResizer,initSubtitleSidebarToggle } from "./sidebar-shell.js";
@@ -37,7 +38,7 @@ export function seekBySubtitle(offset: number) {
     const targetSub = state.subtitles[currentIdx];
 
     video.pause();
-    video.currentTime = targetSub.start + 0.05;
+    seekGlobally(video, targetSub.start + 0.05);
 
     renderSubtitleOverlay({
         overlay,

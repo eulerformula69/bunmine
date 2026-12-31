@@ -28,6 +28,11 @@ export const libraryAutoCompletePromptEpisodeIdState: { value: string | number |
 export const libraryAutoCompleteDismissedEpisodeIdState: { value: string | number | null } = { value: null };
 
 export function resetLibraryProgressTracking() {
+    generation++;
+    reachedEnd = false;
+    accumulated = 0;
+    playing = false;
+    anchor = undefined;
     libraryProgressLastSentAtMsState.value = 0;
     libraryProgressLastVideoTimeState.value = Number.isFinite(video.currentTime)
         ? video.currentTime
@@ -36,19 +41,35 @@ export function resetLibraryProgressTracking() {
     libraryAutoCompleteDismissedEpisodeIdState.value = null;
 }
 
-export function getLibraryWatchedDeltaSeconds(currentTime: number) {
-    const previousTime = Number(libraryProgressLastVideoTimeState.value || 0);
-    const delta = currentTime - previousTime;
+let playing = false;
+let accumulated = 0;
+let generation = 0;
+let anchor: number | undefined;
+interface ProgressJob {
+    currentTime: number;
+    duration: number | null;
+    completed: boolean;
+    delta: number;
+    version: number;
+    skip: boolean;
+    done: Promise<LibraryProgressPayload["progress"] | null>;
+}
+const queues = new Map<string, ProgressJob>();
+const waiting = new Map<string, ProgressJob>();
+let reachedEnd = false;
 
-    libraryProgressLastVideoTimeState.value = currentTime;
-
-    // РЎС‡РёС‚Р°РµРј С‚РѕР»СЊРєРѕ РѕР±С‹С‡РЅРѕРµ РґРІРёР¶РµРЅРёРµ РІРїРµСЂС‘Рґ.
-    // РџРµСЂРµРјРѕС‚РєРё Рё Р±РѕР»СЊС€РёРµ СЃРєР°С‡РєРё РЅРµ СЃС‡РёС‚Р°РµРј РєР°Рє РїСЂРѕСЃРјРѕС‚СЂ.
-    if (delta <= 0 || delta > 15) {
-        return 0;
+function sample() {
+    const delta = video.currentTime - libraryProgressLastVideoTimeState.value;
+    if (playing && !video.seeking && anchor === undefined && delta > 0 && delta <= 15) {
+        accumulated += delta;
     }
+    libraryProgressLastVideoTimeState.value = video.currentTime;
+}
 
-    return delta;
+export function setStudyAnchor(time?: number) {
+    sample();
+    anchor = time;
+    playing = false;
 }
 
 export function shouldPromptLibraryAutoComplete(progress: LibraryProgressPayload["progress"]) {
@@ -136,20 +157,51 @@ export async function saveLibraryWatchProgress({
         return null;
     }
 
-    if (libraryProgressSaveInFlightState.value) {
+    sample();
+    const episode = String(state.currentLibraryEpisodeId);
+    const version = generation;
+    const study = anchor !== undefined;
+    if (study) completed = false;
+    const currentTime = anchor ?? video.currentTime;
+    const duration = Number.isFinite(video.duration) ? video.duration : null;
+    libraryProgressLastSentAtMsState.value = now;
+    const previous = queues.get(episode);
+    const skip = study || skipAutoCompletePrompt;
+    const queued = waiting.get(episode);
+    try {
+        if (queued && queued.version === version) {
+            queued.currentTime = currentTime;
+            queued.duration = duration;
+            queued.completed ||= completed;
+            queued.skip = skip;
+            queued.delta += accumulated;
+            accumulated = 0;
+            return await queued.done;
+        }
+        const job: ProgressJob = {
+            currentTime, duration, completed, version, delta: accumulated, skip,
+            done: Promise.resolve(null)
+        };
+        accumulated = 0;
+        queues.set(episode, job);
+        if (previous) waiting.set(episode, job);
+        job.done = sendProgress(episode, job, previous);
+        return await job.done;
+    } catch (error) {
+        if (rethrowErrors) throw error;
         return null;
     }
+}
 
-    const currentTime = Number(video.currentTime || 0);
-    const duration = Number.isFinite(video.duration) ? Number(video.duration) : null;
-    const watchedDelta = getLibraryWatchedDeltaSeconds(currentTime);
-
-    libraryProgressLastSentAtMsState.value = now;
+async function sendProgress(episode: string, job: ProgressJob, previous?: ProgressJob) {
+    if (previous) await previous.done.catch(() => null);
+    if (waiting.get(episode) === job) waiting.delete(episode);
     libraryProgressSaveInFlightState.value = true;
+    const { currentTime, duration, completed, delta: watchedDelta, version, skip } = job;
 
     try {
         const { response, data } = await apiJson<LibraryProgressPayload>(
-            `/library/episodes/${encodeURIComponent(state.currentLibraryEpisodeId)}/progress`,
+            `/library/episodes/${encodeURIComponent(episode)}/progress`,
             {
                 method: "POST",
                 headers: {
@@ -168,34 +220,59 @@ export async function saveLibraryWatchProgress({
             throw new Error(getApiErrorMessage(data, "Could not save watch progress"));
         }
 
-        if (!skipAutoCompletePrompt && !completed) {
+        if (version === generation && episode === String(state.currentLibraryEpisodeId) && anchor === undefined && !skip && !completed) {
             maybePromptLibraryAutoComplete(data.progress);
         }
 
         return data.progress || null;
     } catch (err) {
+        const next = waiting.get(episode);
+        if (next) next.delta += watchedDelta;
+        else if (version === generation) accumulated += watchedDelta;
         logger.warn("Could not save library watch progress:", err);
-        if (rethrowErrors) {
-            throw err;
-        }
-        return null;
+        throw err;
     } finally {
-        libraryProgressSaveInFlightState.value = false;
+        if (queues.get(episode) === job) queues.delete(episode);
+        libraryProgressSaveInFlightState.value = queues.size > 0;
     }
 }
 
 export function installLibraryProgressListeners() {
+    video.addEventListener("scrub-start", () => {
+        sample();
+        playing = false;
+    });
+    video.addEventListener("playing", () => {
+        libraryProgressLastVideoTimeState.value = video.currentTime;
+        playing = anchor === undefined;
+    });
+    video.addEventListener("seeking", () => {
+        playing = false;
+        reachedEnd = false;
+    });
+    video.addEventListener("seeked", () => {
+        libraryProgressLastVideoTimeState.value = video.currentTime;
+        playing = !video.paused && !video.ended && video.currentTime < video.duration && anchor === undefined;
+        if (anchor === undefined) void saveLibraryWatchProgress({ force: true });
+    });
     video.addEventListener("timeupdate", () => {
-        if (!state.currentLibraryEpisodeId || video.paused) return;
+        if (!state.currentLibraryEpisodeId || video.paused || anchor !== undefined) return;
+        sample();
 
         saveLibraryWatchProgress();
     });
 
     video.addEventListener("pause", () => {
+        if (video.dataset.scrubbing || video.readyState === 0) return;
+        reachedEnd = video.ended && playing && !video.seeking && anchor === undefined;
+        sample();
+        playing = false;
         saveLibraryWatchProgress({ force: true });
     });
 
     video.addEventListener("ended", () => {
+        if (anchor !== undefined || (!playing && !reachedEnd)) return;
+        reachedEnd = false;
         saveLibraryWatchProgress({
             force: true,
             completed: true
@@ -205,9 +282,10 @@ export function installLibraryProgressListeners() {
     window.addEventListener("beforeunload", () => {
         if (!state.currentLibraryEpisodeId) return;
 
-        const currentTime = Number(video.currentTime || 0);
+        sample();
+        const currentTime = anchor ?? video.currentTime;
         const duration = Number.isFinite(video.duration) ? Number(video.duration) : null;
-        const watchedDelta = getLibraryWatchedDeltaSeconds(currentTime);
+        const watchedDelta = accumulated + (waiting.get(String(state.currentLibraryEpisodeId))?.delta ?? 0);
 
         const payload = JSON.stringify({
             currentTimeSeconds: currentTime,

@@ -22,7 +22,7 @@ export function bindManualCardUpdate(
     const selectionButton = document.getElementById("updateSelectionCardBtn") as HTMLButtonElement | null;
     let updating = false;
     const update = async () => {
-        if (updating || !button || button.hidden) return;
+        if (updating || !button || button.hidden || document.querySelector("#fragment:not([hidden])")) return;
         updating = true;
         button.disabled = true;
         if (selectionButton) selectionButton.disabled = true;

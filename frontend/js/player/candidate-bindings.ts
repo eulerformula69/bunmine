@@ -28,7 +28,8 @@ import { ankiAcquireRunningState,runExclusiveAnkiAcquire } from "./anki-acquire-
 
 import { getCurrentVideoPayload } from "../video/media-payload.js";
 
-import { resetLibraryProgressTracking } from "../video/progress.js";
+import { fetchFragment } from "./fragment-api.js";
+import { setStudyAnchor } from "../video/progress.js";
 
 import { playCandidateSource } from "./candidate-playback.js";
 
@@ -118,22 +119,59 @@ export const candidateReview = createCandidateReviewController({
 
 export const candidateLoop = createCandidateLoop(video);
 
+let reviewAudio: AbortController | undefined;
+function stopReview() {
+    reviewAudio?.abort();
+    reviewAudio = undefined;
+    setStudyAnchor();
+}
+video.addEventListener("emptied", () => {
+    if (reviewAudio) stopReview();
+});
+video.addEventListener("global-seek", () => {
+    if (reviewAudio) stopReview();
+    if (candidatePanel.isCandidateMode()) candidatePanel.leaveReview();
+    candidatePanel.selectionCleared();
+});
+
 export const candidatePanel = createCandidatePanel({
     sidebar,
     exporting: candidateReview.exporting,
     busy: () => candidateReview.isBusy() || ankiAcquireRunningState.value,
     playback: (candidate, restart) => {
+        if (document.querySelector("#fragment:not([hidden])")) return;
         if (candidate && JSON.stringify(candidate.snapshot.videoPayload) !== JSON.stringify(getCurrentVideoPayload())) candidate = undefined;
+        if (candidate?.snapshot.kind === "asr-fragment") {
+            if (!restart && reviewAudio) return;
+            reviewAudio?.abort();
+            const job = reviewAudio = new AbortController();
+            const snapshot = candidate.snapshot;
+            setStudyAnchor(video.currentTime);
+            video.pause();
+            candidateLoop.set(null);
+            void fetchFragment(snapshot.audioStart, snapshot.audioEnd, false, job.signal).then(data => {
+                if (job.signal.aborted) return;
+                if (snapshot.trackIndex !== data.trackIndex) throw new Error("Аудиодорожка изменилась");
+                candidateLoop.set({ ...snapshot, audio: data.audio }, true);
+            }).catch(error => {
+                if (!job.signal.aborted) {
+                    stopReview();
+                    reportError(error);
+                }
+            });
+            return;
+        }
+        if (reviewAudio) stopReview();
         candidateLoop.set(candidate?.snapshot || null, restart);
-        if (candidate && restart) resetLibraryProgressTracking();
     },
     select: async (candidate) => {
+        video.dispatchEvent(new Event("candidate-selected"));
         Object.assign(candidate, await playCandidateSource(candidate));
         return restoreCandidateContext(candidate.snapshot, state.subtitles);
     },
     saveContext: (candidate, context, start, end) => candidateExports.trackSave(candidate.id,
         runExclusiveAnkiAcquire(() => candidateApi.context(candidate, context, start, end))),
-    autoAcquireEnabled: () =>
+    autoAcquireEnabled: () => !document.querySelector("#fragment:not([hidden])") &&
         (document.getElementById("autoAttachNextCardEnabled") as HTMLInputElement | null)?.checked === true,
     acquire: async (candidate, selectedWord) => {
         const saved = await candidateExports.load(candidate.id);
@@ -167,6 +205,7 @@ export const captureCandidate = createCandidateCaptureController({
 });
 
 export async function captureSelectedCandidate(): Promise<void> {
+    if (document.querySelector("#fragment:not([hidden])")) return;
     try {
         await captureCandidate(getCleanSelectedText(), getSubtitleIndexFromSelection());
     } catch (error) {

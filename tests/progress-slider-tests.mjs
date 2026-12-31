@@ -34,7 +34,7 @@ for (let repeat = 0; repeat < 2; repeat++) {
     for (const time of [10, 10.016, 10.032, 10.048]) {
         video.currentTime = time;
         nextFrame();
-        assert.ok(Math.abs(Number(progress.value) - time / 1440 * 100) < 1e-9,
+        assert.ok(Math.abs(Number(progress.value) - time) < 1e-9,
             "Progress must follow fractional playback time between timeupdate events");
         assert.equal(frames.size, 1);
     }
@@ -43,12 +43,21 @@ for (let repeat = 0; repeat < 2; repeat++) {
     assert.equal(frames.size, 0);
 }
 
+progress.dispatchEvent(new window.PointerEvent("pointerdown"));
 progress.value = "25.125";
 progress.dispatchEvent(new Event("input"));
-assert.ok(Math.abs(video.currentTime - 361.8) < 1e-9, "Seeking must keep fractional precision");
+assert.equal(video.currentTime, 10.048);
+progress.dispatchEvent(new window.PointerEvent("pointerup"));
+assert.ok(Math.abs(video.currentTime - 25.125) < 1e-9, "Seeking must keep fractional precision");
+progress.dispatchEvent(new window.PointerEvent("pointerdown"));
+progress.value = "42";
+progress.dispatchEvent(new Event("input"));
+progress.dispatchEvent(new window.PointerEvent("pointercancel"));
+assert.equal(video.currentTime, 25.125);
+assert.equal(Number(progress.value), 25.125);
 video.currentTime = 500;
 video.dispatchEvent(new Event("seeked"));
-assert.ok(Math.abs(Number(progress.value) - 500 / 1440 * 100) < 1e-9);
+assert.ok(Math.abs(Number(progress.value) - 500) < 1e-9);
 assert.equal(frames.size, 0, "Seeking while paused must not start an animation loop");
 
 video.paused = false;
@@ -56,7 +65,7 @@ video.dispatchEvent(new Event("play"));
 video.currentTime = video.duration;
 video.ended = true;
 video.dispatchEvent(new Event("ended"));
-assert.equal(Number(progress.value), 100);
+assert.equal(Number(progress.value), 1440);
 assert.equal(frames.size, 0);
 
 video.duration = NaN;

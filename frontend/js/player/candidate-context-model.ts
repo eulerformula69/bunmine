@@ -14,6 +14,7 @@ export interface CandidateContext {
 }
 
 export function captureCandidateContext(snapshot: AnkiMediaSnapshot, cues: CandidateCue[], start: number, end: number): CandidateContext {
+    if (snapshot.currentIdx === undefined) throw new Error("Missing subtitle");
     return {
         cues: cues.map(({ start, end, text }) => ({ start, end, text })),
         anchor: snapshot.currentIdx, start, end,
@@ -25,7 +26,7 @@ export function captureCandidateContext(snapshot: AnkiMediaSnapshot, cues: Candi
 export function restoreCandidateContext(snapshot: AnkiMediaSnapshot, cues: CandidateCue[]): CandidateContext | null {
     if (snapshot.context) return snapshot.context;
     const anchor = snapshot.currentIdx;
-    if (!cues[anchor]) return null;
+    if (anchor === undefined || !cues[anchor]) return null;
     // Old candidates retain their original snapshot until the user edits a boundary.
     for (let start = anchor; start >= 0; start--) {
         let text = "";

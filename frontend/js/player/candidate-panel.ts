@@ -174,6 +174,7 @@ export function createCandidatePanel(options: {
     skip.onclick = () => { void reject(); };
     return {
         render,
+        leaveReview: () => showCandidates(false),
         isCandidateMode(): boolean {
             return !panel.hidden;
         },

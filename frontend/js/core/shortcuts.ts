@@ -8,6 +8,7 @@ export const defaults = {
     keyForward: "Shift+ArrowRight",
     keyPreviousFrame: "Comma",
     keyNextFrame: "Period",
+    keyAsk: "KeyW",
     keyReplay: "KeyR",
     keySearch: "Slash",
     keySubtitles: "KeyS",

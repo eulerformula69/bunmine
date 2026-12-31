@@ -14,7 +14,7 @@ import { renderSubtitleOverlay } from "./subtitles.js";
 
 import { ankiSubtitleHighlighter } from "../highlighter/anki-highlighter.js";
 
-import { playMedia } from "../video/media-playback.js";
+import { playMedia, seekGlobally } from "../video/media-playback.js";
 
 import { updateSubtitleSearchPanelLabels } from "./search-panel.js";
 
@@ -38,7 +38,7 @@ export function goToPreviousSubtitle(): void {
     const referenceTime = state.subtitles[currentIndex]?.start ?? (video.currentTime - state.globalSubDelay);
     const targetIndex = findSubtitleIndexForOffset(state.subtitles, referenceTime, -1);
 
-    video.currentTime = Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01);
+    seekGlobally(video, Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01));
     syncSubtitleStyle(targetIndex);
 }
 
@@ -49,7 +49,7 @@ export function goToNextSubtitle(): void {
     const referenceTime = state.subtitles[currentIndex]?.start ?? (video.currentTime - state.globalSubDelay);
     const targetIndex = findSubtitleIndexForOffset(state.subtitles, referenceTime, 1);
 
-    video.currentTime = Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01);
+    seekGlobally(video, Math.max(0, state.subtitles[targetIndex].start + state.globalSubDelay + 0.01));
     syncSubtitleStyle(targetIndex);
 }
 
@@ -65,7 +65,7 @@ export function replayCurrentSubtitle(): void {
 
     if (!targetSub) return;
 
-    video.currentTime = Math.max(0, targetSub.start + state.globalSubDelay + 0.01);
+    seekGlobally(video, Math.max(0, targetSub.start + state.globalSubDelay + 0.01));
 
     renderSubtitleOverlay({
         overlay,

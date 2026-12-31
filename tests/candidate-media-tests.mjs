@@ -40,6 +40,19 @@ const media = context.createAnkiMediaController({
     ensureSubtitleStatuses: async () => {},
     prefetchSubtitleStatuses() {},
 });
+const fragment = media.buildSnapshot({fragment: {
+    text: "猫だよ", word: "猫", audioStart: 2, audioEnd: 4, trackIndex: "3", model: "fixture"
+}});
+assert.equal(fragment.kind, "asr-fragment");
+assert.ok(!("currentIdx" in fragment));
+await media.updateNote(123, fragment);
+assert.equal(requests[0][1].time, 3);
+assert.equal(requests[0][1].text, "猫だよ");
+assert.equal(requests[1][1].trackIndex, "3");
+assert.equal(requests[1][1].start, 2);
+assert.equal(requests[1][1].end, 4);
+assert.ok(requests[2][1].params.note.fields.Sentence.includes("だよ"));
+requests.length = 0;
 const saved = media.buildSnapshot();
 assert.equal(requests.length, 0);
 assert.equal(saved.audioStart, 11);

@@ -1,3 +1,4 @@
+import { seekGlobally } from "../video/media-playback.js";
 import { ensureSubtitleSearchPanel } from "./search-panel.js";
 
 import { sidebar,video } from "../core/dom.js";
@@ -276,9 +277,9 @@ export function commitSearchMatch() {
     if (!sub) return;
 
     if (match.type === "time" && Number.isFinite(match.seconds)) {
-        video.currentTime = match.seconds;
+        seekGlobally(video, match.seconds);
     } else {
-        video.currentTime = sub.start + state.globalSubDelay;
+        seekGlobally(video, sub.start + state.globalSubDelay);
     }
 
     video.pause();

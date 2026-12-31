@@ -39,6 +39,7 @@ export function bindPlayerHotkeys(actions: PlayerHotkeyActions): void {
         keyPreviousFrame: () => actions.stepFrame(-1),
         keyNextFrame: () => actions.stepFrame(1),
         keyPlay: actions.togglePlayback,
+        keyAsk: () => document.getElementById("ask")?.click(),
         keyReplay: actions.replaySubtitle,
         keySearch: actions.focusSearch,
         keySubtitles: actions.toggleSubtitles,

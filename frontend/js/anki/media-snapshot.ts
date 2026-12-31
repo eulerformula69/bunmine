@@ -20,7 +20,10 @@ export interface AnkiMediaSnapshot {
     audioField: string;
     wordAudioField?: string;
     sentenceFuriganaField?: string;
-    currentIdx: number;
+    currentIdx?: number;
+    kind?: "asr-fragment";
+    model?: string;
+    captureId?: string;
     targetTime: number;
     audioStart: number;
     audioEnd: number;

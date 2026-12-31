@@ -9,3 +9,8 @@ export async function playMedia(
         if ((error as { name?: string })?.name !== "AbortError") reportError(error);
     }
 }
+
+export function seekGlobally(video: HTMLVideoElement, target: number): void {
+    video.dispatchEvent(new Event("global-seek"));
+    video.currentTime = Math.max(0, Number.isFinite(video.duration) ? Math.min(target, video.duration) : target);
+}

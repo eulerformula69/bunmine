@@ -242,3 +242,16 @@ def delete_video():
             except Exception:
                 logger.exception("Could not remove temporary media file")
     return ok_response({"success": True})[0]
+
+
+@media_bp.post("/asr-fragment")
+def asr_fragment():
+    from backend.services.fragment_service import fragment
+
+    try:
+        return ok_response(fragment(request.get_json(silent=True), _settings()))
+    except ValueError as err:
+        return error_response(str(err), 400, "INVALID_FRAGMENT")
+    except Exception as err:
+        return exception_response(err, 503, "ASR_UNAVAILABLE",
+                                  public_message="Проверьте FFmpeg, FFprobe и локальную модель ASR")

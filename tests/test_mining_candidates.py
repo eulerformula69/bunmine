@@ -229,3 +229,17 @@ def test_bound_export_unlocks_other_candidates_and_recovers_after_disconnect(set
     change(db, first, "export", retry["token"])
     change(db, first, "release", retry["token"])
     assert [row["id"] for row in repository.list_candidates(db)] == [first]
+
+
+def test_fragment_capture_retry_and_review(setup):
+    settings, snapshot = setup
+    del snapshot["currentIdx"]
+    snapshot.update(kind="asr-fragment", trackIndex="2", captureId="request1", model="fixture")
+    candidate = capture_candidate(settings, snapshot)
+    assert capture_candidate(settings, snapshot)["id"] == candidate["id"]
+    assert check_source(settings, candidate["id"])["snapshot"] == snapshot
+    snapshot["captureId"] = "request2"
+    assert capture_candidate(settings, snapshot)["id"] != candidate["id"]
+    snapshot["trackIndex"] = "default"
+    with pytest.raises(ValueError):
+        capture_candidate(settings, snapshot)

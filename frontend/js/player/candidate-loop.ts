@@ -5,6 +5,29 @@ import { AnkiMediaSnapshot } from "../anki/media-snapshot.js";
 
 export function createCandidateLoop(media: HTMLVideoElement) {
     let range: { start: number; end: number } | null = null;
+    let clip: HTMLAudioElement | undefined;
+    let muted = false;
+
+    function clearClip() {
+        if (!clip) return;
+        clip.pause();
+        clip = undefined;
+        media.muted = muted;
+    }
+    function syncClip() {
+        if (!clip || !range) return;
+        clip.volume = muted ? 0 : media.volume;
+        clip.playbackRate = media.playbackRate;
+        const offset = Math.max(0, media.currentTime - range.start);
+        if (Math.abs(clip.currentTime - offset) > 0.1) clip.currentTime = offset;
+        if (!media.paused && !media.seeking && clip.paused) void playMedia(clip);
+    }
+    media.addEventListener("pause", () => clip?.pause());
+    media.addEventListener("waiting", () => clip?.pause());
+    media.addEventListener("playing", syncClip);
+    media.addEventListener("volumechange", syncClip);
+    media.addEventListener("emptied", clearClip);
+    media.addEventListener("global-seek", clearClip);
     let frame = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let playbackVersion = 0;
@@ -36,9 +59,17 @@ export function createCandidateLoop(media: HTMLVideoElement) {
         frame = requestAnimationFrame(schedule);
     }
     for (const event of ["play", "seeked", "ratechange", "timeupdate"]) {
-        media.addEventListener(event, () => { constrain(); schedule(); });
+        media.addEventListener(event, () => { constrain(); syncClip(); schedule(); });
     }
-    media.addEventListener("seeking", constrain);
+    media.addEventListener("global-seek", () => {
+        range = null;
+        playbackVersion++;
+        cancel();
+    });
+    media.addEventListener("seeking", () => {
+        clip?.pause();
+        constrain();
+    });
     media.addEventListener("pause", cancel);
     media.addEventListener("ended", () => {
         if (!range) return;
@@ -48,11 +79,19 @@ export function createCandidateLoop(media: HTMLVideoElement) {
     media.addEventListener("emptied", () => { playbackVersion++; range = null; cancel(); });
     return {
         play,
-        set(snapshot: AnkiMediaSnapshot | null, restart = false): void {
+        getRange: () => range,
+        set(snapshot: Pick<AnkiMediaSnapshot, "audioStart" | "audioEnd"> & { audio?: string } | null, restart = false): void {
+            clearClip();
+            if (snapshot?.audio) {
+                muted = media.muted;
+                media.muted = true;
+                clip = new Audio("data:audio/wav;base64," + snapshot.audio);
+            }
             if (!snapshot || restart) playbackVersion++;
             range = snapshot ? { start: snapshot.audioStart, end: snapshot.audioEnd } : null;
             if (range && restart) media.currentTime = range.start;
             constrain();
+            syncClip();
             schedule();
         },
     };

@@ -185,7 +185,7 @@ export function createCandidateContextEditor(options: {
             context = nextContext;
             if (!value) { viewport.replaceChildren(); rows = []; return; }
             fallback.hidden = Boolean(context);
-            fallback.textContent = `${value.snapshot.combinedText}\n\n${t("candidateContextUnavailable")}`;
+            fallback.textContent = value.snapshot.kind === "asr-fragment" ? value.snapshot.combinedText : `${value.snapshot.combinedText}\n\n${t("candidateContextUnavailable")}`;
             viewport.hidden = !context;
             if (rebuild && context) {
                 const scroll = viewport.scrollTop;

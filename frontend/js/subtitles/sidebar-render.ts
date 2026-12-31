@@ -1,3 +1,4 @@
+import { seekGlobally } from "../video/media-playback.js";
 import { SubtitleSearchResult } from "./search.js";
 
 import { formatTime } from "../core/formatters.js";
@@ -222,7 +223,7 @@ export function renderSubtitles() {
             state.lastClickedSubtitleIdx = idx;
 
             video.pause();
-            video.currentTime = sub.start + state.globalSubDelay + 0.05;
+            seekGlobally(video, sub.start + state.globalSubDelay + 0.05);
             syncSubtitleStyle(idx);
 
             renderSubtitleOverlay({

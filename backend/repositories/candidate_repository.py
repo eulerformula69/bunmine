@@ -59,7 +59,13 @@ def get_candidate(db_path, candidate_id):
 
 def create_candidate(db_path, snapshot, identity, episode_id):
     with get_db(db_path, immediate=True) as conn:
-        # Manual captures are independent actions. Only recommendation retries share a scene.
+        if snapshot.get("kind") == "asr-fragment" and snapshot.get("captureId"):
+            for row in conn.execute(
+                "SELECT * FROM mining_candidates WHERE source_identity=? AND episode_id IS ?",
+                (identity, episode_id),
+            ):
+                if json.loads(row["snapshot"]).get("captureId") == snapshot["captureId"]:
+                    return decode(row)
         if snapshot.get("recommendationId"):
             for row in conn.execute(
                 "SELECT * FROM mining_candidates WHERE source_identity=? AND episode_id IS ?",

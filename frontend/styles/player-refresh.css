@@ -32,8 +32,11 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #playPause:hover { background: var(--bm-accent-hover) !important; color: var(--bm-on-accent) !important; }
 #volume { width: clamp(70px,8vw,112px); }
 #time { font-size: 12px; font-weight: 600; color: #e3e6ee; font-variant-numeric: tabular-nums; }
-#progress { min-width: 0; }
-#progress::-webkit-slider-runnable-track { height: 5px; background: var(--bm-border-strong); }
+#progress { min-width: 0; height: 34px; background: transparent; touch-action: none; }
+#progress:focus-visible { outline: 2px solid var(--bm-accent); }
+#seekHint { position: absolute; bottom: 100%; background: #171721; padding: 5px 10px; border-radius: 6px; }
+@media (pointer: coarse) { #progress { height: 44px; } }
+#progress::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
 #progress::-webkit-slider-thumb { background: var(--bm-accent); border-color: #e4e1ff; }
 .slider::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-accent); }
 #sidebar {
@@ -90,3 +93,20 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 }
 @media (prefers-reduced-transparency: reduce) { #controls { --control-surface: var(--bm-surface); --control-surface-hover: var(--bm-surface-selected); } }
 @media (prefers-reduced-motion: reduce) { #sidebar, .subtitle { transition: none; } }
+
+#fragment {
+  width: min(100%, 620px);
+  margin: auto;
+  max-height: 50vh;
+  overflow: auto;
+  background: #191925;
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+#fragment label { display: grid; grid-template-columns: 5em 1fr 7em; align-items: center; }
+#fragment input { width: 100%; min-width: 0; height: 32px; accent-color: var(--bm-accent); }
+#fragment .controls-row { flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#fragment output { text-align: right; font-variant-numeric: tabular-nums; }
+#draft { padding: 8px; min-height: 1.5em; background: #303044; font-size: 20px; user-select: text; }

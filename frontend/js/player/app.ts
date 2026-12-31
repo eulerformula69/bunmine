@@ -1,3 +1,4 @@
+import { state } from "../core/state.js";
 import { bindSubtitleViewport } from "../subtitles/layout.js";
 import { bindManualCardUpdate } from "./manual-card-update.js";
 import { ankiMediaController } from "./controllers.js";
@@ -28,6 +29,14 @@ import { bindPlayerEvents } from "./event-bindings.js";
 
 import { startPlayer } from "./startup.js";
 
+import { bindFragment } from "./fragment.js";
+import { candidateLoop, candidatePanel } from "./candidate-bindings.js";
+
+const fragment = bindFragment(video, candidateLoop, {
+    controller: ankiMediaController,
+    leaveReview: candidatePanel.leaveReview,
+    refresh: candidatePanel.refresh
+});
 bindSubtitleViewport(video, overlay);
 
 bindPlayerShell({
@@ -46,11 +55,14 @@ bindPlayerShell({
 
 bindPlayerHotkeys({
     seekBySeconds,
-    seekBySubtitle,
+    seekBySubtitle: direction => {
+        if (!state.subtitles.length) return seekBySeconds(direction * 5);
+        seekBySubtitle(direction);
+    },
     toggleFullscreen: toggleFullscreenMode,
     stepFrame,
     togglePlayback: () => video.paused ? void playMedia(video) : video.pause(),
-    replaySubtitle: replayCurrentSubtitle,
+    replaySubtitle: () => fragment.active() || !state.subtitles.length ? fragment.replay() : replayCurrentSubtitle(),
     focusSearch: focusSubtitleWordSearch,
     toggleSubtitles: () => toggleBtn.click(),
 });

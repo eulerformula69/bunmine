@@ -54,6 +54,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
 
     bindProgressSlider(video, progress);
     const setControlsVisible = (visible: boolean) => {
+        visible ||= video.paused || controls.matches(":has(:focus-visible)") || document.activeElement === progress || !!video.dataset.scrubbing || !!document.querySelector("#fragment:not([hidden])");
         controls.style.opacity = visible ? "1" : "0";
         controls.style.pointerEvents = visible ? "auto" : "none";
     };
@@ -91,8 +92,12 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     document.documentElement.addEventListener("mouseleave", leaveVideo);
     window.addEventListener("blur", leaveVideo);
     videoContainer.addEventListener("mousedown", showCursor);
-    video.addEventListener("play", scheduleCursorHide);
-    video.addEventListener("pause", showCursor);
+    video.addEventListener("play", () => {
+        scheduleCursorHide();
+        if (pointerOverVideo) setControlsVisible(false);
+    });
+    video.addEventListener("pause", () => { showCursor(); setControlsVisible(true); });
+    videoContainer.addEventListener("touchstart", () => setControlsVisible(true));
     video.addEventListener("ended", showCursor);
 
     controls.addEventListener("focusin", () => {

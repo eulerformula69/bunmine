@@ -68,7 +68,7 @@ document.addEventListener("selectionchange", () => {
         overlay?.contains(anchorElement) ||
         overlay?.contains(focusElement) || getSubtitleIndexFromSelection(selection) >= 0;
 
-    if (!isSubtitleSelection) {
+    if (document.querySelector("#fragment:not([hidden])") || !isSubtitleSelection) {
         candidatePanel.selectionCleared();
         hideAddKnownBasicButton();
         return;
@@ -76,6 +76,7 @@ document.addEventListener("selectionchange", () => {
 
 
     requestAnimationFrame(() => {
+        if (document.querySelector("#fragment:not([hidden])")) return;
         showAddKnownBasicButtonForSelection();
         candidatePanel.armAutoAcquire(getCleanSelectedText());
     });

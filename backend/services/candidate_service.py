@@ -23,11 +23,16 @@ def capture_candidate(settings, snapshot):
     for key in ("selectedWord", "combinedText"):
         if not isinstance(snapshot.get(key), str) or not snapshot[key].strip():
             raise ValueError(f"{key} is required")
-    for key in ("targetTime", "audioStart", "audioEnd", "currentIdx", "volumeLevel"):
+    fragment = snapshot.get("kind") == "asr-fragment"
+    keys = ["targetTime", "audioStart", "audioEnd", "volumeLevel"]
+    if not fragment:
+        keys.append("currentIdx")
+    for key in keys:
         value = snapshot.get(key)
         if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value) or value < 0:
             raise ValueError(f"Invalid {key}")
-    if snapshot["audioEnd"] <= snapshot["audioStart"] or int(snapshot["currentIdx"]) != snapshot["currentIdx"]:
+    invalid_index = not fragment and int(snapshot["currentIdx"]) != snapshot["currentIdx"]
+    if snapshot["audioEnd"] <= snapshot["audioStart"] or invalid_index:
         raise ValueError("Invalid subtitle timing")
     for key in (
         "screenshotMode",
@@ -47,6 +52,15 @@ def capture_candidate(settings, snapshot):
 
     if not finite_number(snapshot.get("imageSubtitleDelay", 0)):
         raise ValueError("Invalid image subtitle delay")
+    if fragment and (
+        "context" in snapshot
+        or "currentIdx" in snapshot
+        or not snapshot["trackIndex"].isdecimal()
+        or snapshot["audioEnd"] - snapshot["audioStart"] > 15.000001
+        or not snapshot["audioStart"] <= snapshot["targetTime"] <= snapshot["audioEnd"]
+        or snapshot["selectedWord"] not in snapshot["combinedText"]
+    ):
+        raise ValueError("Invalid ASR fragment")
     image_subtitle_cues(snapshot)
     if "context" in snapshot:
         from backend.services.candidate_context_service import validate_context

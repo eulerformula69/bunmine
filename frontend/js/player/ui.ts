@@ -1,3 +1,4 @@
+import { seekGlobally } from "../video/media-playback.js";
 import { setControlIcon } from "./control-icons.js";
 import { logger } from "../core/logger.js";
 
@@ -73,7 +74,7 @@ export function stepFrame(direction: number): void {
         Math.min(video.duration, video.currentTime + (FRAME_STEP_SECONDS * direction))
     );
 
-    video.currentTime = nextTime;
+    seekGlobally(video, nextTime);
 
 }
 
@@ -85,7 +86,7 @@ export function seekBySeconds(seconds: number): void {
         Math.min(video.duration, video.currentTime + seconds)
     );
 
-    video.currentTime = nextTime;
+    seekGlobally(video, nextTime);
 
 }
 

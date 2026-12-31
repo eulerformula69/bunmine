@@ -37,8 +37,14 @@ export interface AnkiMediaControllerOptions {
     prefetchSubtitleStatuses(): void;
 }
 
+interface SnapshotOptions {
+    subtitleIndex?: number | null;
+    validateAnki?: boolean;
+    fragment?: { audioStart: number; audioEnd: number; trackIndex: string; model: string; text: string; word: string };
+}
+
 export interface AnkiMediaController {
-    buildSnapshot(options?: { subtitleIndex?: number | null; validateAnki?: boolean }): AnkiMediaSnapshot;
+    buildSnapshot(options?: SnapshotOptions): AnkiMediaSnapshot;
     updateNote(targetNoteId: number, snapshot: AnkiMediaSnapshot, check?: () => Promise<void>): Promise<{ targetWord: string }>;
 }
 
@@ -46,7 +52,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
     const inputValue = (id: string): string =>
         (document.getElementById(id) as HTMLInputElement | null)?.value || "";
 
-    function buildSnapshot({ subtitleIndex = null, validateAnki = true } = {}): AnkiMediaSnapshot {
+    function buildSnapshot({ subtitleIndex = null, validateAnki = true, fragment }: SnapshotOptions = {}): AnkiMediaSnapshot {
         const videoPayload = options.getVideoPayload();
         if (!videoPayload) throw new Error(options.translate("toastVideoNotUploaded"));
 
@@ -65,6 +71,27 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
             throw new Error(options.translate("toastAnkiSettingsRequired"));
         }
 
+        const base = {
+            videoPayload,
+            volumeLevel: options.getValidatedVolume(),
+            ankiUrl,
+            deckName,
+            screenshotMode,
+            sentenceField,
+            pictureField,
+            audioField,
+            wordAudioField,
+            sentenceFuriganaField,
+            fontSize: inputValue("fontSizeRange")
+        };
+        if (fragment) {
+            const { audioStart, audioEnd, trackIndex, model, text, word } = fragment;
+            return {
+                ...base, kind: "asr-fragment", model, trackIndex, audioStart, audioEnd,
+                selectedWord: word, combinedText: text, targetTime: (audioStart + audioEnd) / 2,
+                imageSubtitleText: text, imageSubtitleCues: [{ start: audioStart, end: audioEnd, text }]
+            };
+        }
         const currentIdx = Number.isInteger(subtitleIndex)
             ? Number(subtitleIndex)
             : options.getActiveSubtitleIndex();
@@ -80,16 +107,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
         if (audioEnd <= audioStart) audioEnd = audioStart + 0.5;
 
         return {
-            videoPayload,
-            volumeLevel: options.getValidatedVolume(),
-            ankiUrl,
-            deckName,
-            screenshotMode,
-            sentenceField,
-            pictureField,
-            audioField,
-            wordAudioField,
-            sentenceFuriganaField,
+            ...base,
             currentIdx,
             targetTime,
             audioStart,
@@ -100,7 +118,6 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
             imageSubtitleCues: (context.items || []).map((cue) => ({
                 start: cue.start + globalDelay, end: cue.end + globalDelay, text: cue.text
             })),
-            fontSize: inputValue("fontSizeRange"),
             trackIndex: "default"
         };
     }
