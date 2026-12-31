@@ -3,7 +3,7 @@ import { deleteVideoBtn,fontSizeRange,fullscreenBtn,overlay,subtitleOverlay,vide
 
 import { prefetchRuntimeStatusesForAllSubtitles } from "./controllers.js";
 
-import { toggleFullscreenMode,updateFullscreenButtonText,updatePlayButton } from "./ui.js";
+import { seekBySeconds,toggleFullscreenMode,updateFullscreenButtonText,updatePlayButton } from "./ui.js";
 
 import { buildApiUrl } from "../core/api.js";
 
@@ -36,6 +36,8 @@ deleteVideoBtn.onclick = async () => {
 };
 
 bindVolumeWheel(videoContainer, video, volume);
+document.getElementById("seekBack")?.addEventListener("click", () => seekBySeconds(-5));
+document.getElementById("seekForward")?.addEventListener("click", () => seekBySeconds(5));
 
 fontSizeRange.addEventListener("input", (e) => {
     subtitleOverlay.style.fontSize = `${(e.target as HTMLInputElement).value}px`;

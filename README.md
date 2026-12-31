@@ -41,7 +41,7 @@ If either command fails, add the directory with both executables to `PATH`, reop
 
 5. Open `http://127.0.0.1:5000/` in your browser. Use the port from `.env` if you changed it.
 
-For another device on the same local network, replace `127.0.0.1` with the server computer's LAN IPv4 address. Allow Python through Windows Firewall on private networks if prompted. The server accepts connections on all network interfaces. Use a trusted network because the app has no login.
+See the [mobile playback and scene review guide](docs/mobile-player.md). For another device on the same local network, replace `127.0.0.1` with the server computer's LAN IPv4 address. Allow Python through Windows Firewall on private networks if prompted. The server accepts connections on all network interfaces. Use a trusted network because the app has no login. Use localhost on the server for administration and Anki. Playback tries the original first and can repack selected streams as a temporary MP4 without transcoding.
 
 On Linux or macOS, use `python3` instead of `py`. The npm test commands select Python for the current platform.
 

@@ -1,6 +1,8 @@
 import { seekGlobally } from "../video/media-playback.js";
 import { setControlIcon } from "./control-icons.js";
 import { logger } from "../core/logger.js";
+import { showToast } from "../core/notifications.js";
+import { t } from "../core/translate.js";
 
 
 import { i18n } from "../core/i18n.js";
@@ -51,6 +53,7 @@ export async function toggleFullscreenMode(): Promise<void> {
         }
     } catch (err) {
         logger.error("Fullscreen toggle failed:", err);
+        showToast(t("fullscreenFailed"), "error");
     }
 }
 

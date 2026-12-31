@@ -1,0 +1,134 @@
+/* The same controls wrap on narrower desktop windows when a scene or draft is available. */
+.player-action-controls { flex-wrap: wrap; }
+#controls :is(#seekBack, #seekForward) { display: none; }
+html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFragment, #settingsBtn) {
+  display: none !important;
+}
+
+@media (pointer: coarse) and (max-width: 1200px) {
+  body {
+    height: 100dvh;
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  #videoContainer {
+    display: flex;
+    min-height: 0;
+    background: var(--bm-bg);
+  }
+  .player-stage { background: black; }
+  #subtitleOverlay {
+    font-size: clamp(18px, 4.8vmin, 30px) !important;
+    -webkit-text-stroke-width: .21em;
+  }
+  .subtitle-overlay-region-bottom { bottom: 4%; }
+  #resizer, #controls #updateLastCardBtn { display: none; }
+  #sidebar {
+    position: absolute;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) auto;
+    max-width: 92vw;
+    min-width: 0;
+    z-index: 30;
+  }
+  .subtitle-sidebar-close { min-width: 44px; min-height: 44px; }
+  #controls {
+    --control-height: 44px;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    align-content: flex-start;
+    gap: 6px;
+    padding: 0 10px 8px;
+    max-height: 100%;
+    overflow: auto;
+  }
+  #controls :is(.controls-main-row, .control-cluster) { display: contents; }
+  #controls :is(#seekBack, #seekForward) { display: inline-flex; }
+  #controls button { min-width: 44px; padding-inline: 9px; font-size: 13px; }
+  #controls #saveScene { color: var(--bm-accent-text); border-color: var(--bm-accent); }
+  #volume { height: 44px; margin: 0; width: 70px; }
+  #time { font-size: 13px; }
+  .seek-hint-slot:has([hidden]), .playback-controls:has(#seekHint:not([hidden])) #time { display: none; }
+  #restoreFragment, #restoreDraft { order: 2; }
+
+  /* Keep the same editor mounted across rotations. Only the draft and its actions scroll. */
+  #controls:has(#fragment:not([hidden])) {
+    position: relative;
+    background: var(--bm-bg);
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    padding: 6px;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+  #controls:has(#fragment:not([hidden])) > .controls-row { display: none; }
+  #fragment #saveScene { flex: none; }
+  #controls #fragment {
+    margin: 0;
+    min-height: 0;
+    max-height: none;
+    padding: 4px 10px 8px;
+    overflow-wrap: anywhere;
+  }
+  #controls #fragment button { min-height: 44px; padding-inline: 7px; }
+  #fragment summary { float: none; width: auto; line-height: 44px; padding: 0; }
+  #fragment .clip-times { margin-left: 0; flex-wrap: wrap; }
+  #clipRange { margin-inline: 13px; height: 88px; }
+  #clipRange [role=slider] {
+    width: 44px;
+    background: linear-gradient(to right, transparent 21px, #AD88C9 21px 23px, transparent 23px);
+  }
+  #videoContainer:has(#fragment:not([hidden])) .episode-navigation { display: none; }
+
+  @media (orientation: portrait) {
+    #videoContainer { flex-direction: column; }
+    .player-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      flex-shrink: 0;
+      max-height: 44%;
+      overflow: visible;
+    }
+    #videoContainer:not(:has(#fragment:not([hidden]))) .player-stage:has(.episode-navigation:not([hidden])) {
+      margin-top: 56px;
+    }
+    .episode-navigation {
+      top: -51px;
+      right: 8px;
+      max-width: calc(100% - 16px);
+      opacity: 1;
+    }
+    .episode-navigation a { padding-inline: 10px; }
+    #controls {
+      position: relative;
+      background: var(--bm-bg);
+      min-height: 0;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+    #time, .seek-hint-slot { flex: 1; text-align: center; justify-content: center; }
+    #volume, #subtitleVisibilityControl, #toggleSubs, #settingsBtn, #openSource { order: 1; }
+    #fullscreenBtn { order: -1; }
+    #controls > .controls-row:first-of-type, #seekBack, #playPause, #seekForward, #time, .seek-hint-slot { order: -2; }
+    #ask, #saveScene, #openScenes { flex: 1 0 auto; }
+  }
+
+  @media (orientation: landscape) {
+    #videoContainer.controls-hidden .episode-navigation { visibility: hidden; }
+    #videoContainer:not(.controls-hidden, :has(#fragment:not([hidden]))) .subtitle-overlay-region-bottom {
+      bottom: min(45%, var(--player-controls-height, 96px));
+    }
+    #videoContainer:has(#fragment:not([hidden])) .player-stage {
+      position: relative;
+      width: 52%;
+    }
+    #controls:has(#fragment:not([hidden])) { width: 48%; }
+    #controls > .controls-row:first-of-type { flex: 1 0 45%; }
+    #volume { margin-left: 18px; }
+    #time, .seek-hint-slot, #controls > .controls-row:first-of-type { order: -1; }
+  }
+}

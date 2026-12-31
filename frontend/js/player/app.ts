@@ -31,6 +31,7 @@ import { bindPlayerEvents } from "./event-bindings.js";
 import { startPlayer } from "./startup.js";
 
 import { bindFragment } from "./fragment.js";
+import { bindScenes } from "./scenes.js";
 import { bindFragmentPrewarm } from "./fragment-prewarm.js";
 import { sourceWithoutExternalSubtitles } from "../subtitles/playback-tracks.js";
 import { candidateLoop, candidatePanel } from "./candidate-bindings.js";
@@ -40,6 +41,7 @@ const fragment = bindFragment(video, candidateLoop, {
     leaveReview: candidatePanel.leaveReview,
     refresh: candidatePanel.refresh
 });
+bindScenes(video, fragment);
 bindFragmentPrewarm(video, sourceWithoutExternalSubtitles);
 bindSubtitleViewport(video, overlay);
 
@@ -72,7 +74,12 @@ bindPlayerHotkeys({
     toggleSubtitles: () => toggleBtn.click(),
 });
 
-video.addEventListener("timeupdate", createTimeupdateLoop());
+const updatePlayback = createTimeupdateLoop();
+video.addEventListener("timeupdate", updatePlayback);
+// A subtitle request can finish after the initial seek while the player is paused.
+document.addEventListener("subtitle-track-changed", () => {
+    if (video.readyState >= 1 && state.subtitles.length) updatePlayback();
+});
 installLocalMediaRecovery({ media: video });
 
 document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", refreshHighlightWords);

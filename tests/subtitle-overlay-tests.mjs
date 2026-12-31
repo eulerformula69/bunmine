@@ -108,6 +108,19 @@ assert.equal(removeSubtitleAnnotations("「（本当だよ）」"), "「」");
 document.getElementById("subtitleAnnotationsVisible").checked = false;
 render({ cues: [{ ...cues[0], text: "（太郎） 行くぞ" }, { ...cues[1], text: "【物音】" }] });
 assert.deepEqual(lines().map((line) => line.textContent), ["行くぞ"]);
+
+// LAN clients cannot query the private Anki index. Keep ordinary captions visible.
+document.documentElement.setAttribute("data-lan", "");
+globalThis.fetch = async () => Response.json({ settings: { language: "en" } });
+const { initializeMachineSettings } = await import("../dist/esm/core/machine-settings.js");
+const { loadSettings } = await import("../dist/esm/core/settings.js");
+await initializeMachineSettings();
+loadSettings();
+renderSubtitleOverlay({
+    overlay, cues: [cues[0]],
+    highlighter: { canAnalyze: () => false, getUnknownKanjiTokenCount: () => null }
+});
+assert.equal(overlay.textContent, cues[0].text);
 console.log("Subtitle overlay tests passed");
 
 dom.window.close();

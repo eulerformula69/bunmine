@@ -6,7 +6,10 @@ export async function playMedia(
     try { await media.play(); }
     catch (error) {
         // A later pause or source change normally cancels a pending play request.
-        if ((error as { name?: string })?.name !== "AbortError") reportError(error);
+        if ((error as { name?: string })?.name !== "AbortError") {
+            media.dispatchEvent?.(new Event("play-rejected"));
+            reportError(error);
+        }
     }
 }
 

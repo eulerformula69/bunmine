@@ -238,8 +238,9 @@ export async function captureSelectedCandidate(): Promise<void> {
     }
 }
 
-void candidatePanel.refresh().catch(reportError);
-
-window.addEventListener("focus", () => {
-    if (!candidateReview.isBusy()) void candidatePanel.refresh().catch(reportError);
-});
+if (!document.documentElement.hasAttribute("data-lan")) {
+    void candidatePanel.refresh().catch(reportError);
+    window.addEventListener("focus", () => {
+        if (!candidateReview.isBusy()) void candidatePanel.refresh().catch(reportError);
+    });
+}

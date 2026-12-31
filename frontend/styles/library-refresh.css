@@ -339,3 +339,7 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .coverage-history summary { cursor: pointer; }
+
+html[data-lan] :is(.library-actions, #addAnimeBtn, #changeSeriesCoverBtn, #seriesTabs, #filesTab, #toolsTab) {
+    display: none;
+}

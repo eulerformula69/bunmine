@@ -1,3 +1,4 @@
+import { selectedAudioTrack } from "./playback-source.js";
 import { logger } from "../core/logger.js";
 import { getCurrentVideoPayload } from "./media-payload.js";
 
@@ -50,7 +51,7 @@ document.getElementById("previewAudioBtn")?.addEventListener("click", async () =
                 ...videoPayload,
                 start,
                 end,
-                trackIndex: "default",
+                trackIndex: selectedAudioTrack() ?? "default",
                 volume: volumeLevel
             })
         });

@@ -48,11 +48,13 @@ export async function updateEpisodeNavigation(playback: LibraryPlaybackPayload):
     allEpisodes.href = `/library-page#series=${encodeURIComponent(playback.seriesId)}`;
     allEpisodes.title = playback.seriesTitle || "";
     navigation.hidden = false;
-    void apiJson<{ names?: string[] }>(`/library/series/${encodeURIComponent(playback.seriesId)}/names`).then(({ response, data }) => {
-        if (revision !== episodeNavigationRevisionState.value || requestRevision !== namesRevision || !response.ok) return;
-        setSeriesNames(data.names ?? []);
-        rerenderCurrentSubtitleWithAnkiHighlighter();
-    }).catch(error => logger.warn('Could not load series names:', error));
+    if (!document.documentElement.hasAttribute("data-lan")) {
+        void apiJson<{ names?: string[] }>(`/library/series/${encodeURIComponent(playback.seriesId)}/names`).then(({ response, data }) => {
+            if (revision !== episodeNavigationRevisionState.value || requestRevision !== namesRevision || !response.ok) return;
+            setSeriesNames(data.names ?? []);
+            rerenderCurrentSubtitleWithAnkiHighlighter();
+        }).catch(error => logger.warn('Could not load series names:', error));
+    }
 
     try {
         const { response, data } = await apiJson<LibrarySeriesDetailResponse>(

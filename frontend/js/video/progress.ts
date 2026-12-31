@@ -27,8 +27,13 @@ export const libraryAutoCompletePromptEpisodeIdState: { value: string | number |
 
 export const libraryAutoCompleteDismissedEpisodeIdState: { value: string | number | null } = { value: null };
 
-export function resetLibraryProgressTracking() {
+export function resetLibraryProgressTracking(epoch?: number) {
     generation++;
+    progressEpoch = epoch;
+    sequence = 0;
+    sessionWatchedSeconds = 0;
+    superseded = false;
+    completedInSession = false;
     reachedEnd = false;
     accumulated = 0;
     playing = false;
@@ -45,7 +50,19 @@ let playing = false;
 let accumulated = 0;
 let generation = 0;
 let anchor: number | undefined;
+let progressEpoch: number | undefined;
+let sequence = 0;
+let sessionWatchedSeconds = 0;
+let superseded = false;
+let completedInSession = false;
+
+function snapshot() {
+    if (!progressEpoch) return {};
+    return { progressEpoch, sequence: ++sequence, sessionWatchedSeconds };
+}
+
 interface ProgressJob {
+    snapshot: ReturnType<typeof snapshot>;
     currentTime: number;
     duration: number | null;
     completed: boolean;
@@ -62,6 +79,7 @@ function sample() {
     const delta = video.currentTime - libraryProgressLastVideoTimeState.value;
     if (playing && !video.seeking && anchor === undefined && delta > 0 && delta <= 15) {
         accumulated += delta;
+        sessionWatchedSeconds += delta;
     }
     libraryProgressLastVideoTimeState.value = video.currentTime;
 }
@@ -150,6 +168,10 @@ export async function saveLibraryWatchProgress({
 } = {}) {
     if (!state.currentLibraryEpisodeId) return null;
     if (!Number.isFinite(video.currentTime)) return null;
+    if (superseded) {
+        if (rethrowErrors) throw new Error(t("progressSuperseded"));
+        return null;
+    }
 
     const now = Date.now();
 
@@ -162,6 +184,7 @@ export async function saveLibraryWatchProgress({
     const version = generation;
     const study = anchor !== undefined;
     if (study) completed = false;
+    completedInSession ||= completed;
     const currentTime = anchor ?? video.currentTime;
     const duration = Number.isFinite(video.duration) ? video.duration : null;
     libraryProgressLastSentAtMsState.value = now;
@@ -170,6 +193,7 @@ export async function saveLibraryWatchProgress({
     const queued = waiting.get(episode);
     try {
         if (queued && queued.version === version) {
+            queued.snapshot = snapshot();
             queued.currentTime = currentTime;
             queued.duration = duration;
             queued.completed ||= completed;
@@ -179,6 +203,7 @@ export async function saveLibraryWatchProgress({
             return await queued.done;
         }
         const job: ProgressJob = {
+            snapshot: snapshot(),
             currentTime, duration, completed, version, delta: accumulated, skip,
             done: Promise.resolve(null)
         };
@@ -204,10 +229,12 @@ async function sendProgress(episode: string, job: ProgressJob, previous?: Progre
             `/library/episodes/${encodeURIComponent(episode)}/progress`,
             {
                 method: "POST",
+                signal: AbortSignal.timeout(10000),
                 headers: {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
+                    ...job.snapshot,
                     currentTimeSeconds: currentTime,
                     durationSeconds: duration,
                     watchedDeltaSeconds: watchedDelta,
@@ -216,6 +243,10 @@ async function sendProgress(episode: string, job: ProgressJob, previous?: Progre
             }
         );
 
+        if (response.status === 409 && version === generation && !superseded) {
+            superseded = true;
+            showToast(t("progressSuperseded"), "warning", 9000);
+        }
         if (!response.ok || data.error) {
             throw new Error(getApiErrorMessage(data, "Could not save watch progress"));
         }
@@ -227,7 +258,7 @@ async function sendProgress(episode: string, job: ProgressJob, previous?: Progre
         return data.progress || null;
     } catch (err) {
         const next = waiting.get(episode);
-        if (next) next.delta += watchedDelta;
+        if (next && next.version === version) next.delta += watchedDelta;
         else if (version === generation) accumulated += watchedDelta;
         logger.warn("Could not save library watch progress:", err);
         throw err;
@@ -279,25 +310,32 @@ export function installLibraryProgressListeners() {
         });
     });
 
-    window.addEventListener("beforeunload", () => {
-        if (!state.currentLibraryEpisodeId) return;
+    function flush() {
+        if (!state.currentLibraryEpisodeId || superseded || !progressEpoch || video.readyState === 0) return;
 
         sample();
         const currentTime = anchor ?? video.currentTime;
         const duration = Number.isFinite(video.duration) ? Number(video.duration) : null;
-        const watchedDelta = accumulated + (waiting.get(String(state.currentLibraryEpisodeId))?.delta ?? 0);
-
         const payload = JSON.stringify({
+            ...snapshot(),
             currentTimeSeconds: currentTime,
             durationSeconds: duration,
-            watchedDeltaSeconds: watchedDelta,
-            completed: false
+            completed: completedInSession
         });
 
-        navigator.sendBeacon(
-            buildApiUrl(`/library/episodes/${encodeURIComponent(state.currentLibraryEpisodeId)}/progress`),
-            new Blob([payload], { type: "application/json" })
-        );
+        const url = buildApiUrl(`/library/episodes/${encodeURIComponent(state.currentLibraryEpisodeId)}/progress`);
+        const body = new Blob([payload], { type: "application/json" });
+        if (!navigator.sendBeacon?.(url, body)) {
+            void fetch(url, { method: "POST", body, keepalive: true })
+                .catch(error => logger.warn("Progress flush failed", error));
+        }
+    }
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) flush();
+    });
+    window.addEventListener("online", () => {
+        if (video.readyState > 0) void saveLibraryWatchProgress({ force: true });
     });
 }
 

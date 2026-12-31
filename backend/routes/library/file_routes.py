@@ -1,11 +1,13 @@
 """Library file routes."""
 
+import subprocess
 from pathlib import Path
+from backend.services import playback_copy
 from backend.services.video_service import resolve_media_file
 
 from backend.api_response import exception_response
 
-from flask import Blueprint, jsonify, request, send_from_directory
+from flask import Blueprint, jsonify, request, send_file, send_from_directory
 
 from backend.library_scanner import scan_library
 from backend.repositories.library_repository import (
@@ -152,3 +154,53 @@ def serve_library_file(file_id):
             return jsonify({"error": "Invalid subtitle pair"}), 404
         file_path = data
     return send_from_directory(str(file_path.parent), file_path.name, as_attachment=False)
+
+
+def _media_action(file_id, action):
+    settings = current_settings()
+    path, info, error = resolve_media_file(file_id, settings)
+    if error:
+        return jsonify(error[0]), error[1]
+    if info["file_type"] != "video":
+        return jsonify(error="Not a video"), 400
+    root = settings.data_dir / "playback-cache"
+    if root.resolve() != settings.data_dir.resolve() / root.name:
+        return jsonify(error="Invalid cache directory"), 403
+    try:
+        return action(path, root, request.remote_addr)
+    except (OSError, KeyError, subprocess.SubprocessError, ValueError):
+        return jsonify(error="Не удалось прочитать или перепаковать потоки без перекодирования. Откройте на ПК"), 422
+
+
+@library_file_bp.get("/library/file/<int:file_id>/streams")
+def playback_streams(file_id):
+    def describe(path, root, _client):
+        playback_copy.cleanup(root)
+        return jsonify(playback_copy.describe(path))
+
+    return _media_action(file_id, describe)
+
+
+@library_file_bp.post("/library/file/<int:file_id>/remux")
+def prepare_remux(file_id):
+    def prepare(path, root, client):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Invalid JSON"), 400
+        key = playback_copy.prepare(root, path, data, client, current_settings().subprocess_timeout_seconds)
+        return jsonify(url=f"/library/file/{file_id}/remux/{key}")
+
+    return _media_action(file_id, prepare)
+
+
+@library_file_bp.get("/library/file/<int:file_id>/remux/<key>")
+def serve_remux(file_id, key):
+    def serve(path, root, client):
+        target = playback_copy.cached(root, path, key, client)
+        if not target:
+            return jsonify(error="Временный файл недоступен"), 404
+        response = send_file(target, conditional=True, mimetype="video/mp4", etag=key)
+        response.cache_control.no_store = True
+        return response
+
+    return _media_action(file_id, serve)

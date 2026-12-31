@@ -13,6 +13,16 @@ from backend.settings import Settings
 from backend.utils_validation import normalize_text, to_float
 
 
+def _export_identity(path, identity, data):
+    if identity["source"] != "library":
+        return identity
+    stat = path.stat()
+    version = f"{stat.st_size}:{stat.st_mtime_ns}"
+    if data.get("sourceVersion", version) != version:
+        raise ValueError("Видео изменилось. Откройте серию заново")
+    return {**identity, "version": version}
+
+
 def _serialize_output(function):
     # Separate locks allow the audio and image of one scene to run concurrently.
     lock = Lock()
@@ -40,7 +50,7 @@ def create_screenshot(settings: Settings, data: dict) -> dict:
 
     raw_screenshot = settings.video_dir / "temp_raw.jpg"
     screenshot_payload = {
-        "video": video_identity,
+        "video": _export_identity(video_path_obj, video_identity, data),
         "time": round(to_float(t_val), 3),
         "text": normalize_text(text),
         "fontSize": font_size,
@@ -113,7 +123,7 @@ def create_animated_webp(settings: Settings, data: dict) -> dict:
     cues = clip_subtitle_cues(data, start_f, duration)
 
     webp_payload = {
-        "video": video_identity,
+        "video": _export_identity(video_path_obj, video_identity, data),
         "start": start_f,
         "duration": round(duration, 3),
         "imageSubtitleMode": data.get("imageSubtitleMode", "all"),
@@ -205,7 +215,7 @@ def create_audio_clip(settings: Settings, data: dict) -> dict:
 
     audio_payload = {
         "exportVersion": 2,
-        "video": video_identity,
+        "video": _export_identity(video_path_obj, video_identity, data),
         "start": start_f,
         "end": end_f,
         "trackIndex": track_str,

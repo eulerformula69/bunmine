@@ -27,6 +27,7 @@ export function startPlayer() {
 			}
 		});
 
+    if (document.documentElement.hasAttribute("data-lan")) return;
     checkKnownAnkiWordsStaleOnPlayerOpen({ silent: false })
         .then(() => loadHighlightWordIndexes?.({ force: true }))
         .then(() => {

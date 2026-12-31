@@ -1,3 +1,4 @@
+import { releasePlaybackSource } from "./playback-source.js";
 import { detectSubtitleFormat } from "../subtitles/format-detection.js";
 import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { state } from "../core/state.js";
@@ -35,6 +36,7 @@ export async function handleFiles(files: FileList | File[] | null) {
         state.currentLibraryVideoFileId = null;
         state.currentLibrarySubtitleFileId = null;
         resetEpisodeNavigation();
+        releasePlaybackSource();
         video.src = nextSrc;
         dropzone.classList.add("hidden");
 

@@ -19,9 +19,11 @@ from backend.routes.media_routes import media_bp
 from backend.routes.misc_routes import misc_bp
 from backend.routes.static_routes import static_bp
 from backend.routes.candidate_routes import candidate_bp
+from backend.routes.scene_routes import scene_bp
 from backend.services.startup_service import initialize_backend
 from backend.settings import Settings, load_settings
 from backend.api_response import normalize_payload, register_error_handlers
+from backend.lan_access import check_access
 
 
 def create_app(settings: Settings | None = None, initialize: bool = True) -> Flask:
@@ -33,11 +35,10 @@ def create_app(settings: Settings | None = None, initialize: bool = True) -> Fla
     app = Flask(__name__, static_folder=str(settings.frontend_dir))
     app.config["SETTINGS"] = settings
     register_error_handlers(app)
+    app.before_request(check_access)
 
-    if settings.allowed_origin:
+    if settings.allowed_origin and settings.allowed_origin != "*":
         CORS(app, resources={r"/*": {"origins": [settings.allowed_origin]}})
-    else:
-        CORS(app)
 
     app.register_blueprint(library_series_bp)
     app.register_blueprint(library_episode_bp)
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None, initialize: bool = True) -> Fla
     app.register_blueprint(library_cover_bp)
     app.register_blueprint(library_file_bp)
     app.register_blueprint(candidate_bp)
+    app.register_blueprint(scene_bp)
     app.register_blueprint(vocabulary_report_bp)
     app.register_blueprint(mining_recommendation_bp)
     app.register_blueprint(japanese_bp)

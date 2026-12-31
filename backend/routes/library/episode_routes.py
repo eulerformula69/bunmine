@@ -11,7 +11,6 @@ from backend.repositories.playback_repository import (
     set_episode_completed,
 )
 from backend.library_deletion import delete_missing_library_episode
-from backend.utils_validation import to_float
 from backend.settings import current_settings
 from backend.repositories.episode_repository import set_episode_ignored
 
@@ -53,7 +52,9 @@ def _playback_response(result):
         return jsonify({"error": "Episode not found"}), 404
     if result.get("error"):
         return jsonify({"error": result["error"]}), 404
-    return jsonify(result["playback"])
+    response = jsonify(result["playback"])
+    response.cache_control.no_store = True
+    return response
 
 
 @library_episode_bp.route("/library/episodes/<int:episode_id>", methods=["DELETE"])
@@ -72,23 +73,34 @@ def library_episode_delete(episode_id):
 
 @library_episode_bp.route("/library/episodes/<int:episode_id>/progress", methods=["POST"])
 def library_episode_progress(episode_id):
-    data = request.get_json(silent=True) or {}
-    current_time_seconds = to_float(data.get("currentTimeSeconds"), 0)
-    watched_delta_seconds = to_float(data.get("watchedDeltaSeconds"), 0)
-    raw_duration = data.get("durationSeconds")
-    duration_seconds = None if raw_duration is None else to_float(raw_duration, 0)
-    completed = bool(data.get("completed", False))
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or type(data.get("completed", False)) is not bool:
+        return jsonify(error="Invalid progress"), 400
+    if "progressEpoch" not in data:
+        return jsonify(error="Reload the player to start a progress session"), 409
+    if any(type(data.get(k)) is not int or not 0 < data[k] < 2**53 for k in ("progressEpoch", "sequence")):
+        return jsonify(error="Invalid progress sequence"), 400
+    times = (data.get("currentTimeSeconds"), data.get("sessionWatchedSeconds"))
+    duration = data.get("durationSeconds")
+    values = times if duration is None else (*times, duration)
+    if any(type(v) not in (int, float) or not 0 <= v < 2**53 for v in values):
+        return jsonify(error="Invalid progress time"), 400
 
     result = save_episode_progress(
         db_path=current_settings().library_db_path,
         episode_id=episode_id,
-        current_time_seconds=current_time_seconds,
-        duration_seconds=duration_seconds,
-        watched_delta_seconds=watched_delta_seconds,
-        completed=completed,
+        current_time_seconds=times[0],
+        duration_seconds=duration,
+        watched_delta_seconds=0,
+        completed=data.get("completed", False),
+        progress_epoch=data["progressEpoch"],
+        sequence=data["sequence"],
+        session_watched=times[1],
     )
     if not result.get("found"):
         return jsonify({"error": "Episode not found"}), 404
+    if result.get("stale"):
+        return jsonify(error="Playback continued in another session. Reload the player to resume."), 409
     return jsonify({"ok": True, "progress": result["progress"]})
 
 

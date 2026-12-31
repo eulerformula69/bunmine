@@ -22,9 +22,24 @@ globalThis.fetch = async (url, options) => {
     return new Response(JSON.stringify(action ? {result: [], error:null} : {series:[],videos:[],candidates:[],words:[]}));
 };
 if (page === "player") {
+    window.innerWidth = 844;
+    window.innerHeight = 390;
+    window.matchMedia = query => ({ matches: query.includes("pointer: coarse") });
     await import("../dist/esm/bootstrap.js");
     await new Promise(resolve=>setTimeout(resolve,100));
     assert.ok(calls.some(url=>url.endsWith('/videos')), "Player startup must restore the video list");
+    const sidebar = document.getElementById("toggleSubs");
+    assert.equal(sidebar.getAttribute("aria-expanded"), "false", "Landscape touch playback starts with the whole frame");
+    sidebar.click();
+    assert.equal(sidebar.getAttribute("aria-expanded"), "true");
+    document.getElementById("closeSubtitleSidebarBtn").click();
+    const video = document.getElementById("video");
+    Object.defineProperty(video, "duration", { value: 100, configurable: true });
+    video.currentTime = 3;
+    document.getElementById("seekBack").click();
+    assert.equal(video.currentTime, 0);
+    document.getElementById("seekForward").click();
+    assert.equal(video.currentTime, 5);
     const settings = await import("../dist/esm/player/settings.js");
     const modal = document.getElementById("settingsModal");
     document.getElementById("settingsBtn").click();

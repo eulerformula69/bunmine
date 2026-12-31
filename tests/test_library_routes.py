@@ -145,9 +145,11 @@ def test_episode_exclusion_survives_retries_scans_and_can_be_undone(tmp_path, te
     episode_id = next(item["id"] for item in episodes if item["episodeNumber"] is None)
     url = f"/library/episodes/{episode_id}/ignored"
     assert len(get_missing_subtitle_episode_contexts(db_path, series_id)["episodes"]) == 1
-    client.post(f"/library/episodes/{episode_id}/progress", json={
-        "currentTimeSeconds": 30, "watchedDeltaSeconds": 30, "completed": True,
-    })
+    playback = client.get(f"/library/episodes/{episode_id}/playback").json
+    assert client.post(f"/library/episodes/{episode_id}/progress", json={
+        "currentTimeSeconds": 30, "sessionWatchedSeconds": 30, "completed": True,
+        "progressEpoch": playback["progressEpoch"], "sequence": 1,
+    }).status_code == 200
     for _ in range(2):
         assert client.post(url, json={"ignored": True}).status_code == 200
         scan()

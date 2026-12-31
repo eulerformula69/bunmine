@@ -87,6 +87,33 @@ assert.deepEqual(posted.map(row=>[row.currentTimeSeconds,row.watchedDeltaSeconds
 globalThis.fetch=async()=>new Response(JSON.stringify({ok:false,error:{message:'failed'}}),{status:500});
 await assert.rejects(progress.saveLibraryWatchProgress({force:true,rethrowErrors:true}),/failed/);
 assert.equal(progress.libraryProgressSaveInFlightState.value,false);
+// The hidden flush can overtake a POST whose response was lost on Wi-Fi.
+progress.resetLibraryProgressTracking(17);
+Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+video.dispatchEvent(new Event("playing"));
+video.currentTime = 76;
+globalThis.fetch = async (_url, options) => {
+    payload = JSON.parse(options.body);
+    throw new Error("offline");
+};
+await progress.saveLibraryWatchProgress({ force: true });
+assert.equal(payload.sessionWatchedSeconds, 4);
+progress.setStudyAnchor(76);
+video.currentTime = 71;
+const beacons = [];
+navigator.sendBeacon = (_url, body) => {
+    beacons.push(body.text().then(JSON.parse));
+    return true;
+};
+Object.defineProperty(document, "hidden", { configurable: true, value: true });
+document.dispatchEvent(new Event("visibilitychange"));
+window.dispatchEvent(new Event("pagehide"));
+assert.deepEqual((await Promise.all(beacons)).map(item =>
+    [item.progressEpoch, item.sequence, item.currentTimeSeconds, item.sessionWatchedSeconds]),
+    [[17, 2, 76, 4], [17, 3, 76, 4]]);
+delete navigator.sendBeacon;
+delete document.hidden;
+delete video.readyState;
 state.currentLibraryEpisodeId=null;
 const settings=await import('../dist/esm/player/settings.js');
 const storage=await import('../dist/esm/player/settings-storage.js');

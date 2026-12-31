@@ -127,6 +127,7 @@ export async function loadKnownAnkiWords({ force = false } = {}) {
 }
 
 export async function loadHighlightWordIndexes({ force = false } = {}) {
+    if (document.documentElement.hasAttribute("data-lan")) return;
     // Independent indexes may load concurrently; both must finish before i+N is reliable.
     await Promise.all([loadKnownAnkiWords({ force }), loadKnownBasicWords({ force })]);
 }

@@ -41,7 +41,8 @@ export function initSubtitleSidebarToggle() {
     });
 
     closeButton?.addEventListener("click", () => setOpen(false));
-    setOpen(window.innerWidth > 600 && !sidebar.classList.contains("hidden"));
+    const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 1200px)")?.matches;
+    setOpen(!touch && window.innerWidth > 600 && !sidebar.classList.contains("hidden"));
 }
 
 export function updateSubtitleSidebarLabels() {

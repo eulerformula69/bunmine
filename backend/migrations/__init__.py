@@ -1,3 +1,3 @@
 """Database migrations package."""
 
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 11

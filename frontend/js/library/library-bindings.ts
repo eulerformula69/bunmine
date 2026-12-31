@@ -26,6 +26,8 @@ import { bindVocabularyReportController } from "./vocabulary-report-controller.j
 import { bindMiningRecommendations } from "./mining-recommendations-controller.js";
 import { bindVocabularySimulation } from "./vocabulary-simulation-controller.js";
 
+const lan = document.documentElement.hasAttribute("data-lan");
+
 scanLibraryBtn.addEventListener("click", async () => {
     scanLibraryBtn.disabled = true;
     scanLibraryBtn.textContent = lt("scanning");
@@ -63,7 +65,7 @@ if (titleSelect) {
     titleSelect.addEventListener("change", async () => {
         setTitleLanguage(titleSelect.value);
         renderCatalog();
-        if (titleSelect.value === "original") return;
+        if (lan || titleSelect.value === "original") return;
         try {
             const { response, data } = await refreshLibraryTitles();
             if (data.updated) await loadLibrarySeries();
@@ -205,10 +207,12 @@ initializeSettings({ onLanguageChanged: language => {
 } }, { waitForLoad: false });
 document.getElementById("refreshAnkiHighlighterBtn")?.addEventListener("click", () => { void refreshHighlightSettings(); });
 
-bindVocabularyReportController();
-bindVocabularyPreparation();
-bindVocabularySync();
-bindMiningRecommendations();
-bindVocabularySimulation();
+if (!lan) {
+    bindVocabularyReportController();
+    bindVocabularyPreparation();
+    bindVocabularySync();
+    bindMiningRecommendations();
+    bindVocabularySimulation();
+}
 
 loadLibrarySeries().catch((error) => { logger.error(error); librarySummary.textContent = error.message; });

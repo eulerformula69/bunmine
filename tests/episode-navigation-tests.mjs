@@ -45,6 +45,17 @@ assert.equal(elements.episodeNavigation.hidden, true);
 assert.equal(elements.nextEpisodeLink.hidden, true);
 await context.updateEpisodeNavigation({});
 assert.equal(elements.episodeNavigation.hidden, true);
+document.documentElement.setAttribute("data-lan", "");
+const lanCalls = [];
+request = async url => {
+    lanCalls.push(new URL(url).pathname);
+    return { data: { episodes: [{ id: 4 }, next] } };
+};
+await context.updateEpisodeNavigation(playback);
+const { loadHighlightWordIndexes } = await import("../dist/esm/highlighter/word-index-sync.js");
+await loadHighlightWordIndexes({ force: true });
+assert.deepEqual(lanCalls, ["/library/series/8"]);
+assert.equal(elements.nextEpisodeLink.hidden, false);
 console.log("Episode navigation tests passed");
 
 dom.window.close();

@@ -146,7 +146,8 @@ export function createFragmentRange(panel: HTMLElement, video: HTMLVideoElement,
         bar.style.setProperty("--end", percent(b));
         selectionMask.setAttribute("x", String(svgX(a)));
         selectionMask.setAttribute("width", String(svgX(b) - svgX(a)));
-        bar.classList.toggle("tight", (b-a)*bar.clientWidth/(view[1]-view[0]) < 32);
+        const handleWidth = Math.max(32, handles[0].offsetWidth);
+        bar.classList.toggle("tight", (b-a)*bar.clientWidth/(view[1]-view[0]) < handleWidth);
         handles.forEach((handle,i) => {
             handle.toggleAttribute("data-armed", armed === i);
             const [min,max] = limits(i);

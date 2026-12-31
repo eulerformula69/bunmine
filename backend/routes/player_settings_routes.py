@@ -1,5 +1,5 @@
 import json
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from backend.settings import current_settings
 from backend.services.anki_highlight_store import serialized_store_update, write_json_atomic
 
@@ -25,4 +25,7 @@ def player_settings():
             return jsonify(error="Invalid player settings"), 400
         settings.update(patch)
         write_json_atomic(path, settings)
+    if g.get("lan"):
+        visible = {"language", "subtitlesVisible", "globalSubDelay", "subtitleAnnotationsVisible"}
+        settings = {key: value for key, value in settings.items() if key in visible}
     return jsonify(settings=settings)

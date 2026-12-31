@@ -18,7 +18,7 @@ class RecognitionBusy(Exception):
     pass
 
 
-def audio_tracks(path):
+def audio_tracks(path, explicit=None):
     probe = subprocess.run(
         [
             "ffprobe",
@@ -41,7 +41,7 @@ def audio_tracks(path):
     for position, stream in enumerate(streams):
         tags = stream.get("tags", {})
         language = tags.get("language", "und").lower()
-        if language in ("ja", "jpn", "und", ""):
+        if language in ("ja", "jpn", "und", "") or explicit == str(stream["index"]):
             tracks.append(
                 {
                     "index": str(stream["index"]),
@@ -242,7 +242,7 @@ def resolve_fragment(data, settings, limit=15):
     path, source, error = resolve_video_path_from_payload(data, settings)
     if error:
         raise ValueError(error[0]["error"])
-    tracks, count = audio_tracks(path)
+    tracks, count = audio_tracks(path, data.get("trackIndex"))
     selected = select_track(tracks, count, data)
     stat = path.stat()
     version = f"{stat.st_size}:{stat.st_mtime_ns}"

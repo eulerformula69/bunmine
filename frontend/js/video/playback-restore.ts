@@ -1,3 +1,4 @@
+import { monitorPlayback } from "./playback-source.js";
 import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { logger } from "../core/logger.js";
 import { apiJson,buildApiUrl,getApiErrorMessage } from "../core/api.js";
@@ -163,7 +164,7 @@ export async function loadLibraryEpisodePlayback(
     state.currentLibrarySubtitleFileId = null;
     void updateEpisodeNavigation(playback);
 
-	resetLibraryProgressTracking();
+    resetLibraryProgressTracking(playback.progressEpoch);
 
     // Р’ library-СЂРµР¶РёРјРµ РїРѕРєР° РЅРµ РёСЃРїРѕР»СЊР·СѓРµРј СЃС‚Р°СЂРѕРµ РёРјСЏ С„Р°Р№Р»Р° РёР· UploadedVideos.
     // РЎР»РµРґСѓСЋС‰РёРј С€Р°РіРѕРј Р°РґР°РїС‚РёСЂСѓРµРј screenshot/audio endpoints РїРѕРґ episodeId.
@@ -173,6 +174,7 @@ export async function loadLibraryEpisodePlayback(
     const rawUrlTime = new URLSearchParams(window.location.search).get("t");
     const urlTime = rawUrlTime !== null && rawUrlTime !== "" ? Number(rawUrlTime) : NaN;
     const startTime = Number.isFinite(urlTime) && urlTime >= 0 ? urlTime : Number(playback.currentTimeSeconds || 0);
+    monitorPlayback(video, videoUrl, startTime);
     const restorePlaybackTime = () => {
         if (startTime >= 0 && startTime < video.duration) {
             video.currentTime = startTime;
@@ -220,12 +222,6 @@ export async function loadLibraryEpisodePlayback(
     } else {
         video.addEventListener("loadedmetadata", logLoadedEpisode, { once: true });
     }
-
-    video.addEventListener("error", () => {
-        logger.error("Library video load failed:", video.error);
-        showToast("Could not load library video", "error", 6000);
-        dropzone.classList.remove("hidden");
-    }, { once: true });
 
     requestAnimationFrame(() => {
         prefetchRuntimeStatusesForAllSubtitles({ silent: true });

@@ -1,3 +1,4 @@
+import { playbackVersion, selectedAudioTrack } from "../video/playback-source.js";
 import { t } from "../core/translate.js";
 import { apiJson, getApiErrorMessage } from "../core/api.js";
 import { ApiPayload } from "../types/api.js";
@@ -22,6 +23,7 @@ export interface FragmentResult extends ApiPayload {
 let serial = 0;
 export async function fetchFragment(start: number, end: number, recognize: boolean, signal: AbortSignal,
     trackIndex?: string, video?: HTMLVideoElement) {
+    trackIndex ??= selectedAudioTrack();
     const tracks = (video as { audioTracks?: ArrayLike<{ enabled: boolean }> } | undefined)?.audioTracks;
     const enabledTracks = Array.from(tracks || []).map((track, i) => track.enabled ? i : -1).filter(i => i >= 0);
     const playingTrack = enabledTracks.length === 1 ? enabledTracks[0] : undefined;
@@ -30,7 +32,8 @@ export async function fetchFragment(start: number, end: number, recognize: boole
     const requestId = ++serial;
     const { response, data } = await apiJson<FragmentResult>("/asr-fragment", {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...source, start, end, recognize, requestId, trackIndex, playingTrack, trackCount: tracks?.length || undefined })
+        body: JSON.stringify({ ...source, sourceVersion: playbackVersion(), start, end, recognize,
+            requestId, trackIndex, playingTrack, trackCount: tracks?.length || undefined })
     });
     if (response.status === 409) throw new Error(t("fragOccupied"));
     if (!response.ok || data.error) throw new Error(getApiErrorMessage(data));

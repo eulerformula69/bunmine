@@ -1,4 +1,5 @@
 import { likelyPrewarmed } from "./fragment-prewarm.js";
+import { requestId } from "../core/request-id.js";
 import { attachFragmentCard } from "./fragment-card.js";
 import { t } from "../core/translate.js";
 import { fetchFragment, FragmentResult, listeningAudio } from "./fragment-api.js";
@@ -36,6 +37,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     const tracks = document.getElementById("fragmentTrack") as HTMLSelectElement;
     const info = document.getElementById("fragmentSource")!;
     let trackIndex: string | undefined;
+    let sceneVersion: string | undefined;
     let typed = false;
     let generated = "";
     let corrected = false;
@@ -79,6 +81,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
 
     const details = panel.querySelector("details")!;
     const dismiss = button("closeFragment");
+    const scene = document.getElementById("saveScene");
     let initiator: HTMLElement | null = null;
     let warmedUntil = 0;
     function announce(state: string, message: string) {
@@ -113,7 +116,8 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         tracks.hidden = !data.chooseTrack && choices.length < 2;
         if (data.chooseTrack) tracks.append(new Option(t("fragChoose"), ""));
         for (const track of choices) {
-            const language = t(track.language === "und" ? "fragUnknown" : "fragLanguage");
+            const language = ["ja", "jpn"].includes(track.language) ? t("fragLanguage")
+                : track.language === "und" ? t("fragUnknown") : track.language;
             const label = [t("fragTrack", { track: track.index }), language, track.title].filter(Boolean).join(" · ");
             tracks.append(new Option(label, track.index));
             if (tracks.hidden && track.index === data.trackIndex) info.textContent = label;
@@ -173,6 +177,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         try {
             const data = await fetchFragment(audioStart, audioEnd, recognize, job.signal, trackIndex, video);
             if (job.signal.aborted || session !== saved || saved.src !== video.src) return;
+            if (sceneVersion && sceneVersion !== data.sourceVersion) throw new Error(t("fragStale"));
             if (restore && !matches(restore, data)) {
                 if (restore.origin === "asr") memory.discardMachine();
                 throw new Error(t("fragStale"));
@@ -314,7 +319,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             saving = true;
             updateSave();
             const key = JSON.stringify(snapshot);
-            if (capture?.key !== key) capture = { key, id: crypto.randomUUID() };
+            if (capture?.key !== key) capture = { key, id: requestId() };
             await candidateApi.capture({ ...snapshot, captureId: capture.id });
             if (current === result && text === draft.textContent?.trim()) {
                 announce("saved", t("candidateSaved"));
@@ -364,6 +369,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         firstEdit = true;
         corrected = false;
         trackIndex = undefined;
+        sceneVersion = undefined;
         tracks.hidden = true;
         info.textContent = "";
         typed = false;
@@ -377,6 +383,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         draft.setAttribute("aria-label", t("fragDraftLabel"));
         tracks.setAttribute("aria-label", t("fragAudio"));
         panel.hidden = false;
+        if (scene) dismiss.before(scene);
         showRecovery();
         panel.focus({ preventScroll: true });
         manualDisabled = manual.disabled;
@@ -390,6 +397,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         timeline.bind();
         session = undefined;
         panel.hidden = true;
+        if (scene) button("ask").after(scene);
         showRecovery();
         manual.disabled = manualDisabled;
         loop.set(null);
@@ -504,5 +512,22 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     video.addEventListener("global-seek", () => close(false));
     video.addEventListener("emptied", () => close(false));
     video.addEventListener("loadstart", () => close(false));
-    return { replay, active: () => !!session };
+    function reviewScene(scene: Pick<SavedFragment, "sourceVersion" | "startMs" | "endMs" | "text"> & {trackIndex: string | null}) {
+        close();
+        open();
+        if (!session) return;
+        sceneVersion = scene.sourceVersion;
+        trackIndex = scene.trackIndex ?? undefined;
+        timeline.reset(scene.startMs / 1000, scene.endMs / 1000, scene.endMs / 1000);
+        draft.textContent = scene.text;
+        typed = !!scene.text;
+        video.currentTime = scene.startMs / 1000;
+        void request(false, false);
+    }
+    function sceneClip() {
+        if (!session) return;
+        return { ...bounds(), trackIndex, sourceVersion: verified?.sourceVersion ?? sceneVersion,
+            text: draft.textContent?.trim() || "" };
+    }
+    return { replay, active: () => !!session, reviewScene, sceneClip };
 }

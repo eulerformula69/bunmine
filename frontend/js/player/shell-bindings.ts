@@ -46,17 +46,27 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     };
     videoContainer.addEventListener("click", (event) => {
         const target = event.target;
-        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line")) return;
+        if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, dialog")) return;
         if (video.paused) void playMedia(video); else video.pause();
     });
 
     bindSettingsModal();
 
     bindProgressSlider(video, progress);
+    const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 1200px)");
+    let touchTimer: ReturnType<typeof setTimeout> | undefined;
     const setControlsVisible = (visible: boolean) => {
-        visible ||= video.paused || controls.matches(":has(:focus-visible)") || document.activeElement === progress || !!video.dataset.scrubbing || !!document.querySelector("#fragment:not([hidden])");
+        const keyboard = controls.matches(":has(:focus-visible)") || document.activeElement === progress;
+        visible ||= video.paused || (keyboard && !touch?.matches) || !!video.dataset.scrubbing || !!document.querySelector("#fragment:not([hidden])");
+        videoContainer.classList.toggle("controls-hidden", !visible);
         controls.style.opacity = visible ? "1" : "0";
         controls.style.pointerEvents = visible ? "auto" : "none";
+    };
+    const scheduleTouchHide = () => {
+        clearTimeout(touchTimer);
+        if (touch?.matches && !video.paused) {
+            touchTimer = setTimeout(() => setControlsVisible(false), 2400);
+        }
     };
     const updateControlsHeight = () => {
         if (controls.offsetHeight) {
@@ -80,6 +90,7 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
         cursorTimer = setTimeout(() => videoContainer.classList.add("cursor-idle"), 2000);
     };
     videoContainer.addEventListener("mousemove", (event) => {
+        if (touch?.matches) return;
         const target = event.target;
         pointerOverVideo = !(target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line"));
         scheduleCursorHide();
@@ -98,19 +109,22 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     videoContainer.addEventListener("mousedown", showCursor);
     video.addEventListener("play", () => {
         scheduleCursorHide();
+        scheduleTouchHide();
         if (pointerOverVideo) setControlsVisible(false);
     });
     video.addEventListener("pause", () => { showCursor(); setControlsVisible(true); });
-    videoContainer.addEventListener("touchstart", () => setControlsVisible(true));
+    videoContainer.addEventListener("touchstart", () => {
+        clearTimeout(touchTimer);
+        setControlsVisible(true);
+    }, { passive: true });
+    videoContainer.addEventListener("touchend", scheduleTouchHide);
+    videoContainer.addEventListener("touchcancel", scheduleTouchHide);
     video.addEventListener("ended", showCursor);
 
     controls.addEventListener("focusin", () => {
         setControlsVisible(true);
     });
 
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden && !video.paused) void playMedia(video);
-    });
     options.videoPickerCancelButton?.addEventListener("click", () => {
         options.videoPickerModal?.classList.add("hidden");
         dropzone.classList.remove("hidden");

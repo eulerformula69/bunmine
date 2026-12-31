@@ -1,3 +1,4 @@
+import { playbackVersion, selectedAudioTrack } from "../video/playback-source.js";
 import { escapeHtml } from "../core/formatters.js";
 import { createMediaQueue } from "./media-queue.js";
 import { logger } from "../core/logger.js";
@@ -119,7 +120,8 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
             imageSubtitleCues: (context.items || []).map((cue) => ({
                 start: cue.start + globalDelay, end: cue.end + globalDelay, text: cue.text
             })),
-            trackIndex: "default"
+            sourceVersion: playbackVersion(),
+            trackIndex: selectedAudioTrack() ?? "default"
         };
     }
 
@@ -165,7 +167,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
             fetch(buildApiUrl(pictureEndpoint), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(picturePayload)
+                body: JSON.stringify({ ...picturePayload, sourceVersion: snapshot.sourceVersion })
             }),
             fetch(buildApiUrl("/audio-to-anki"), {
                 method: "POST",
@@ -174,6 +176,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
                     ...snapshot.videoPayload,
                     start: snapshot.audioStart,
                     end: snapshot.audioEnd,
+                    sourceVersion: snapshot.sourceVersion,
                     trackIndex: snapshot.trackIndex,
                     volume: snapshot.volumeLevel
                 })

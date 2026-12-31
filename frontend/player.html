@@ -3,7 +3,7 @@
 <head>
 <link rel="icon" href="icons/favicon.ico" sizes="any">
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Bunmine</title>
 <link rel="stylesheet" href="styles/player.css" />
 <link rel="stylesheet" href="styles/episode-navigation.css" />
@@ -12,7 +12,10 @@
   <link rel="stylesheet" href="styles/design-system.css" />
   <link rel="stylesheet" href="styles/player-refresh.css" />
   <link rel="stylesheet" href="styles/fragment-range.css" />
+  <link rel="stylesheet" href="styles/scenes.css" />
   <link rel="stylesheet" href="styles/settings.css" />
+  <link rel="stylesheet" href="styles/player-touch.css" />
+  <link rel="stylesheet" href="styles/playback-source.css" />
 </head>
 <body>
 <div id="main">
@@ -54,7 +57,7 @@
 
   <div id="videoContainer">
     <div class="player-stage">
-    <video id="video" preload="auto"></video>
+    <video id="video" preload="auto" playsinline></video>
     <canvas id="vobSub" hidden></canvas>
 
   <nav id="episodeNavigation" class="episode-navigation" hidden>
@@ -124,7 +127,9 @@
   
   <div class="controls-row controls-main-row">
     <div class="control-cluster playback-controls">
+      <button id="seekBack" type="button">−5</button>
       <button id="playPause" type="button">▶</button>
+      <button id="seekForward" type="button">+5</button>
       <input type="range" id="volume" class="slider" min="0" max="1" step="0.01" value="1">
       <span id="time">0:00 / 0:00</span>
       <span class="seek-hint-slot"><output id="seekHint" hidden></output></span>
@@ -132,6 +137,9 @@
 
 	<div class="control-cluster player-action-controls">
       <button id="ask" data-i18n="keyAsk">Что сказали?</button>
+      <button id="saveScene" type="button" data-i18n="saveScene">Отложить сцену</button>
+      <button id="openScenes" type="button" data-i18n="openScenes">Сцены</button>
+      <button id="openSource" type="button" hidden>Источник</button>
       <button id="restoreFragment" hidden data-i18n="fragRestore">Вернуть фрагмент</button>
       <button id="restoreDraft" hidden data-i18n="fragRecover">Вернуть правки</button>
       <button id="updateLastCardBtn" type="button" data-i18n="updateLastCard">Update last card</button>

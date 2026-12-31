@@ -1,0 +1,27 @@
+#playbackSource {
+    color: #f4f6fb;
+    background: #171d29;
+    border: 1px solid #495269;
+    border-radius: 16px;
+    padding: 18px;
+    width: min(360px, 85vw);
+    max-height: 85dvh;
+    box-sizing: border-box;
+    line-height: 1.4;
+    font: 16px/1.45 system-ui, sans-serif;
+}
+#playbackSource::backdrop { background: rgb(0 0 0 / 60%); }
+#playbackSource :is(button, select) {
+    background: #27324a;
+    color: inherit;
+    border-radius: 9px;
+    border: 1px solid #4f5970;
+    font: inherit;
+    padding: 8px;
+    width: 100%;
+    margin-top: 6px;
+    min-height: 44px;
+    cursor: pointer;
+}
+#playbackSource :disabled { opacity: .6; }
+#playbackSource #prepareCopy { background: #34589e; }

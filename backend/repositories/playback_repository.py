@@ -48,7 +48,7 @@ def subtitle_tracks(conn, episode_id: int):
 
 
 def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
-    with get_db(db_path) as conn:
+    with get_db(db_path, immediate=True) as conn:
         row = conn.execute(
             f"""
             SELECT e.id AS episode_id, e.title AS episode_title, e.duration_seconds,
@@ -72,10 +72,18 @@ def _get_episode_playback(db_path: Path, match: str, params: tuple) -> dict:
         subtitle_file_id = row["subtitle_file_id"]
         text, bitmap = subtitle_tracks(conn, row["episode_id"])
         text_id = text["id"] if text else None
+        # A read alone must not disable writes by the active player.
+        epoch = conn.execute(
+            """INSERT INTO progress_sessions (episode_id, issued) VALUES (?, 1)
+               ON CONFLICT(episode_id) DO UPDATE SET issued = issued + 1
+               RETURNING issued""",
+            (row["episode_id"],),
+        ).fetchone()[0]
         return {
             "found": True,
             "playback": {
                 "episodeId": row["episode_id"],
+                "progressEpoch": epoch,
                 "seriesId": row["series_id"],
                 "playerUrl": episode_player_url(row["series_id"], row),
                 "seriesTitle": row["series_title"],
@@ -99,13 +107,32 @@ def save_episode_progress(
     duration_seconds: float | None,
     watched_delta_seconds: float,
     completed: bool,
+    progress_epoch: int = 0,
+    sequence: int = 0,
+    session_watched: float = 0,
 ) -> dict:
     current_time_seconds = max(0.0, float(current_time_seconds or 0))
     watched_delta_seconds = max(0.0, float(watched_delta_seconds or 0))
     duration_seconds = None if duration_seconds is None else max(0.0, float(duration_seconds or 0))
-    with get_db(db_path) as conn:
+    with get_db(db_path, immediate=True) as conn:
         if not conn.execute("SELECT id FROM episodes WHERE id = ?", (episode_id,)).fetchone():
             return {"found": False, "progress": None}
+        session = conn.execute("SELECT * FROM progress_sessions WHERE episode_id = ?", (episode_id,)).fetchone()
+        if progress_epoch > (session["issued"] if session else 0) or (session and progress_epoch < session["active"]):
+            return {"found": True, "stale": True}
+        if progress_epoch:
+            same = progress_epoch == session["active"]
+            if same and sequence <= session["sequence"]:
+                return {"found": True, "progress": _progress(conn, episode_id)}
+            # Cumulative within an epoch, even when a beacon overtakes a POST
+            # or a timed-out request committed despite the missing response.
+            watched_delta_seconds = session_watched - (session["watched"] if same else 0)
+            if watched_delta_seconds < 0:
+                return {"found": True, "stale": True}
+            conn.execute(
+                "UPDATE progress_sessions SET active=?, sequence=?, watched=? WHERE episode_id=?",
+                (progress_epoch, sequence, session_watched, episode_id),
+            )
         conn.execute(
             """
             INSERT INTO watch_progress(
@@ -121,12 +148,15 @@ def save_episode_progress(
             """,
             (episode_id, current_time_seconds, duration_seconds, watched_delta_seconds, int(completed)),
         )
-        row = conn.execute(
-            "SELECT episode_id, current_time_seconds, duration_seconds, watched_seconds, completed, last_watched_at "
-            "FROM watch_progress WHERE episode_id = ?",
-            (episode_id,),
-        ).fetchone()
-        return {"found": True, "progress": dict(row)}
+        return {"found": True, "progress": _progress(conn, episode_id)}
+
+
+def _progress(conn, episode_id):
+    return dict(conn.execute(
+        "SELECT episode_id, current_time_seconds, duration_seconds, watched_seconds, completed, last_watched_at "
+        "FROM watch_progress WHERE episode_id = ?",
+        (episode_id,),
+    ).fetchone())
 
 
 def set_episode_completed(db_path: Path, episode_id: int, completed: bool) -> dict:
@@ -144,9 +174,4 @@ def set_episode_completed(db_path: Path, episode_id: int, completed: bool) -> di
             """,
             (episode_id, episode["duration_seconds"], int(completed)),
         )
-        row = conn.execute(
-            "SELECT episode_id, current_time_seconds, duration_seconds, watched_seconds, completed, last_watched_at "
-            "FROM watch_progress WHERE episode_id = ?",
-            (episode_id,),
-        ).fetchone()
-        return {"found": True, "progress": dict(row)}
+        return {"found": True, "progress": _progress(conn, episode_id)}
