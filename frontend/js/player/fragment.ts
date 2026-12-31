@@ -1,18 +1,19 @@
 import { t } from "../core/translate.js";
-import { fetchFragment, FragmentResult } from "./fragment-api.js";
+import { fetchFragment, FragmentResult, listeningAudio } from "./fragment-api.js";
 import { AnkiMediaController } from "./anki-actions.js";
 import { candidateApi } from "./candidate-api.js";
 import { getCurrentVideoPayload } from "../video/media-payload.js";
 import { createCandidateLoop } from "./candidate-loop.js";
 import { setStudyAnchor, saveLibraryWatchProgress } from "../video/progress.js";
 import { playMedia } from "../video/media-playback.js";
-import { formatTime } from "../core/formatters.js";
+import { fragmentMemory, matches, sameClip, SavedFragment } from "./fragment-memory.js";
+import { createFragmentRange } from "./fragment-range.js";
 
 export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof createCandidateLoop>,
     options: { controller: AnkiMediaController; leaveReview(): void; refresh(): Promise<void> }) {
     const panel = document.getElementById("fragment")!;
-    const [left, right] = Array.from(panel.querySelectorAll("input"));
-    const [a, b] = Array.from(panel.querySelectorAll("output"));
+    const timeline = createFragmentRange(panel, video, changed);
+    const bounds = timeline.bounds;
     const button = (id: string) => document.getElementById(id) as HTMLButtonElement;
     const draft = document.getElementById("draft")!;
     const status = panel.querySelector("small")!;
@@ -31,6 +32,43 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     let trackIndex: string | undefined;
     let typed = false;
     let generated = "";
+    let corrected = false;
+    let firstEdit = true;
+    let verified: FragmentResult | undefined;
+    const memory = fragmentMemory();
+    const useRecognition = button("useRecognition");
+    const undo = button("undoDraft");
+    const remove = button("deleteDraft");
+
+    function showRecovery() {
+        const last = memory.last();
+        const edit = memory.draft();
+        button("restoreFragment").hidden = !!session || !last || !!(edit && sameClip(last,edit));
+        button("restoreDraft").hidden = !!session || !edit;
+        remove.hidden = !session || !edit;
+        undo.hidden = !session || !memory.previous();
+    }
+    function rememberEdit() {
+        if (!typed || !verified || !session || source !== JSON.stringify(getCurrentVideoPayload())) return;
+        const {audioStart:start, audioEnd:end} = bounds();
+        memory.remember({...verified,start,end}, draft.textContent || "", corrected ? "edited" : "manual", firstEdit);
+        firstEdit = false;
+        showRecovery();
+    }
+    function applyMachine(data: FragmentResult) {
+        generated = data.text;
+        draft.textContent = generated;
+        typed = corrected = false;
+        firstEdit = true;
+        useRecognition.hidden = true;
+        info.title = t("fragDraft", { model: data.model, track: data.trackIndex });
+        announce("ready", t("fragReady"));
+        updateSave();
+    }
+    useRecognition.onclick = () => {
+        if (result?.text) applyMachine(result);
+    };
+    let restoring = false;
     let requestMode: "asr" | "audio" | "manual" = "asr";
 
     const details = panel.querySelector("details")!;
@@ -73,26 +111,38 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     }
     tracks.onchange = () => {
         if (!tracks.value) return;
+        timeline.bind();
+        if (trackIndex && trackIndex !== tracks.value) {
+            verified = undefined;
+            typed = corrected = false;
+            firstEdit = true;
+            draft.textContent = "";
+        }
         trackIndex = tracks.value;
         changed();
         void request(requestMode === "asr", requestMode === "audio");
     };
 
     function cancel() {
+        useRecognition.hidden = true;
+        listening?.abort();
         pending?.abort();
         pending = undefined;
         result = undefined;
         save.hidden = save.disabled = true;
     }
 
-    async function request(recognize: boolean, play = !recognize) {
+    async function request(recognize: boolean, play = !recognize, restore?: SavedFragment) {
         if (!session) return;
         const saved = session;
         const { audioStart, audioEnd } = bounds();
         pending?.abort();
         const job = pending = new AbortController();
+        restoring = !!restore;
         requestMode = recognize ? "asr" : play ? "audio" : "manual";
+        useRecognition.hidden = true;
         if (recognize) {
+            listening?.abort();
             info.title = "";
             result = undefined;
             if (!typed) draft.textContent = "";
@@ -103,26 +153,47 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         try {
             const data = await fetchFragment(audioStart, audioEnd, recognize, job.signal, trackIndex, video);
             if (job.signal.aborted || session !== saved || saved.src !== video.src) return;
+            if (restore && !matches(restore, data)) {
+                if (restore.origin === "asr") memory.discardMachine();
+                throw new Error(t("fragStale"));
+            }
+            if (verified && verified.sourceVersion !== data.sourceVersion) throw new Error(t("fragStale"));
             showTracks(data);
             if (data.chooseTrack) {
                 announce("choose", t("fragChoose"));
                 return;
             }
             if (recognize && data.model) warmedUntil = Date.now() + 300_000;
-            result = data;
+            if (restore) {
+                data.model = restore.model;
+                if (restore.origin === "asr") data.text = restore.text;
+                else {
+                    draft.textContent = restore.text;
+                    typed = true;
+                    corrected = restore.origin === "edited";
+                    firstEdit = false;
+                }
+            }
+            if (corrected && verified && !data.model) data.model = verified.model;
+            verified = result = data;
+            timeline.bind(data);
             trackIndex = data.trackIndex;
-            if (recognize && data.text) {
-                generated = data.text;
-                draft.textContent = generated;
-                typed = false;
-                info.title = t("fragDraft", { model: data.model, track: data.trackIndex });
-                announce("ready", t("fragReady"));
+            if ((recognize || restore?.origin === "asr") && data.text) {
+                memory.remember(data,data.text,"asr",false);
+                if (typed) {
+                    useRecognition.hidden = false;
+                    announce("manual", t("fragProtected"));
+                } else applyMachine(data);
             } else {
-                if (typed) announce("manual", t("fragManual"));
+                if (typed) {
+                    if (!restore) rememberEdit();
+                    announce("manual", t("fragManual"));
+                }
                 else if (recognize) announce("empty", t("fragSilent"));
                 else announce("audio", t("fragTrack", { track: data.trackIndex }));
-                if (play) playClip(data);
+                if (play) await playClip(data);
             }
+            showRecovery();
         } catch (error) {
             if (!job.signal.aborted) announce("error", (error as Error).message);
         } finally {
@@ -133,10 +204,22 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         }
     }
 
-    function playClip(data: FragmentResult) {
-        loop.set({ ...bounds(), audio: data.audio }, true);
-        void playMedia(video);
+    let listening: AbortController | undefined;
+    async function playClip(data: FragmentResult) {
+        listening?.abort();
+        const job = listening = new AbortController();
+        try {
+            const audio = await listeningAudio(data, job.signal);
+            if (job.signal.aborted || data !== result || !session || video.src !== session.src) return;
+            loop.set({ ...bounds(), audio }, true);
+            void playMedia(video);
+        } catch (error) {
+            if (!job.signal.aborted) announce("error", (error as Error).message);
+        }
     }
+    video.addEventListener("fragment-audio-error", () => {
+        if (session) announce("error", t("fragAudioFailed"));
+    });
 
     save.onmousedown = e => e.preventDefault();
     save.onclick = async () => {
@@ -152,9 +235,9 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         saving = save.disabled = true;
         try {
             const snapshot = options.controller.buildSnapshot({ validateAnki: false, fragment: {
-                ...bounds(), trackIndex: current.trackIndex, text, word,
-                origin: generated ? (text === generated ? "asr" : "edited") : "manual",
-                model: generated ? current.model : undefined
+                ...bounds(), trackIndex: current.trackIndex, sourceVersion: current.sourceVersion, text, word,
+                origin: corrected ? "edited" : generated ? "asr" : "manual",
+                model: generated || corrected ? current.model : undefined
             } });
             const key = JSON.stringify(snapshot);
             if (capture?.key !== key) capture = { key, id: crypto.randomUUID() };
@@ -174,9 +257,6 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         }
     };
 
-    function bounds() {
-        return { audioStart: Number(left.value), audioEnd: Number(right.value) };
-    }
     function changed() {
         video.pause();
         loop.set(null);
@@ -184,33 +264,18 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         if (!typed) draft.textContent = "";
         info.title = "";
         generated = "";
-        a.value = formatTime(left.value);
-        b.value = formatTime(right.value);
-        const duration = Number((+right.value - +left.value).toFixed(2));
-        document.getElementById("fragmentTitle")!.textContent = t("fragTitle", { length: duration });
-        for (const input of [left, right]) {
-            const percent = 100 * (+input.value - +input.min) / (+input.max - +input.min);
-            input.style.setProperty("--played", percent + "%");
-            input.setAttribute("aria-valuetext", formatTime(input.value));
-        }
+        rememberEdit();
         announce("changed", t(typed ? "fragVerify" : "fragChanged"));
         button("saveFragment").disabled = true;
     }
-    left.oninput = () => {
-        left.value = String(Math.max(Number(right.value) - 15, Math.min(+left.value, +right.value - 0.25)));
-        changed();
-    };
-    right.oninput = () => {
-        right.value = String(Math.min(+left.value + 15, Math.max(+right.value, +left.value + 0.25)));
-        changed();
-    };
     function open() {
         if (session || !Number.isFinite(video.duration) || video.duration < 0.25) return;
+        replaceAllowed = false;
         initiator = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const range = loop.getRange();
+        options.leaveReview();
         session = { time: video.currentTime, playing: !video.paused, src: video.src };
         source = JSON.stringify(getCurrentVideoPayload());
-        options.leaveReview();
         setStudyAnchor(session.time);
         void saveLibraryWatchProgress({ force: true });
         video.pause();
@@ -219,12 +284,10 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         }
         const end = Math.min(video.duration, Math.max(0.25, range?.end ?? session.time));
         const start = Math.max(0, end - 15, Math.min(end - 0.25, range?.start ?? end - 8));
-        for (const input of [left, right]) {
-            input.min = String(Math.max(0, Math.floor(start - 6)));
-            input.max = String(Math.min(video.duration, Math.ceil(end + 6)));
-        }
-        left.value = String(start);
-        right.value = String(end);
+        timeline.reset(start, end, session.time);
+        verified = undefined;
+        firstEdit = true;
+        corrected = false;
         trackIndex = undefined;
         tracks.hidden = true;
         info.textContent = "";
@@ -238,6 +301,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         draft.setAttribute("aria-label", t("fragDraftLabel"));
         tracks.setAttribute("aria-label", t("fragAudio"));
         panel.hidden = false;
+        showRecovery();
         panel.focus({ preventScroll: true });
         manualDisabled = manual.disabled;
         manual.disabled = true;
@@ -247,8 +311,10 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         const saved = session;
         if (!saved) return;
         cancel();
+        timeline.bind();
         session = undefined;
         panel.hidden = true;
+        showRecovery();
         manual.disabled = manualDisabled;
         loop.set(null);
         setStudyAnchor();
@@ -263,6 +329,45 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             }
         }
     }
+    function recover(slot?: SavedFragment) {
+        if (!slot) return;
+        open();
+        if (!session) return;
+        cancel();
+        loop.set(null);
+        video.pause();
+        verified = undefined;
+        typed = corrected = false;
+        draft.textContent = generated = "";
+        timeline.reset(slot.startMs/1000,slot.endMs/1000,session.time);
+        trackIndex = slot.trackIndex;
+        void request(false,false,slot);
+    }
+    button("restoreDraft").onclick = () => recover(memory.draft());
+    button("restoreFragment").onclick = () => recover(memory.last());
+    undo.onclick = () => {
+        memory.undo();
+        showRecovery();
+        recover(memory.draft());
+    };
+    remove.onclick = () => {
+        const active = memory.draft();
+        memory.clear();
+        if (active && typed && verified && matches(active, {...verified,start:bounds().audioStart,end:bounds().audioEnd})) {
+            typed = corrected = false;
+            draft.textContent = generated = "";
+            announce("manual", t("fragDeleted"));
+            updateSave();
+        }
+        showRecovery();
+    };
+    video.addEventListener("loadedmetadata", showRecovery);
+    video.addEventListener("emptied", () => {
+        memory.discardMachine();
+        showRecovery();
+    });
+    showRecovery();
+
     function replay() {
         open();
         if (!session) return;
@@ -284,9 +389,18 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         void request(true);
     };
     document.addEventListener("selectionchange", updateSave);
+    let replaceAllowed = false;
+    draft.onbeforeinput = event => {
+        if (memory.otherDraft() && !replaceAllowed) {
+            replaceAllowed = window.confirm(t("fragReplace"));
+            if (!replaceAllowed) event.preventDefault();
+        }
+    };
     draft.oninput = () => {
         typed = !!draft.textContent?.trim();
-        if (pending && requestMode === "asr") {
+        if (generated) corrected = typed && draft.textContent !== generated;
+        rememberEdit();
+        if (pending && (requestMode === "asr" || restoring)) {
             pending.abort();
             pending = undefined;
         }

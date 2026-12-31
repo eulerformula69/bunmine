@@ -40,7 +40,7 @@ export interface AnkiMediaControllerOptions {
 interface SnapshotOptions {
     subtitleIndex?: number | null;
     validateAnki?: boolean;
-    fragment?: { audioStart: number; audioEnd: number; trackIndex: string; model?: string; origin?: AnkiMediaSnapshot["transcriptOrigin"]; text: string; word: string };
+    fragment?: { audioStart: number; audioEnd: number; trackIndex: string; sourceVersion?: string; model?: string; origin?: AnkiMediaSnapshot["transcriptOrigin"]; text: string; word: string };
 }
 
 export interface AnkiMediaController {
@@ -87,7 +87,7 @@ export function createAnkiMediaController(options: AnkiMediaControllerOptions): 
         if (fragment) {
             const { audioStart, audioEnd, trackIndex, model, text, word } = fragment;
             return {
-                ...base, kind: "asr-fragment", transcriptOrigin: fragment.origin, model, trackIndex, audioStart, audioEnd,
+                ...base, kind: "asr-fragment", sourceVersion: fragment.sourceVersion, transcriptOrigin: fragment.origin, model, trackIndex, audioStart, audioEnd,
                 selectedWord: word, combinedText: text, targetTime: (audioStart + audioEnd) / 2,
                 imageSubtitleText: text, imageSubtitleCues: [{ start: audioStart, end: audioEnd, text }]
             };

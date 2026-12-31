@@ -123,6 +123,8 @@ After significant changes, verify the core workflows in a running browser sessio
 - [Mining recommendations](docs/mining-recommendations.md)
 - [Performance measurements](docs/performance-profile.md)
 - [Subtitle pipeline](docs/subtitle-pipeline.md)
+- [On-demand Japanese transcription: setup and workflow](docs/asr-on-demand.md)
+- [ASR model evaluation and design](docs/asr-evaluation.md)
 - [Backend architecture](docs/backend-architecture.md)
 - [Deferred mining workflow](docs/mining-candidates.md)
 - [Lexical analysis](docs/lexical-analysis-guidelines.md)

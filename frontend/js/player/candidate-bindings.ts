@@ -29,7 +29,7 @@ import { ankiAcquireRunningState,runExclusiveAnkiAcquire } from "./anki-acquire-
 import { getCurrentVideoPayload } from "../video/media-payload.js";
 
 import { playMedia } from "../video/media-playback.js";
-import { fetchFragment } from "./fragment-api.js";
+import { fetchFragment, listeningAudio } from "./fragment-api.js";
 import { setStudyAnchor } from "../video/progress.js";
 
 import { playCandidateSource } from "./candidate-playback.js";
@@ -138,6 +138,12 @@ function stopReview(restore = true) {
     }
     setStudyAnchor();
 }
+video.addEventListener("fragment-audio-error", () => {
+    if (reviewAudio) {
+        stopReview();
+        reportError(new Error(t("fragAudioFailed")));
+    }
+});
 video.addEventListener("emptied", () => {
     if (reviewAudio) stopReview(false);
 });
@@ -163,10 +169,11 @@ export const candidatePanel = createCandidatePanel({
             setStudyAnchor(origin.time);
             video.pause();
             candidateLoop.set(null);
-            void fetchFragment(snapshot.audioStart, snapshot.audioEnd, false, job.signal, snapshot.trackIndex).then(data => {
+            void fetchFragment(snapshot.audioStart, snapshot.audioEnd, false, job.signal, snapshot.trackIndex).then(async data => {
                 if (job.signal.aborted) return;
                 if (snapshot.trackIndex !== data.trackIndex) throw new Error("Аудиодорожка изменилась");
-                candidateLoop.set({ ...snapshot, audio: data.audio }, true);
+                const audio = await listeningAudio(data, job.signal);
+                if (!job.signal.aborted) candidateLoop.set({ ...snapshot, audio }, true);
             }).catch(error => {
                 if (!job.signal.aborted) {
                     stopReview();

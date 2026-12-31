@@ -36,8 +36,8 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #progress:focus-visible { outline: 2px solid var(--bm-accent); }
 #seekHint { position: absolute; bottom: 100%; background: #171721; padding: 5px 10px; border-radius: 6px; }
 @media (pointer: coarse) { #progress { height: 44px; } }
-:is(#progress, #fragment input)::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
-:is(#progress, #fragment input)::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-focus); }
+#progress::-webkit-slider-runnable-track { height: 5px; background: linear-gradient(to right, var(--bm-accent) var(--played), var(--bm-border-strong) var(--played)); }
+#progress::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-focus); }
 .slider::-webkit-slider-thumb { background: var(--bm-accent); border-color: var(--bm-accent); }
 #sidebar {
   width: 350px;
@@ -113,8 +113,6 @@ body { font-family: var(--bm-font); background: var(--bm-bg); color: var(--bm-te
 #fragment[data-state="busy"] small, #fragment[data-state="saved"] small { color: var(--bm-accent-text); }
 #controls #closeFragment { width: 34px; background: transparent; border: 0; font-size: 20px; box-shadow: none; }
 #fragmentTrack { max-width: 100%; }
-#fragment label { display: grid; grid-template-columns: 5em 1fr 7em; align-items: center; font-size: 13px; }
-#fragment input { width: 100%; min-width: 0; height: 34px; accent-color: var(--bm-accent); }
 #fragment output { text-align: right; font-variant-numeric: tabular-nums; }
 #fragment summary { cursor: pointer; font-size: 13px; color: var(--bm-accent); padding: 8px 0; }
 #fragment .controls-row { flex-wrap: wrap; gap: 6px; margin-top: 4px; }

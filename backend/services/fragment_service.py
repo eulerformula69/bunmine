@@ -1,11 +1,8 @@
-import base64
-import io
 import json
 import math
 import os
 import subprocess
 import threading
-import wave
 from pathlib import Path
 
 from backend.services.video_service import resolve_video_path_from_payload
@@ -104,13 +101,42 @@ def extract(path, start, end, index):
     ).stdout
 
 
-def load_engine():
+def model_config():
     root = Path(__file__).resolve().parents[2] / "data" / "asr"
     kotoba = Path(os.getenv("BUNMINE_KOTOBA_MODEL", root / "kotoba"))
     if not os.getenv("BUNMINE_REAZON_MODEL") and (kotoba / "model.bin").is_file():
+        return "kotoba-v2-ja-fp16-beam1-vad", kotoba
+    return "reazon-k2-v2-ja-int8-greedy", Path(os.getenv("BUNMINE_REAZON_MODEL", root / "model"))
+
+
+def model_version():
+    engine, folder = model_config()
+    files = (
+        ("model.bin", "config.json", "tokenizer.json")
+        if engine.startswith("kotoba")
+        else (
+            "tokens.txt",
+            "encoder-epoch-99-avg-1.int8.onnx",
+            "decoder-epoch-99-avg-1.int8.onnx",
+            "joiner-epoch-99-avg-1.int8.onnx",
+        )
+    )
+    stamps = []
+    for name in files:
+        try:
+            stat = (folder / name).stat()
+            stamps.append(f"{stat.st_size}:{stat.st_mtime_ns}")
+        except OSError:
+            stamps.append("-")
+    return engine + ":" + ":".join(stamps)
+
+
+def load_engine():
+    engine, folder = model_config()
+    if engine.startswith("kotoba"):
         from faster_whisper import WhisperModel
 
-        model = WhisperModel(str(kotoba), device="cuda", compute_type="float16", local_files_only=True)
+        model = WhisperModel(str(folder), device="cuda", compute_type="float16", local_files_only=True)
 
         def whisper(samples):
             segments, _ = model.transcribe(
@@ -122,7 +148,6 @@ def load_engine():
 
     import sherpa_onnx
 
-    folder = Path(os.getenv("BUNMINE_REAZON_MODEL", root / "model"))
     if not (folder / "tokens.txt").is_file():
         raise ValueError("Установите локальную модель ReazonSpeech или Kotoba")
     files = {part: str(folder / f"{part}-epoch-99-avg-1.int8.onnx") for part in ("encoder", "decoder", "joiner")}
@@ -156,50 +181,60 @@ def recognize(pcm):
     if not _lock.acquire(timeout=0.1):
         raise RecognitionBusy
     try:
-        if _engine is None:
-            _engine = load_engine()
+        version = model_version()
+        if _engine is None or _engine[0] != version:
+            _engine = None
+            _engine = (version, *load_engine())
         if _idle:
             _idle.cancel()
         _idle = threading.Timer(300, release)
         _idle.daemon = True
         _idle.start()
-        name, decode = _engine
+        _, name, decode = _engine
         return name, decode(samples).strip()
     finally:
         _lock.release()
 
 
-def fragment(data, settings):
+def resolve_fragment(data, settings, limit=15):
     if not isinstance(data, dict):
         raise ValueError("Invalid request")
     start, end = data.get("start"), data.get("end")
     if not all(type(v) in (float, int) and math.isfinite(v) for v in (start, end)):
         raise ValueError("Invalid time")
-    if start < 0 or not 0.2 <= end - start <= 15.000001:
+    if start < 0 or not 0.2 <= end - start <= limit + 0.000001:
         raise ValueError("Выберите от 0,2 до 15 секунд")
     path, source, error = resolve_video_path_from_payload(data, settings)
     if error:
         raise ValueError(error[0]["error"])
     tracks, count = audio_tracks(path)
     selected = select_track(tracks, count, data)
-    if selected is None:
-        return {"requestId": data.get("requestId"), "tracks": tracks, "chooseTrack": True}
-    index = selected["index"]
-    pcm = extract(path, start, end, index)
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as wav:
-        wav.setparams((1, 2, 16000, 0, "NONE", ""))
-        wav.writeframes(pcm)
-    model, text = recognize(pcm) if data.get("recognize") is True else ("", "")
-    return {
+    stat = path.stat()
+    version = f"{stat.st_size}:{stat.st_mtime_ns}"
+    if data.get("sourceVersion", version) != version:
+        raise ValueError("Видео изменилось. Откройте фрагмент заново")
+    metadata = {
         "requestId": data.get("requestId"),
         "start": start,
         "end": end,
         "source": source["source"],
-        "trackIndex": index,
+        "sourceVersion": version,
         "tracks": tracks,
         "multipleStreams": count > 1,
-        "model": model,
-        "text": text,
-        "audio": base64.b64encode(buffer.getvalue()).decode("ascii"),
     }
+    if selected is None:
+        metadata["chooseTrack"] = True
+    else:
+        metadata["trackIndex"] = selected["index"]
+    return path, metadata
+
+
+def fragment(data, settings):
+    path, result = resolve_fragment(data, settings)
+    if result.get("chooseTrack"):
+        return result
+    model, text = "", ""
+    if data.get("recognize") is True:
+        pcm = extract(path, result["start"], result["end"], result["trackIndex"])
+        model, text = recognize(pcm)
+    return {**result, "model": model, "text": text, "modelVersion": model_version(), "language": "ja"}

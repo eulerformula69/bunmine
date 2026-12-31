@@ -263,7 +263,7 @@ export function installLibraryProgressListeners() {
     });
 
     video.addEventListener("pause", () => {
-        if (video.dataset.scrubbing || video.readyState === 0) return;
+        if (video.dataset.scrubbing || video.readyState === 0 || anchor !== undefined) return;
         reachedEnd = video.ended && playing && !video.seeking && anchor === undefined;
         sample();
         playing = false;

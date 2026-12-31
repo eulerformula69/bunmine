@@ -67,6 +67,8 @@ def capture_candidate(settings, snapshot):
 
         validate_context(snapshot["context"], snapshot)
     identity, episode_id = source_details(settings, snapshot)
+    if fragment and snapshot.get("sourceVersion", identity) != identity:
+        raise ValueError("Видео изменилось. Откройте фрагмент заново")
     return repository.create_candidate(settings.library_db_path, snapshot, identity, episode_id)
 
 

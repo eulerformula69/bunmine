@@ -10,16 +10,19 @@ export function createCandidateLoop(media: HTMLVideoElement) {
 
     function clearClip() {
         if (!clip) return;
+        clip.onerror = null;
         clip.pause();
+        URL.revokeObjectURL(clip.src);
         clip = undefined;
         media.muted = muted;
     }
     function syncClip() {
         if (!clip || !range) return;
-        clip.volume = muted ? 0 : media.volume;
+        clip.muted = muted;
+        clip.volume = media.volume;
         clip.playbackRate = media.playbackRate;
         const offset = Math.max(0, media.currentTime - range.start);
-        if (Math.abs(clip.currentTime - offset) > 0.1) clip.currentTime = offset;
+        if (Math.abs(clip.currentTime - offset) > 0.05) clip.currentTime = offset;
         if (!media.paused && !media.seeking && clip.paused) void playMedia(clip);
     }
     media.addEventListener("pause", () => clip?.pause());
@@ -80,12 +83,19 @@ export function createCandidateLoop(media: HTMLVideoElement) {
     return {
         play,
         getRange: () => range,
-        set(snapshot: Pick<AnkiMediaSnapshot, "audioStart" | "audioEnd"> & { audio?: string } | null, restart = false): void {
+        set(snapshot: Pick<AnkiMediaSnapshot, "audioStart" | "audioEnd"> & { audio?: Blob } | null, restart = false): void {
             clearClip();
             if (snapshot?.audio) {
                 muted = media.muted;
+                clip = new Audio(URL.createObjectURL(snapshot.audio));
                 media.muted = true;
-                clip = new Audio("data:audio/wav;base64," + snapshot.audio);
+                clip.onerror = () => {
+                    if (!clip?.error) return;
+                    media.pause();
+                    clearClip();
+                    range = null;
+                    media.dispatchEvent(new Event("fragment-audio-error"));
+                };
             }
             if (!snapshot || restart) playbackVersion++;
             range = snapshot ? { start: snapshot.audioStart, end: snapshot.audioEnd } : null;

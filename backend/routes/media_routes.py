@@ -257,3 +257,28 @@ def asr_fragment():
     except Exception as err:
         return exception_response(err, 503, "ASR_UNAVAILABLE",
                                   public_message="Проверьте FFmpeg, FFprobe и локальную модель ASR")
+
+
+@media_bp.post("/fragment-audio")
+def fragment_audio():
+    from backend.services.fragment_audio import decode_window
+
+    try:
+        wav, _ = decode_window(request.get_json(silent=True), _settings())
+        return current_app.response_class(bytes(wav), mimetype="audio/wav", headers={"Cache-Control": "no-store"})
+    except ValueError as err:
+        return error_response(str(err), 400, "INVALID_FRAGMENT")
+    except Exception as err:
+        return exception_response(err, 503, "AUDIO_UNAVAILABLE")
+
+
+@media_bp.post("/fragment-waveform")
+def fragment_waveform():
+    from backend.services.fragment_audio import waveform
+
+    try:
+        return ok_response({"peaks": waveform(request.get_json(silent=True), _settings())})
+    except ValueError as err:
+        return error_response(str(err), 400, "INVALID_FRAGMENT")
+    except Exception as err:
+        return exception_response(err, 503, "WAVEFORM_UNAVAILABLE")

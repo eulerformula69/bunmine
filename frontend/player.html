@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles/toast.css" />
   <link rel="stylesheet" href="styles/design-system.css" />
   <link rel="stylesheet" href="styles/player-refresh.css" />
+  <link rel="stylesheet" href="styles/fragment-range.css" />
   <link rel="stylesheet" href="styles/settings.css" />
 </head>
 <body>
@@ -76,12 +77,29 @@
     </header>
     <small role="status" aria-live="polite"></small>
     <div id="draft" lang="ja" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div>
+    <div class="draft-actions">
+      <button id="useRecognition" hidden data-i18n="fragUse">Взять распознанный текст</button>
+      <button id="undoDraft" hidden data-i18n="fragUndo">Вернуть прежние правки</button>
+      <button id="deleteDraft" hidden data-i18n="fragDelete">Удалить черновик</button>
+    </div>
     <select id="fragmentTrack" hidden></select>
     <span id="fragmentSource"></span>
     <details>
       <summary data-i18n="fragBounds">Границы</summary>
-      <label><span data-i18n="fragStart">Начало</span><input type="range" class="slider" step="0.05"><output></output></label>
-      <label><span data-i18n="fragEnd">Конец</span><input type="range" class="slider" step="0.05"><output></output></label>
+      <div class="clip-times">
+        <output></output>
+        <button id="clipZoom" type="button" aria-pressed="false">2×</button>
+        <output></output>
+      </div>
+      <div id="clipRange">
+        <svg viewBox="0 0 640 66" preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg>
+        <i class="clip-anchor"></i>
+        <div class="clip-selection"></div>
+        <span tabindex="0" role="slider"></span>
+        <span tabindex="0" role="slider"></span>
+        <i class="clip-playhead" hidden></i>
+      </div>
+      <div id="clipHint"></div>
     </details>
     <div class="controls-row">
       <button id="listen" data-i18n="fragReplay">Повторить</button>
@@ -105,6 +123,8 @@
 
 	<div class="control-cluster player-action-controls">
       <button id="ask" data-i18n="keyAsk">Что сказали?</button>
+      <button id="restoreFragment" hidden data-i18n="fragRestore">Вернуть фрагмент</button>
+      <button id="restoreDraft" hidden data-i18n="fragRecover">Вернуть правки</button>
       <button id="updateLastCardBtn" type="button" data-i18n="updateLastCard">Update last card</button>
 	<button id="subtitleVisibilityControl" type="button" aria-pressed="true">
 	  <span data-i18n="subtitleDisplay">Subtitles</span>
