@@ -44,7 +44,8 @@ export function monitorPlayback(video: HTMLVideoElement, direct: string, startTi
     dialog.append(description, status, tracks, copy, retry, close);
     (video.parentElement || document.body).append(dialog);
     open.hidden = false;
-    open.textContent = t("sourceTitle");
+    open.title = t("sourceTitle");
+    open.setAttribute("aria-label", open.title);
     retry.textContent = t("sourceDirect");
     copy.textContent = t("sourceCopy");
     close.textContent = t("sourceClose");

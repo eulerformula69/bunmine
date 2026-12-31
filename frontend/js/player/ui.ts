@@ -48,6 +48,17 @@ export async function toggleFullscreenMode(): Promise<void> {
     try {
         if (!document.fullscreenElement) {
             await document.documentElement.requestFullscreen();
+            if (window.matchMedia?.("(pointer: coarse) and (orientation: portrait)")?.matches) {
+                // Some mobile browsers only permit orientation locking after entering fullscreen.
+                const orientation = window.screen.orientation as ScreenOrientation & {
+                    lock?(mode: "landscape"): Promise<void>;
+                };
+                try {
+                    await orientation?.lock?.("landscape");
+                } catch {
+                    // Keep native fullscreen available when the browser requires a physical turn.
+                }
+            }
         } else {
             await document.exitFullscreen();
         }

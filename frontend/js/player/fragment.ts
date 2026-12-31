@@ -359,7 +359,8 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         setStudyAnchor(session.time);
         void saveLibraryWatchProgress({ force: true });
         video.pause();
-        if ((window.innerWidth < 760 || window.innerHeight < 500) && button("toggleSubs")?.getAttribute("aria-expanded") === "true") {
+        if (!window.matchMedia?.("(pointer: coarse)")?.matches &&
+            (window.innerWidth < 760 || window.innerHeight < 500) && button("toggleSubs")?.getAttribute("aria-expanded") === "true") {
             button("toggleSubs").click();
         }
         const end = Math.min(video.duration, Math.max(0.25, range?.end ?? session.time));

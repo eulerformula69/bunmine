@@ -160,4 +160,33 @@ for (const [language, play, pause] of [['en', 'Play', 'Pause'], ['ru', 'Восп
 }
 state.currentLang = originalLanguage;
 delete video.paused;
+
+const portrait = new window.EventTarget();
+portrait.matches = true;
+window.matchMedia = query => query.includes("pointer") ? {matches:true} : portrait;
+const { initSubtitleSidebarToggle } = await import('../dist/esm/subtitles/sidebar-shell.js');
+const { sidebar, toggleBtn } = elements;
+state.subtitles = [];
+initSubtitleSidebarToggle();
+assert.equal(sidebar.inert, true);
+state.subtitles = [{start:1, end:3, text:"猫"}];
+document.dispatchEvent(new Event("subtitle-track-changed"));
+assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+function orient(vertical) {
+    portrait.matches = vertical;
+    portrait.dispatchEvent(new Event("change"));
+}
+orient(false);
+assert.equal(sidebar.inert, true);
+orient(true);
+assert.equal(sidebar.inert, false);
+toggleBtn.click();
+orient(false);
+orient(true);
+assert.equal(sidebar.inert, true, "Remember an explicit portrait dismissal");
+const requests = [];
+document.documentElement.requestFullscreen = async () => requests.push("fullscreen");
+Object.defineProperty(window.screen, "orientation", {value: {lock: async mode => requests.push(mode)}});
+await ui.toggleFullscreenMode();
+assert.deepEqual(requests, ["fullscreen", "landscape"]);
 dom.window.close();

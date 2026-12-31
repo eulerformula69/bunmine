@@ -1,7 +1,8 @@
 /* The same controls wrap on narrower desktop windows when a scene or draft is available. */
 .player-action-controls { flex-wrap: wrap; }
+#openSource svg { display: none; }
 #controls :is(#seekBack, #seekForward) { display: none; }
-html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFragment, #settingsBtn) {
+html[data-lan] :is(.candidate-tabs, #selectionActions, #updateLastCardBtn, #mineFragment, #saveFragment, #settingsBtn) {
   display: none !important;
 }
 
@@ -48,7 +49,23 @@ html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFr
   #controls :is(#seekBack, #seekForward) { display: inline-flex; }
   #controls button { min-width: 44px; padding-inline: 9px; font-size: 13px; }
   #controls #saveScene { color: var(--bm-accent-text); border-color: var(--bm-accent); }
-  #volume { height: 44px; margin: 0; width: 70px; }
+  #volume { display: none; }
+  #openSource svg { display: block; }
+  #openSource span { display: none; }
+  #subtitleVisibilityControl span { position: absolute; clip-path: inset(50%); }
+  #subtitleVisibilityControl::before { content: "CC"; font-weight: 700; }
+  #controls :is(#subtitleVisibilityControl[aria-pressed=true], #toggleSubs.active) {
+    background: var(--bm-accent-soft);
+    color: var(--bm-accent-text);
+    border-color: var(--bm-accent);
+  }
+  body:has(#fragment:not([hidden])) #sidebar, #sidebar.hidden { display: none; }
+  #subtitleList { overscroll-behavior: contain; }
+  #subtitleSearchPanel { grid-template-columns: 1fr 44px 44px 1fr 44px; gap: 4px; padding: 5px; }
+  #subtitleSearchPanel :is(input, button) { height: 44px; margin: 0; }
+  #subtitleSearchPanel input { font-size: 16px; }
+  .subtitle { padding: 9px 14px; }
+  .subtitle .time-container { margin-bottom: 3px; }
   #time { font-size: 13px; }
   .seek-hint-slot:has([hidden]), .playback-controls:has(#seekHint:not([hidden])) #time { display: none; }
   #restoreFragment, #restoreDraft { order: 2; }
@@ -84,13 +101,31 @@ html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFr
   #videoContainer:has(#fragment:not([hidden])) .episode-navigation { display: none; }
 
   @media (orientation: portrait) {
+    body { flex-direction: column; }
+    body:has(#sidebar:not(.hidden)):has(#fragment[hidden]) #main {
+      flex: 0 1 auto;
+      height: auto;
+      min-height: 0;
+      max-height: 80%;
+    }
+    #sidebar {
+      position: static;
+      flex: 1 1 0;
+      min-height: 0;
+      width: 100% !important;
+      max-width: none;
+      transition: none;
+      border-left: none;
+      border-top: 1px solid var(--bm-border);
+    }
+    .subtitle-sidebar-header { display: none; }
     #videoContainer { flex-direction: column; }
     .player-stage {
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 9;
       flex-shrink: 0;
-      max-height: 44%;
+      max-height: 44dvh;
       overflow: visible;
     }
     #videoContainer:not(:has(#fragment:not([hidden]))) .player-stage:has(.episode-navigation:not([hidden])) {
@@ -110,11 +145,36 @@ html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFr
       opacity: 1 !important;
       pointer-events: auto !important;
     }
-    #time, .seek-hint-slot { flex: 1; text-align: center; justify-content: center; }
-    #volume, #subtitleVisibilityControl, #toggleSubs, #settingsBtn, #openSource { order: 1; }
-    #fullscreenBtn { order: -1; }
-    #controls > .controls-row:first-of-type, #seekBack, #playPause, #seekForward, #time, .seek-hint-slot { order: -2; }
-    #ask, #saveScene, #openScenes { flex: 1 0 auto; }
+    #controls:has(#fragment[hidden]) {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-areas:
+        "seek seek seek seek time time"
+        "back play next captions list full"
+        "ask ask save save scenes source";
+      gap: 4px;
+      padding: 0 6px 6px;
+    }
+    #controls > .controls-row:first-of-type { grid-area: seek; }
+    #time, .seek-hint-slot { grid-area: time; justify-self: center; font-size: 12px; }
+    #seekBack { grid-area: back; }
+    #playPause { grid-area: play; }
+    #seekForward { grid-area: next; }
+    #subtitleVisibilityControl { grid-area: captions; }
+    #toggleSubs { grid-area: list; }
+    #fullscreenBtn { grid-area: full; }
+    #ask { grid-area: ask; }
+    #saveScene { grid-area: save; }
+    #openScenes { grid-area: scenes; }
+    #openSource { grid-area: source; }
+    #controls .control-cluster button {
+      width: 100% !important;
+      max-width: none !important;
+      padding-inline: 2px;
+      white-space: normal;
+      font-size: clamp(11px, 3.2vw, 14px);
+    }
+    #controls :is(#restoreFragment, #restoreDraft) { grid-column: span 3; }
   }
 
   @media (orientation: landscape) {
@@ -127,8 +187,14 @@ html[data-lan] :is(#selectionActions, #updateLastCardBtn, #mineFragment, #saveFr
       width: 52%;
     }
     #controls:has(#fragment:not([hidden])) { width: 48%; }
-    #controls > .controls-row:first-of-type { flex: 1 0 45%; }
-    #volume { margin-left: 18px; }
-    #time, .seek-hint-slot, #controls > .controls-row:first-of-type { order: -1; }
+    #controls > .controls-row:first-of-type { order: -3; flex: 1 0 40%; }
+    #controls .player-action-controls {
+      display: flex;
+      width: 100%;
+      justify-content: center;
+      gap: 6px;
+    }
+    #time, .seek-hint-slot { order: -2; }
+    #seekBack, #playPause, #seekForward { order: -1; }
   }
 }

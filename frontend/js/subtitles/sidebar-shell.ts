@@ -35,14 +35,29 @@ export function initSubtitleSidebarToggle() {
         updateSubtitleSidebarLabels();
     };
 
+    const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 1200px)");
+    const portrait = window.matchMedia?.("(orientation: portrait)");
+    let showTranscript = true;
+    function syncLayout() {
+        if (touch?.matches) {
+            setOpen(!!portrait?.matches && showTranscript && state.subtitles.length > 0);
+        }
+    }
+    function choose(open: boolean) {
+        if (touch?.matches && portrait?.matches) showTranscript = open;
+        setOpen(open);
+    }
     toggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        setOpen(sidebar.classList.contains("hidden"));
+        choose(sidebar.classList.contains("hidden"));
     });
 
-    closeButton?.addEventListener("click", () => setOpen(false));
-    const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 1200px)")?.matches;
-    setOpen(!touch && window.innerWidth > 600 && !sidebar.classList.contains("hidden"));
+    closeButton?.addEventListener("click", () => choose(false));
+    portrait?.addEventListener?.("change", syncLayout);
+    touch?.addEventListener?.("change", syncLayout);
+    document.addEventListener("subtitle-track-changed", syncLayout);
+    if (touch?.matches) syncLayout();
+    else setOpen(window.innerWidth > 600 && !sidebar.classList.contains("hidden"));
 }
 
 export function updateSubtitleSidebarLabels() {
