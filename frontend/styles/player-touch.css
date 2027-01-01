@@ -198,3 +198,24 @@ html[data-lan] :is(.candidate-tabs, #selectionActions, #updateLastCardBtn, #mine
     #seekBack, #playPause, #seekForward { order: -1; }
   }
 }
+
+#extraActions:not([popover]) { display: contents; }
+#extraActions:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(224px, 100vw - 16px);
+  max-height: 55dvh;
+  display: grid;
+  padding: 5px;
+  background: #191422;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px #0006;
+}
+#controls #extraActions[popover] button {
+  justify-content: flex-start;
+  text-align: left;
+  border-color: transparent;
+}

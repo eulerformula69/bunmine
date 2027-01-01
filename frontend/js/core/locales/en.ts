@@ -249,6 +249,7 @@ export default {
         "fragTrack": "Track {track}",
         "fragSelect": "Select a word in the draft",
         "fragCancel": "Transcription cancelled",
+        "moreActions": "More",
         "keyAsk": "What did they say?",
         "saveScene": "Save scene",
         "sceneTitle": "Saved scenes",

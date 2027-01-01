@@ -246,6 +246,7 @@ export default {
         "fragTrack": "トラック {track}",
         "fragSelect": "下書きの単語を選んでください",
         "fragCancel": "文字起こしを中止しました",
+        "moreActions": "その他",
         "keyAsk": "何て言った？",
         "saveScene": "シーンを保存",
         "sceneTitle": "保存したシーン",

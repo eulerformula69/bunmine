@@ -16,6 +16,31 @@ export interface PlayerShellBindingsOptions {
     handleFiles: (files: FileList | null) => unknown;
 }
 
+function bindExtraActions(touch?: MediaQueryList) {
+    const trigger = document.getElementById("moreActions");
+    const panel = document.getElementById("extraActions");
+    if (!trigger || !panel || !("showPopover" in panel)) return () => false;
+
+    const sync = () => {
+        trigger.hidden = !!touch?.matches;
+        panel.popover = trigger.hidden ? null : "auto";
+    };
+    sync();
+    touch?.addEventListener?.("change", sync);
+    panel.addEventListener("beforetoggle", event => {
+        if ((event as ToggleEvent).newState !== "open") return;
+        const rect = trigger.getBoundingClientRect();
+        panel.style.bottom = window.innerHeight - rect.top + 6 + "px";
+        panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 232)) + "px";
+    });
+    const close = () => {
+        if (panel.popover && panel.matches(":popover-open")) panel.hidePopover();
+    };
+    panel.addEventListener("click", close, true);
+    window.addEventListener("resize", close);
+    return () => panel.matches(":popover-open");
+}
+
 export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     const { video, volume, dropzone, videoContainer, multiInput, playPause,
         progress, controls } = options;
@@ -54,9 +79,11 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
 
     bindProgressSlider(video, progress);
     const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 1200px)");
+    const actionsOpen = bindExtraActions(touch);
     let touchTimer: ReturnType<typeof setTimeout> | undefined;
     const setControlsVisible = (visible: boolean) => {
         const keyboard = controls.matches(":has(:focus-visible)") || document.activeElement === progress;
+        visible ||= actionsOpen();
         visible ||= video.paused || (keyboard && !touch?.matches) || !!video.dataset.scrubbing || !!document.querySelector("#fragment:not([hidden])");
         videoContainer.classList.toggle("controls-hidden", !visible);
         controls.style.opacity = visible ? "1" : "0";

@@ -246,6 +246,7 @@ export default {
         "fragTrack": "Дорожка {track}",
         "fragSelect": "Выделите слово в тексте реплики",
         "fragCancel": "Распознавание отменено",
+        "moreActions": "Ещё",
         "keyAsk": "Что сказали?",
         "saveScene": "Отложить сцену",
         "sceneTitle": "Отложенные сцены",
