@@ -41,8 +41,7 @@ globalThis.fetch = async (url, init={}) => {
         assert.equal(b.version,6);
         if (b.action === "findNotes") {
             if (lookupFails) return json({error:"Anki offline"});
-            if (b.params.query === "") return json({result:[29,...notes]}); // 29 is an old note without a recent card.
-            if (b.params.query === "added:1") return json({result:[...notes]});
+            if (b.params.query === 'deck:"Fixture"') return json({result:[...notes]});
             assert.match(b.params.query,/^deck:"Fixture" nid:\d+$/);
             return json({result:inDeck ? [Number(b.params.query.split("nid:")[1])] : []});
         }
@@ -82,80 +81,75 @@ const open = async () => {
     assert.equal(el("mineFragment").hidden,false);
     assert.equal(el("saveFragment").hidden,false);
 };
-const arm = async () => {
-    el("mineFragment").click();
-    await until(()=>status().includes("Yomitan"));
-    assert.equal(el("mineFragment").textContent,"Cancel");
-};
+const update = () => el("mineFragment").click();
+const saved = () => until(()=>el("fragment").dataset.state === "saved");
+const failed = () => until(()=>el("fragment").dataset.state === "error");
 await open();
-await arm();
-// Looking up a dictionary entry may collapse the selection. The armed scene must not change.
 window.getSelection().removeAllRanges();
 document.dispatchEvent(new Event("selectionchange"));
 assert.equal(el("mineFragment").hidden,false);
-assert.equal(el("mineFragment").textContent,"Cancel");
-const selectAgain=()=>{const r=document.createRange(); r.setStart(el("draft").firstChild,0);r.setEnd(el("draft").firstChild,1);
-    window.getSelection().removeAllRanges();window.getSelection().addRange(r);document.dispatchEvent(new Event("selectionchange"));};
-notes.push(29,31); // An old note gets a new sibling card alongside the new Yomitan note.
-await until(()=>el("fragment").dataset.state === "saved");
+assert.equal(el("saveFragment").hidden,true);
+assert.equal(el("mineFragment").textContent,t("updateLastCard"));
+notes.push(31,29);
+update();
+await saved();
 assert.deepEqual(writes, [{id:31, fields:{Picture:'<img src="clip.jpg">',SentenceAudio:'[sound:clip.mp3]',Sentence:'<b>猫</b>だね（小声） &lt;3 &amp; 4'}}]);
 const picture=media.find(x=>x.url.endsWith("/screenshot")).b;
 assert.equal(picture.time,23);
 assert.equal(picture.text,edited);
 const audio=media.find(x=>x.url.endsWith("/audio-to-anki")).b;
 assert.deepEqual([audio.start,audio.end,audio.trackIndex,audio.filename],[19,27,"2","synthetic.mp4"]);
-selectAgain();
-// Same editor/word cannot export twice by double clicking.
-el("mineFragment").click();
-assert.equal(writes.length,1);
 assert.ok(editor.active());
+notes.push(32);
+update();
+await saved();
+assert.deepEqual(writes.map(note=>note.id),[31,32]);
 
-await open(); await arm(); notes.push(32,33);
-await until(()=>el("fragment").dataset.state === "error");
-assert.equal(status(),t("candidateMultiple"));
-await arm(); inDeck=false; notes.push(34);
-await until(()=>el("fragment").dataset.state === "error");
+notes = [];
+update();
+await failed();
+assert.equal(status(),t("manualCardDeckEmpty"));
+notes.push(33);
+inDeck=false;
+update();
+await failed();
 assert.match(status(),/Fixture/);
-assert.equal(writes.length,1);
 inDeck=true;
-await arm(); el("resume").click(); notes.push(35);
-await pause(780);
-assert.equal(writes.length,1);
-await open(); await arm(); notes.push(36); version="changed";
-await until(()=>el("fragment").dataset.state === "error");
-assert.equal(status(),t("fragStale"));
-assert.equal(writes.length,1);
+update();
+el("resume").click();
+await pause(50);
+assert.equal(writes.length,2);
 
-version="V1"; await open(); await arm(); failAudio=true; notes.push(37);
-await until(()=>el("fragment").dataset.state === "error");
+await open();
+version="changed";
+update();
+await failed();
+assert.equal(status(),t("fragStale"));
+assert.equal(writes.length,2);
+
+version="V1";
+await open();
+failAudio=true;
+notes.push(37);
+update();
+await failed();
 assert.equal(el("mineFragment").textContent,t("fragCardRetry"));
 failAudio=false;
-const queriesBefore=requests.filter(r=>r.b.params?.query==="added:1").length;
-el("mineFragment").click(); // Retry the same note, not another dictionary card.
-await until(()=>el("fragment").dataset.state === "saved");
-assert.equal(writes.at(-1).id,37);
-assert.equal(requests.filter(r=>r.b.params?.query==="added:1").length,queriesBefore);
-await open(); lookupFails=true; el("mineFragment").click();
-await until(()=>el("fragment").dataset.state === "error");
+notes.push(38);
+update();
+await saved();
+assert.deepEqual(writes.map(note=>note.id),[31,32,37]);
+await open();
+lookupFails=true;
+update();
+await failed();
 assert.equal(el("draft").textContent,edited);
 assert.equal(el("saveFragment").disabled,false);
 lookupFails=false;
-await arm(); word="犬"; notes.push(38);
-await until(()=>el("fragment").dataset.state === "error");
-assert.equal(status(),t("candidateMismatch"));
-assert.equal(writes.length,2);
-word="猫";
-await arm(); const now=Date.now;
-try {
-    Date.now=()=>now()+61_000;
-    await until(()=>el("fragment").dataset.state === "error");
-    assert.equal(status(),t("fragCardTimeout"));
-    assert.equal(writes.length,2);
-} finally { Date.now=now; }
-await arm(); el("mineFragment").click();
-assert.equal(el("fragment").dataset.state,"ready");
-await pause(780);
-assert.equal(writes.length,2);
+update();
+update();
+await pause(50);
+assert.equal(writes.length,3);
 assert.ok(requests.every(r=>!r.url.includes("/mining-candidates")));
 assert.deepEqual(rejectedUrls,[]);
 dom.window.close();

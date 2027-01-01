@@ -3,6 +3,15 @@ import type { AnkiMediaController } from "./anki-actions.js";
 import { fetchNoteIdsByQuery } from "../anki/notes.js";
 import { escapeAnkiSearchValue } from "../highlighter/word-index-sync.js";
 
+export async function latestDeckNote(
+    snapshot: { ankiUrl: string; deckName: string },
+    findNotes = fetchNoteIdsByQuery
+): Promise<number> {
+    const query = 'deck:"' + escapeAnkiSearchValue(snapshot.deckName) + '"';
+    const ids = await findNotes(snapshot.ankiUrl, query);
+    return ids.reduce((last, id) => Math.max(last, id), 0);
+}
+
 export function updateManualCardButton(): void {
     const button = document.getElementById("updateLastCardBtn");
     const enabled = document.getElementById("manualCardUpdateEnabled") as HTMLInputElement | null;
@@ -30,8 +39,7 @@ export function bindManualCardUpdate(
         const pending = toast(translate("manualCardUpdating"), "info", 0);
         try {
             const snapshot = controller.buildSnapshot();
-            const ids = await findNotes(snapshot.ankiUrl, `deck:"${escapeAnkiSearchValue(snapshot.deckName)}"`);
-            const latest = ids.reduce((last, id) => Math.max(last, id), 0);
+            const latest = await latestDeckNote(snapshot, findNotes);
             if (!latest) throw new Error(translate("manualCardDeckEmpty"));
             const work = controller.updateNote(latest, snapshot);
             // The target and scene are fixed. The next click may select a different note.

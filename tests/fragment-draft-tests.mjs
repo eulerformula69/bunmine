@@ -67,7 +67,7 @@ globalThis.fetch = async (url, init={}) => {
     if (url === "http://anki.invalid") {
         assert.equal(b.version,6);
         if(b.action==="findNotes"){
-            if(b.params.query===""||b.params.query==="added:1")return Response.json({result:[...notes]});
+            if(b.params.query==='deck:"Fixture"' )return Response.json({result:[...notes]});
             assert.match(b.params.query,/^deck:"Fixture" nid:\d+$/);
             return Response.json({result:[Number(b.params.query.split("nid:")[1])]});
         }
@@ -109,9 +109,8 @@ assert.deepEqual([snap.combinedText,snap.selectedWord,snap.trackIndex,snap.audio
     [raw,word,"2",19,27,23,"asr"]);
 assert.ok(!("breakOffsets" in snap));
 selectCross();
-el("mineFragment").click();
-await until(()=>el("fragment").querySelector("small").textContent.includes("Yomitan"));
 notes.push(2);
+el("mineFragment").click();
 await until(()=>writes.length===1 && el("fragment").dataset.state==="saved");
 assert.deepEqual(writes[0].fields,{Picture:'<img src="clip.jpg">',SentenceAudio:'[sound:clip.mp3]',
     Sentence:first.slice(0,-2)+"<b>"+word+"</b>"+second.slice(1)});

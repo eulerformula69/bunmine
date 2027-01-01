@@ -31,7 +31,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     const save = button("saveFragment");
     const mine = button("mineFragment");
     let mining: AbortController | undefined;
-    let bound: { key: string; noteId: number; done: boolean; clip: FragmentResult; text: string; word: string } | undefined;
+    let bound: { key: string; noteId: number; clip: FragmentResult; text: string } | undefined;
     const manual = button("updateLastCardBtn");
     let manualDisabled = false;
     const tracks = document.getElementById("fragmentTrack") as HTMLSelectElement;
@@ -99,14 +99,14 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     function updateSave() {
         const word = selectionWord();
         const selectable = !!(session && result && word);
-        const sameBound = bound && bound.clip === result && bound.word === word && bound.text === draft.textContent?.trim();
+        const sameBound = bound && bound.clip === result && bound.text === draft.textContent?.trim();
         save.hidden = !selectable || !!mining;
         save.disabled = save.hidden || !!pending || saving;
-        mine.hidden = !mining && !selectable;
+        mine.hidden = !mining && !(session && result && draft.textContent?.trim());
         mine.disabled = !mining && (mine.hidden || !!pending || saving);
-        const action = mining ? "cancel" : sameBound ? (bound?.done ? "candidateDone" : "fragCardRetry") : "fragMine";
+        const action = mining ? "cancel" : sameBound ? "fragCardRetry" : "updateLastCard";
         mine.textContent = t(action);
-        mine.title = t(action === "fragMine" ? "fragMineHint" : action);
+        mine.title = t(action === "updateLastCard" ? "fragMineHint" : action);
     }
 
     function showTracks(data: FragmentResult) {
@@ -248,15 +248,16 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         if (session) announce("error", t("fragAudioFailed"));
     });
 
-    function selectedSnapshot(validateAnki: boolean) {
+    function fragmentSnapshot(target: "candidate" | "lastCard") {
+        const validateAnki = target === "lastCard";
         if (!session || !result || saving || pending || mining) return;
         if (source !== JSON.stringify(getCurrentVideoPayload()) || video.src !== session.src) {
             close(false);
             return;
         }
-        const word = selectionWord();
+        const word = validateAnki ? "" : selectionWord();
         const text = draft.textContent?.trim() || "";
-        if (!word || !text.includes(word)) {
+        if (!text || (!validateAnki && (!word || !text.includes(word)))) {
             announce("ready", t("fragSelect"));
             return;
         }
@@ -278,30 +279,26 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         }
         let job: AbortController | undefined;
         try {
-            const snapshot = selectedSnapshot(true);
+            const snapshot = fragmentSnapshot("lastCard");
             if (!snapshot) return;
             const clip = result!;
-            const word = snapshot.selectedWord!;
             const text = snapshot.combinedText;
             const key = JSON.stringify([snapshot.videoPayload, snapshot.sourceVersion, snapshot.trackIndex,
-                snapshot.audioStart, snapshot.audioEnd, word, text, snapshot.ankiUrl, snapshot.deckName]);
-            if (bound?.key === key && bound.done) {
-                announce("saved", t("candidateDone"));
-                return;
-            }
+                snapshot.audioStart, snapshot.audioEnd, text, snapshot.ankiUrl, snapshot.deckName]);
             job = mining = new AbortController();
             updateSave();
             announce("anki", t("fragCardConnecting"));
             await attachFragmentCard(snapshot, options.controller, {
                 signal: job.signal, retryNoteId: bound?.key === key ? bound.noteId : undefined,
-                waiting: () => announce("anki", t("fragCardWait", { word: snapshot.selectedWord })),
                 attaching: noteId => {
-                    bound = {key, noteId, done:false, clip, word, text};
+                    bound = { key, noteId, clip, text };
                     announce("anki", t("candidateAttaching"));
                 }
             });
-            if (bound?.key === key) bound.done = true;
-            if (mining === job) announce("saved", t("candidateDone"));
+            if (mining === job) {
+                bound = undefined;
+                announce("saved", t("candidateDone"));
+            }
         } catch (error) {
             if (!job || !job.signal.aborted) announce("error", (error as Error).message);
         } finally {
@@ -314,7 +311,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
         const current = result;
         const text = draft.textContent?.trim();
         try {
-            const snapshot = selectedSnapshot(false);
+            const snapshot = fragmentSnapshot("candidate");
             if (!snapshot) return;
             saving = true;
             updateSave();
@@ -500,7 +497,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             announce("choose", t("fragChoose"));
             return;
         }
-        if (!pending) announce("manual", t(generated ? "fragSelect" : "fragManual"));
+        if (!pending) announce("manual", t(typed ? "fragReady" : "fragManual"));
         updateSave();
     };
     video.addEventListener("play", () => {
