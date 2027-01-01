@@ -4,9 +4,9 @@ import { overlay,sidebar,toggleBtn,video } from "../core/dom.js";
 
 import { state } from "../core/state.js";
 
-import { findSubtitleIndexForOffset, findSubtitleIndexForPlaybackTime } from "./navigation.js";
+import { subtitleStep, findSubtitleIndexForOffset, findSubtitleIndexForPlaybackTime } from "./navigation.js";
 
-import { syncSubtitleStyle } from "./subtitles-sidebar.js";
+import { seekSubtitleTarget, syncSubtitleStyle } from "./subtitles-sidebar.js";
 
 import { clearSearchMatches } from "./search-controller.js";
 
@@ -32,9 +32,9 @@ export function getCurrentSubtitleIndexForNavigation(): number {
 
 function goToAdjacentSubtitle(offset: number): void {
     const delay = state.globalSubDelay;
-    const index = findSubtitleIndexForOffset(state.subtitles, video.currentTime - delay, offset, "skip-active");
+    const { index, step } = subtitleStep(state.subtitles, video.currentTime - delay, offset, "skip-active");
     if (index < 0) return;
-    seekGlobally(video, state.subtitles[index].start + delay + 0.01);
+    seekSubtitleTarget(state.subtitles[index].start + delay + 0.01, step);
     syncSubtitleStyle(index);
 }
 

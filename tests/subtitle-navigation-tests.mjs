@@ -42,7 +42,10 @@ state.globalSubDelay = 4;
 state.lastClickedSubtitleIdx = 4;
 let globalSeeks = 0;
 video.addEventListener("global-seek", () => globalSeeks++);
-bindPlayerHotkeys({seekBySubtitle, seekBySeconds() {}, adjustVolume() {}, toggleFullscreen() {}, stepFrame() {},
+const { seekBySeconds } = await import("../dist/esm/player/ui.js");
+const feedback = document.getElementById("seekFeedback");
+state.currentLang = "ru";
+bindPlayerHotkeys({seekBySubtitle, seekBySeconds, adjustVolume() {}, toggleFullscreen() {}, stepFrame() {},
     togglePlayback() {}, replaySubtitle() {}, focusSearch() {}, toggleSubtitles() {}});
 const press = (code) => document.dispatchEvent(new dom.window.KeyboardEvent("keydown", {
     code, bubbles: true, cancelable: true,
@@ -51,9 +54,11 @@ const press = (code) => document.dispatchEvent(new dom.window.KeyboardEvent("key
 video.currentTime = 600;
 press("ArrowLeft");
 assert.equal(video.currentTime, 599.05);
+assert.equal(feedback.textContent.trim(), "К началу");
 assert.equal(state.lastClickedSubtitleIdx, 1);
 press("ArrowLeft");
 assert.equal(video.currentTime, 474.05);
+assert.equal(feedback.textContent.trim(), "−1 реплика");
 press("ArrowRight");
 assert.equal(video.currentTime, 599.05);
 assert.equal(globalSeeks, 3);
@@ -70,5 +75,18 @@ assert.equal(video.currentTime, 467.01);
 video.currentTime = 1100;
 assert.equal(getCurrentSubtitleIndexForNavigation(), 3);
 assert.equal(globalSeeks, 6);
+Object.defineProperty(video, "duration", { configurable: true, value: 1200 });
+video.currentTime = 100;
+seekBySeconds(5);
+seekBySeconds(5);
+assert.equal(feedback.hidden, false);
+assert.equal(feedback.textContent.trim(), "+10 с");
+seekBySeconds(-5);
+assert.equal(feedback.textContent.trim(), "−5 с");
+press("ArrowRight");
+press("ArrowRight");
+assert.equal(feedback.textContent.trim(), "+2 реплики");
+await new Promise(resolve => setTimeout(resolve, 1000));
+assert.equal(feedback.hidden, true);
 dom.window.close();
 console.log("Chronological subtitle navigation tests passed");

@@ -1,3 +1,4 @@
+import { showSeekFeedback } from "../player/seek-feedback.js";
 import { seekGlobally } from "../video/media-playback.js";
 import { clearSearchMatches,initSubtitleSearchPanel } from "./search-controller.js";
 
@@ -7,7 +8,7 @@ import { initSubtitleContextDrag } from "./context-drag.js";
 
 import { state } from "../core/state.js";
 
-import { findSubtitleIndexForOffset,findSubtitleIndexForPlaybackTime } from "./navigation.js";
+import { subtitleStep,findSubtitleIndexForPlaybackTime } from "./navigation.js";
 
 import { overlay,video } from "../core/dom.js";
 
@@ -28,19 +29,26 @@ export function initSubtitleSidebar() {
 
 // navigation
 
+export function seekSubtitleTarget(target: number, step: number): void {
+    const before = video.currentTime;
+    seekGlobally(video, target);
+    if (step) showSeekFeedback("subtitle", step);
+    else if (before - video.currentTime > 0.1) showSeekFeedback("restart", -1);
+}
+
 export function seekBySubtitle(offset: number) {
     if (!state.subtitles.length) return;
 
     clearSearchMatches();
 
     const delay = state.globalSubDelay;
-    const currentIdx = findSubtitleIndexForOffset(state.subtitles, video.currentTime - delay, offset);
+    const { index: currentIdx, step } = subtitleStep(state.subtitles, video.currentTime - delay, offset);
     if (currentIdx === -1) return;
 
     const targetSub = state.subtitles[currentIdx];
 
     video.pause();
-    seekGlobally(video, targetSub.start + delay + 0.05);
+    seekSubtitleTarget(targetSub.start + delay + 0.05, step);
 
     renderSubtitleOverlay({
         overlay,

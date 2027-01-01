@@ -25,20 +25,33 @@ export function findSubtitleIndexForOffset(
     offset: number,
     previousBehavior: "restart" | "skip-active" = "restart"
 ): number {
-    if (!cues.length || !Number.isFinite(currentTime)) return -1;
+    return subtitleStep(cues, currentTime, offset, previousBehavior).index;
+}
+
+export function subtitleStep(
+    cues: RuntimeSubtitleCue[],
+    currentTime: number,
+    offset: number,
+    previousBehavior: "restart" | "skip-active" = "restart"
+) {
+    if (!cues.length || !Number.isFinite(currentTime)) return { index: -1, step: 0 };
 
     const groups = getSubtitleStartGroups(cues);
     const next = groups.findIndex((group) => group.start > currentTime + GROUP_TOLERANCE);
-    if (offset > 0) return groups[next === -1 ? groups.length - 1 : next].index;
+    if (offset > 0) {
+        if (next === -1) return { index: groups[groups.length - 1].index, step: 0 };
+        return { index: groups[next].index, step: 1 };
+    }
 
     const current = next === -1 ? groups.length - 1 : next - 1;
-    if (current < 0) return groups[0].index;
+    if (current < 0) return { index: groups[0].index, step: 0 };
     const group = groups[current];
     // Keyboard Left restarts a line, then steps back on a second press.
     // The sidebar's Previous button goes directly to the preceding line.
     if (currentTime - group.start > RESTART_THRESHOLD
-        && (previousBehavior === "restart" || currentTime > group.end)) return group.index;
-    return groups[Math.max(0, current - 1)].index;
+        && (previousBehavior === "restart" || currentTime > group.end)) return { index: group.index, step: 0 };
+    if (current === 0) return { index: group.index, step: 0 };
+    return { index: groups[current - 1].index, step: -1 };
 }
 
 export function findSubtitleIndexForPlaybackTime(

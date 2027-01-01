@@ -57,6 +57,37 @@ select:hover {
   object-fit: contain;
 }
 
+#seekFeedback {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 25;
+  pointer-events: none;
+  width: 7em;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid #ffffff24;
+  border-radius: 50%;
+  background: #100d17cf;
+  backdrop-filter: blur(10px);
+  color: var(--bm-text);
+  font: 600 clamp(13px, 2.4vmin, 24px) var(--bm-font);
+  white-space: nowrap;
+}
+#seekFeedback:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .15em;
+}
+#seekFeedback.fading { opacity: 0; transition: opacity 260ms ease-out; }
+#seekFeedback svg { width: 2.4em; height: 2.4em; color: var(--bm-accent); }
+#seekFeedback.backward svg { transform: scaleX(-1); }
+#seekFeedback.subtitle .seek-arrows { transform: translateY(-6px); }
+#seekFeedback:not(.subtitle) .seek-lines { display: none; }
+
 /* Subtitle overlay */
 #subtitleOverlay {
   container-type: size;

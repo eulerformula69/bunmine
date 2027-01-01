@@ -1,3 +1,4 @@
+import { showSeekFeedback } from "./seek-feedback.js";
 import { seekGlobally } from "../video/media-playback.js";
 import { setControlIcon } from "./control-icons.js";
 import { logger } from "../core/logger.js";
@@ -100,8 +101,9 @@ export function seekBySeconds(seconds: number): void {
         Math.min(video.duration, video.currentTime + seconds)
     );
 
+    const delta = nextTime - video.currentTime;
     seekGlobally(video, nextTime);
-
+    if (delta) showSeekFeedback("seconds", delta);
 }
 
 export function getCleanSelectedText(): string {

@@ -59,6 +59,13 @@
     <div class="player-stage">
     <video id="video" preload="auto" playsinline></video>
     <canvas id="vobSub" hidden></canvas>
+    <output id="seekFeedback" hidden>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path class="seek-arrows" fill="currentColor" d="M5 11L19 20 5 29Z M21 11L35 20 21 29Z"/>
+        <path class="seek-lines" d="M7 28H13.5M20 28H33M7 34H22M28.5 34H33" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <span></span>
+    </output>
 
   <nav id="episodeNavigation" class="episode-navigation" hidden>
     <a id="allEpisodesLink" data-i18n="allEpisodes">All episodes</a>
