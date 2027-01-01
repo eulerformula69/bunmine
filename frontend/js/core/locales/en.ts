@@ -392,6 +392,8 @@ export default {
         "finishedDownloads": "Finished: {downloaded} downloaded, {failed} failed.",
         "downloadSelected": "Download selected",
         "changeCover": "Change cover",
+        "renameSeries": "Rename",
+        "renameFailed": "Could not save the title.",
         "findCover": "Find cover",
         "searchingAniList": "Searching AniList...",
         "coverSearchFailed": "Cover search failed",

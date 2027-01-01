@@ -12,6 +12,16 @@ from backend.repositories.connection import get_db
 from backend.repositories.episode_file_query import EPISODE_ORDER_SQL, primary_file_id_sql
 
 
+def rename_series(db_path: Path, series_id: int, title: str, sort_title: str) -> bool:
+    with get_db(db_path) as conn:
+        result = conn.execute(
+            """UPDATE series SET title = ?, sort_title = ?, manual_title = 1,
+               updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+            (title, sort_title, series_id),
+        )
+        return result.rowcount > 0
+
+
 def init_library_db(db_path: Path) -> None:
     """Initialize the library database schema."""
     from backend.migrations.runner import run_migrations
@@ -162,7 +172,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
             SELECT
                 s.id,
                 s.title,
-                s.native_title, s.english_title, s.romaji_title,
+                s.manual_title, s.native_title, s.english_title, s.romaji_title,
                 s.cover_file_id,
                 COALESCE(ses.episodes_count, 0) AS episodes_count,
                 COALESCE(ses.episodes_with_video, 0) AS episodes_with_video,
@@ -196,6 +206,7 @@ def get_library_series_list(db_path: Path) -> list[dict]:
                 {
                     "id": row["id"],
                     "title": row["title"],
+                    "manualTitle": bool(row["manual_title"]),
                     "nativeTitle": row["native_title"],
                     "englishTitle": row["english_title"],
                     "romajiTitle": row["romaji_title"],
@@ -227,7 +238,8 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
     """Get detailed information about a specific series."""
     with get_db(db_path) as conn:
         series_row = conn.execute(
-            "SELECT id, title, native_title, english_title, romaji_title, cover_file_id FROM series WHERE id = ?",
+            "SELECT id, title, manual_title, native_title, english_title, romaji_title, cover_file_id "
+            "FROM series WHERE id = ?",
             (series_id,),
         ).fetchone()
         if not series_row:
@@ -330,6 +342,7 @@ def get_library_series_detail(db_path: Path, series_id: int) -> dict:
         series = {
             "id": series_row["id"],
             "title": series_row["title"],
+            "manualTitle": bool(series_row["manual_title"]),
             "nativeTitle": series_row["native_title"],
             "englishTitle": series_row["english_title"],
             "romajiTitle": series_row["romaji_title"],

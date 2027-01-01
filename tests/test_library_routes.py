@@ -40,6 +40,23 @@ def make_client(tmp_path, temporary_settings):
     return app.test_client(), db_path, media_root
 
 
+def test_rename_survives_rescan(tmp_path, temporary_settings):
+    from backend.library_scanner import scan_library
+
+    client, db_path, root = make_client(tmp_path, temporary_settings)
+    seed_playable_episode(db_path, root)
+    url = "/library/series/1/title"
+    for _ in range(2):
+        assert client.post(url, json={"title": "  Kanon  "}).status_code == 200
+    assert client.post(url, json={"title": " "}).status_code == 400
+    scan_library(db_path, root, {".mkv"}, {".srt"})
+    assert [s["title"] for s in client.get("/library/series").json["series"]] == ["Kanon"]
+    detail = client.get("/library/series/1").json
+    assert detail["series"]["title"] == "Kanon"
+    assert detail["series"]["manualTitle"]
+    assert len(detail["episodes"]) == 1
+
+
 def test_get_does_not_refresh_missing_files(tmp_path, temporary_settings):
     client, db_path, media_root = make_client(tmp_path, temporary_settings)
     _, _, _, video_path = seed_playable_episode(db_path, media_root)

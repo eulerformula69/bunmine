@@ -389,6 +389,8 @@ export default {
         "finishedDownloads": "完了: 成功 {downloaded}, 失敗 {failed}。",
         "downloadSelected": "選択をダウンロード",
         "changeCover": "表紙を変更",
+        "renameSeries": "タイトルを変更",
+        "renameFailed": "タイトルを保存できませんでした。",
         "findCover": "表紙を探す",
         "searchingAniList": "AniList を検索中...",
         "coverSearchFailed": "表紙検索に失敗しました",

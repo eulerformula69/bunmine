@@ -4,6 +4,14 @@ import { apiJson } from "../core/api.js";
 
 import { LibraryProgressPayload } from "../types/runtime-types.js";
 
+export function renameSeries(id: string | number, title: string) {
+    return apiJson<LibraryMutationResponse>(`/library/series/${encodeURIComponent(id)}/title`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title })
+    });
+}
+
 export function libraryListSeries(): Promise<ApiResult<LibrarySeriesListResponse>> {
     return apiJson<LibrarySeriesListResponse>("/library/series");
 }

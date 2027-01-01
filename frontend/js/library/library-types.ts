@@ -1,6 +1,7 @@
 import { ApiPayload,LibraryEpisode,LibrarySeries } from "../types/api.js";
 
 export interface LibrarySeriesView extends LibrarySeries {
+    manualTitle?: boolean;
     nativeTitle?: string | null;
     englishTitle?: string | null;
     romajiTitle?: string | null;

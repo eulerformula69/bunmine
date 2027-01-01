@@ -340,6 +340,6 @@ body {
 }
 .coverage-history summary { cursor: pointer; }
 
-html[data-lan] :is(.library-actions, #addAnimeBtn, #changeSeriesCoverBtn, #seriesTabs, #filesTab, #toolsTab) {
+html[data-lan] :is(.library-actions, #addAnimeBtn, .series-cover-action, #seriesTabs, #filesTab, #toolsTab) {
     display: none;
 }

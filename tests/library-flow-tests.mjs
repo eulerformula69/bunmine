@@ -44,6 +44,29 @@ assert.ok(calls.some(call => call.url.endsWith('/library/jobs/scan-1')));
 assert.ok(calls.filter(call => call.url.endsWith('/library/series')).length >= 2);
 mark("Initial scan and bindings");
 const state = await import('../dist/esm/library/library-state.js');
+window.scrollTo = () => {};
+const originalFetch = globalThis.fetch;
+const rename = document.getElementById("renameSeriesBtn");
+const series = {id: 1, title: "Kanon_RAW", episodesCount: 0};
+state.currentOpenedSeriesState.value = series;
+window.prompt = () => null;
+const beforeCancel = calls.length;
+rename.click();
+assert.equal(calls.length, beforeCancel);
+window.prompt = () => " Kanon ";
+globalThis.fetch = async (url, options) => {
+    if (url.endsWith("/series/1/title")) {
+        series.title = JSON.parse(options.body).title;
+        series.manualTitle = true;
+        return Response.json({ok: true});
+    }
+    return Response.json(url.endsWith("/series") ? {series: [series]} : {found: true, series, episodes: []});
+};
+rename.click();
+for (let i = 0; i < 30 && rename.disabled; i++) await new Promise(resolve => setTimeout(resolve, 10));
+assert.equal(document.getElementById("seriesTitle").textContent, "Kanon");
+globalThis.fetch = originalFetch;
+(await import('../dist/esm/library/library.js')).closeSeriesView(false);
 state.librarySeriesState.value = [
     {id: 1, title: 'Zebra', episodesCount: 10, completedEpisodes: 2},
     {id: 2, title: 'Alpha', episodesCount: 10, completedEpisodes: 8},

@@ -389,6 +389,8 @@ export default {
         "finishedDownloads": "Готово: скачано {downloaded}, ошибок {failed}.",
         "downloadSelected": "Скачать выбранные",
         "changeCover": "Заменить обложку",
+        "renameSeries": "Переименовать",
+        "renameFailed": "Не удалось сохранить название.",
         "findCover": "Найти обложку",
         "searchingAniList": "Поиск в AniList...",
         "coverSearchFailed": "Не удалось найти обложку",

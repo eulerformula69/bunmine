@@ -121,7 +121,8 @@ def get_or_create_series(conn, title: str) -> int:
     row = conn.execute("SELECT id FROM series WHERE normalized_title = ?", (normalized_title,)).fetchone()
     if row:
         conn.execute(
-            "UPDATE series SET title = ?, sort_title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            """UPDATE series SET title = ?, sort_title = ?, updated_at = CURRENT_TIMESTAMP
+               WHERE id = ? AND manual_title = 0""",
             (title, normalized_title, row["id"]),
         )
         return int(row["id"])

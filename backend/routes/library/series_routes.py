@@ -10,7 +10,9 @@ from backend.repositories.library_repository import (
     get_library_series_detail,
     get_library_series_files_debug,
     library_series_exists,
+    rename_series,
 )
+from backend.library_scanner import normalize_title
 from backend.library_deletion import delete_library_series
 from backend.services.library_service import list_visible_library_series, relink_library_series_files
 from backend.services.series_names import add_series_name, read_series_names, save_series_names
@@ -43,6 +45,18 @@ def library_series_detail(series_id):
     result = get_library_series_detail(current_settings().library_db_path, series_id)
     status_code = 200 if result.get("found") else 404
     return jsonify(result), status_code
+
+
+@library_series_bp.post("/library/series/<int:series_id>/title")
+def library_series_rename(series_id):
+    data = request.get_json(silent=True)
+    title = data.get("title") if isinstance(data, dict) else None
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 512 or "\x00" in title:
+        return error_response("Enter a title with 1 to 512 characters", 400, "INVALID_TITLE")
+    title = title.strip()
+    if not rename_series(current_settings().library_db_path, series_id, title, normalize_title(title)):
+        return error_response("Series not found", 404, "SERIES_NOT_FOUND")
+    return jsonify(ok=True)
 
 
 @library_series_bp.route("/library/series/<int:series_id>", methods=["DELETE"])

@@ -1,5 +1,5 @@
-import { titleLanguage, setTitleLanguage } from "./series-titles.js";
-import { refreshLibraryTitles } from "./library-api.js";
+import { displayTitle, titleLanguage, setTitleLanguage } from "./series-titles.js";
+import { refreshLibraryTitles, renameSeries } from "./library-api.js";
 import { bindSettingsModal } from "../core/settings-modal.js";
 import { initializeSettings } from "../core/settings.js";
 import { refreshHighlightSettings } from "../core/highlight-refresh.js";
@@ -138,6 +138,26 @@ seriesTabs.addEventListener("keydown", (event) => {
         : (current + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
     selectSeriesTab(buttons[next]);
     buttons[next].focus();
+});
+
+const renameButton = document.querySelector<HTMLButtonElement>("#renameSeriesBtn");
+renameButton?.addEventListener("click", async () => {
+    const series = currentOpenedSeriesState.value;
+    if (!series || lan) return;
+    const current = displayTitle(series);
+    const title = window.prompt(lt("renameSeries"), current)?.trim();
+    if (!title || title === current) return;
+    renameButton.disabled = true;
+    try {
+        const { response } = await renameSeries(series.id, title);
+        if (!response.ok) return showError(lt("renameFailed"));
+        await loadLibrarySeries();
+        if (currentOpenedSeriesState.value?.id === series.id) await openSeries(series.id, false);
+    } catch (error) {
+        showError(error);
+    } finally {
+        renameButton.disabled = false;
+    }
 });
 
 changeSeriesCoverBtn.addEventListener("click", () => { if (currentOpenedSeriesState.value) coverController.open(currentOpenedSeriesState.value); });

@@ -18,6 +18,7 @@ export function setTitleLanguage(value: string) {
 }
 
 export function displayTitle(series: LibrarySeriesView) {
+    if (series.manualTitle) return series.title;
     if (language === "ja") return series.nativeTitle || series.title;
     if (language === "en") return series.englishTitle || series.title;
     if (language === "romaji") return series.romajiTitle || series.title;
