@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bunmine · Перемотка</title>
+<link rel="stylesheet" href="../frontend/styles/design-system.css">
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:var(--bm-bg); color:var(--bm-text); font:15px var(--bm-font) }
+main { width:min(940px,94%); margin:4vh auto }
+header,nav,footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+header,footer { justify-content:space-between }
+h1 { font-size:20px; font-weight:600 }
+b { color:var(--bm-accent) }
+button,label { font:inherit; color:inherit; background:var(--bm-surface-raised); border:1px solid var(--bm-border); border-radius:10px; padding:10px 14px; cursor:pointer }
+button:hover,label:hover { background:var(--bm-surface-hover) }
+[aria-pressed=true] { background:var(--bm-surface-selected); border-color:var(--bm-accent); color:var(--bm-accent-text) }
+label:focus-within { outline:2px solid var(--bm-focus) }
+input { position:absolute; opacity:0; width:1px }
+section { aspect-ratio:16/9; position:relative; overflow:hidden; border-radius:16px; margin:16px 0; background:black; container-type:inline-size }
+video,.scene { width:100%; height:100%; position:absolute }
+#caption { position:absolute; bottom:10%; width:100%; text-align:center; font-size:4cqw; color:white; text-shadow:0 2px 4px black }
+#bar { position:absolute; bottom:4%; left:3%; width:94%; background:#ffffff40 }
+#fill { height:4px; background:var(--bm-accent) }
+output { position:absolute; left:50%; top:50%; translate:-50% -50%; pointer-events:none; opacity:0;
+ display:flex; align-items:center; gap:.55em; background:#100d17cf; backdrop-filter:blur(10px);
+ border:1px solid #ffffff24; border-radius:1em; padding:.7em 1em; font-size:clamp(13px,2.4cqw,24px); font-weight:600; white-space:nowrap }
+output svg { width:1.75em; height:1.75em; color:var(--bm-accent); fill:currentColor }
+output.back svg { transform:scaleX(-1) }
+output.round { flex-direction:column; justify-content:center; width:7em; height:7em; border-radius:50%; gap:.15em }
+.round svg { width:2.4em; height:2.4em }
+output.side { left:76%; flex-direction:column; background:#100d1799; border:none; gap:.2em }
+.side.back { left:24% }
+p,small { color:var(--bm-muted); line-height:1.6 }
+#actions { display:grid; grid-template-columns:repeat(4,1fr) }
+@media(max-width:600px) {
+ #actions { grid-template-columns:repeat(2,1fr) }
+ button,label { padding:9px; font-size:14px }
+ h1 { font-size:16px }
+}
+</style>
+<main>
+<header><h1><b>Bunmine</b> / Перемотка</h1><label><input type="file" accept="video/*">Открыть видео</label></header>
+<nav id="styles">
+<button aria-pressed="true" data-mode="pill">Плашка</button>
+<button aria-pressed="false" data-mode="round">Круг</button>
+<button aria-pressed="false" data-mode="side">По краям</button>
+</nav>
+<section>
+<svg class="scene" viewBox="0 0 960 540" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1">
+<stop stop-color="#292553"/><stop offset=".44" stop-color="#a875a4"/>
+<stop offset=".67" stop-color="#ffb996"/><stop offset="1" stop-color="#564578"/>
+</linearGradient>
+<pattern id="windows" width="39" height="32" patternUnits="userSpaceOnUse">
+<rect width="39" height="32" fill="#302841"/><path stroke="#ecad8d" stroke-width="6" d="M5 10h10 M22 10h9"/>
+</pattern>
+</defs>
+<rect width="960" height="540" fill="url(#sky)"/>
+<circle cx="712" cy="248" r="52" fill="#ffdec0"/>
+<path fill="#70557c" d="M0 240L260 322 393 282 600 349 820 291 960 219V540H0"/>
+<path fill="#49395f" d="M0 303L230 375 350 339 550 390 850 322 960 360V540H0"/>
+<path fill="url(#windows)" d="M0 288H119V390H310V355H430V420H690V350H806V256H960V540H0"/>
+<path fill="#1b182e" d="M0 387L124 336 285 404H240V466H550L742 378 960 454V540H0"/>
+<g stroke="#19162b" fill="none">
+<path stroke-width="15" d="M166 69L178 450"/><path stroke-width="7" d="M110 100H226M117 129H221"/>
+<path stroke-width="3" d="M0 73L118 98Q500 242 960 38M0 99L124 127Q550 276 960 88M0 5L214 98Q620 198 960 2"/>
+</g></svg>
+<video hidden playsinline></video>
+<div id="caption"></div>
+<div id="bar"><div id="fill"></div></div>
+<output><svg viewBox="0 0 40 40" aria-hidden="true">
+<path id="seconds" d="M4 10L19 20 4 30Z M20 10L35 20 20 30Z"/>
+<path id="lines" d="M3 9H22V13H3Z M3 18H18V22H3Z M3 27H22V31H3Z M25 12L37 20 25 28Z"/>
+</svg><span></span></output>
+</section>
+<nav id="actions">
+<button data-step="-5">← 5 с</button><button data-step="-1">↑ Предыдущая</button>
+<button data-step="1">↓ Следующая</button><button data-step="5">5 с →</button>
+</nav>
+<footer><p>Нажимай стрелки подряд, чтобы сложить шаги.</p><button id="play" hidden>Воспроизвести</button></footer>
+<small>Для примера реплики идут каждые 3 секунды. В своём видео они имитируются с тем же интервалом. Файл остаётся на устройстве.</small>
+</main>
+<script>
+const get = selector => document.querySelector(selector);
+const video = get('video');
+const badge = get('output');
+const phrases = ['もう帰るの？','ちょっと待って。','空を見て。','きれいだね。','明日も来よう。'];
+let position = 30;
+let mode = 'pill';
+let last = 1;
+let count = 0;
+let until = 0;
+let animation;
+function paint() {
+    const time = video.hidden ? position : video.currentTime;
+    get('#fill').style.width = 100 * time / (video.hidden ? 60 : video.duration) + '%';
+    get('#caption').textContent = phrases[Math.floor(time / 3) % phrases.length];
+}
+function show(step, preview = false) {
+    const now = performance.now();
+    count = !preview && last === step && now < until ? count + 1 : 1;
+    until = preview ? 0 : now + 650;
+    last = step;
+    const cue = Math.abs(step) === 1;
+    badge.className = mode + (step < 0 ? ' back' : '');
+    get('#seconds').style.display = cue ? 'none' : '';
+    get('#lines').style.display = cue ? '' : 'none';
+    const unit = cue ? new Intl.PluralRules('ru').select(count) : '';
+    const word = cue ? ({one:'реплика',few:'реплики',many:'реплик'})[unit] : 'с';
+    get('output span').textContent = (step < 0 ? '−' : '+') + Math.abs(step * count) + ' ' + word;
+    animation?.cancel();
+    const start = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : .86;
+    animation = badge.animate([
+        {opacity:0, scale:start}, {opacity:1, scale:1, offset:.1},
+        {opacity:1, offset:.72}, {opacity:0}
+    ], preview ? 1600 : 930);
+}
+function seek(step) {
+    const current = video.hidden ? position : video.currentTime;
+    const end = video.hidden ? 60 : video.duration;
+    if (!Number.isFinite(end)) return;
+    const target = Math.abs(step) === 1 ? (Math.floor(current / 3) + step) * 3 : current + step;
+    position = Math.max(0, Math.min(end, target));
+    if (!video.hidden) video.currentTime = position;
+    paint();
+    show(step);
+}
+for (const button of document.querySelectorAll('[data-mode]')) {
+    button.onclick = () => {
+        get('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', 'true');
+        mode = button.dataset.mode;
+        show(last, true);
+    };
+}
+for (const button of document.querySelectorAll('[data-step]')) {
+    button.onclick = () => seek(Number(button.dataset.step));
+}
+document.onkeydown = event => {
+    const step = {ArrowLeft:-5, ArrowRight:5, ArrowUp:-1, ArrowDown:1}[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    seek(step);
+};
+get('input').onchange = event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file);
+    event.target.value = '';
+};
+video.onloadedmetadata = () => {
+    video.hidden = get('#play').hidden = false;
+    get('.scene').style.display = 'none';
+    paint();
+};
+video.onerror = () => {
+    video.hidden = get('#play').hidden = true;
+    get('.scene').style.display = '';
+    position = 30;
+    paint();
+    alert('Браузер не смог открыть видео. Попробуй другой файл.');
+};
+video.ontimeupdate = paint;
+video.onplay = () => get('#play').textContent = 'Пауза';
+video.onpause = () => get('#play').textContent = 'Воспроизвести';
+get('#play').onclick = () => video.paused ? video.play() : video.pause();
+paint();
+show(1, true);
+</script>
+</html>
