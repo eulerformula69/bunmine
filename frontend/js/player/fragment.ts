@@ -1,3 +1,4 @@
+import { showToast } from "../core/notifications.js";
 import { likelyPrewarmed } from "./fragment-prewarm.js";
 import { requestId } from "../core/request-id.js";
 import { attachFragmentCard } from "./fragment-card.js";
@@ -278,6 +279,7 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
             return;
         }
         let job: AbortController | undefined;
+        let progress: HTMLElement | undefined;
         try {
             const snapshot = fragmentSnapshot("lastCard");
             if (!snapshot) return;
@@ -287,21 +289,29 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
                 snapshot.audioStart, snapshot.audioEnd, text, snapshot.ankiUrl, snapshot.deckName]);
             job = mining = new AbortController();
             updateSave();
+            progress = showToast(t("manualCardUpdating"), "info", 0);
+            job.signal.addEventListener("abort", () => progress?.remove(), { once: true });
             announce("anki", t("fragCardConnecting"));
             await attachFragmentCard(snapshot, options.controller, {
                 signal: job.signal, retryNoteId: bound?.key === key ? bound.noteId : undefined,
                 attaching: noteId => {
+                    if (mining !== job) return;
                     bound = { key, noteId, clip, text };
                     announce("anki", t("candidateAttaching"));
                 }
             });
+            showToast(t("manualCardUpdated"), "success", 5000);
             if (mining === job) {
                 bound = undefined;
                 announce("saved", t("candidateDone"));
             }
         } catch (error) {
-            if (!job || !job.signal.aborted) announce("error", (error as Error).message);
+            if (job?.signal.aborted) return;
+            const message = error instanceof Error ? error.message : String(error);
+            showToast(message, "error", 6000);
+            if (mining === job) announce("error", message);
         } finally {
+            progress?.remove();
             if (mining === job) mining = undefined;
             updateSave();
         }
@@ -391,6 +401,8 @@ export function bindFragment(video: HTMLVideoElement, loop: ReturnType<typeof cr
     function close(restore = true, resume = true) {
         const saved = session;
         if (!saved) return;
+        // The export owns its snapshot. Leaving the editor must not cancel the write.
+        mining = undefined;
         cancel();
         timeline.bind();
         session = undefined;

@@ -54,6 +54,10 @@ globalThis.fetch = async (url, init={}) => {
     }
     if (url.endsWith("/asr-fragment")) return json({...b,sourceVersion:version,trackIndex:"2",model:"Fixture",
         language:"ja",modelVersion:"fixture",text:b.recognize ? "猫かな" : ""});
+    if (url.endsWith("/animated-webp")) {
+        media.push({url,b});
+        return json({filename:"clip.webp"});
+    }
     if (url.endsWith("/screenshot") || url.endsWith("/audio-to-anki")) {
         media.push({url,b});
         if (failAudio && url.endsWith("/audio-to-anki")) return json({error:"Offline fixture audio"},503);
@@ -92,7 +96,10 @@ assert.equal(el("saveFragment").hidden,true);
 assert.equal(el("mineFragment").textContent,t("updateLastCard"));
 notes.push(31,29);
 update();
+assert.equal(document.querySelector(".mp-toast-info").textContent,t("manualCardUpdating"));
 await saved();
+assert.equal(document.querySelector(".mp-toast-info"),null);
+assert.equal(document.querySelector(".mp-toast-success").textContent,t("manualCardUpdated"));
 assert.deepEqual(writes, [{id:31, fields:{Picture:'<img src="clip.jpg">',SentenceAudio:'[sound:clip.mp3]',Sentence:'<b>猫</b>だね（小声） &lt;3 &amp; 4'}}]);
 const picture=media.find(x=>x.url.endsWith("/screenshot")).b;
 assert.equal(picture.time,23);
@@ -109,23 +116,30 @@ notes = [];
 update();
 await failed();
 assert.equal(status(),t("manualCardDeckEmpty"));
+assert.equal(document.querySelector(".mp-toast-error").textContent,t("manualCardDeckEmpty"));
 notes.push(33);
 inDeck=false;
 update();
 await failed();
 assert.match(status(),/Fixture/);
 inDeck=true;
+el("screenshotMode").value="webp";
+document.getElementById("mpToastContainer").replaceChildren();
 update();
 el("resume").click();
-await pause(50);
-assert.equal(writes.length,2);
+assert.equal(editor.active(),false);
+await until(()=>document.querySelector(".mp-toast-success"));
+assert.equal(document.querySelector(".mp-toast-info"),null);
+assert.deepEqual(writes.map(note=>note.id),[31,32,33]);
+assert.equal(writes.at(-1).fields.Picture,'<img src="clip.webp">');
+assert.equal(writes.at(-1).fields.SentenceAudio,"[sound:clip.mp3]");
 
 await open();
 version="changed";
 update();
 await failed();
 assert.equal(status(),t("fragStale"));
-assert.equal(writes.length,2);
+assert.equal(writes.length,3);
 
 version="V1";
 await open();
@@ -138,7 +152,7 @@ failAudio=false;
 notes.push(38);
 update();
 await saved();
-assert.deepEqual(writes.map(note=>note.id),[31,32,37]);
+assert.deepEqual(writes.map(note=>note.id),[31,32,33,37]);
 await open();
 lookupFails=true;
 update();
@@ -149,7 +163,7 @@ lookupFails=false;
 update();
 update();
 await pause(50);
-assert.equal(writes.length,3);
+assert.equal(writes.length,4);
 assert.ok(requests.every(r=>!r.url.includes("/mining-candidates")));
 assert.deepEqual(rejectedUrls,[]);
 dom.window.close();
