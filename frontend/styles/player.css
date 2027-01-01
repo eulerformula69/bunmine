@@ -84,6 +84,14 @@ select:hover {
 }
 #seekFeedback.fading { opacity: 0; transition: opacity 260ms ease-out; }
 #seekFeedback svg { width: 2.4em; height: 2.4em; color: var(--bm-accent); }
+#seekFeedback.playback > svg { display: none; }
+#seekFeedback.playback span { display: flex; }
+#seekFeedback.playback svg {
+  fill: currentColor;
+  stroke-width: 2.5;
+  width: 3em;
+  height: 3em;
+}
 #seekFeedback.backward svg { transform: scaleX(-1); }
 #seekFeedback.subtitle .seek-arrows { transform: translateY(-6px); }
 #seekFeedback:not(.subtitle) .seek-lines { display: none; }

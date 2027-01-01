@@ -158,6 +158,22 @@ for (const [language, play, pause] of [['en', 'Play', 'Pause'], ['ru', 'Восп
         }
     }
 }
+const feedback = document.getElementById("seekFeedback");
+state.currentLang = "ru";
+Object.defineProperty(video, "paused", { configurable: true, writable: true, value: true });
+video.play = async () => { video.paused = false; };
+video.pause = () => { video.paused = true; };
+playButton.click();
+assert.equal(feedback.hidden, false);
+assert.equal(feedback.getAttribute("aria-label"), "Воспроизвести");
+video.click();
+assert.equal(feedback.getAttribute("aria-label"), "Пауза");
+ui.seekBySeconds(5);
+video.dispatchEvent(new Event("pause"));
+assert.equal(feedback.textContent.trim(), "+5 с");
+assert.equal(feedback.hasAttribute("aria-label"), false);
+delete video.play;
+delete video.pause;
 state.currentLang = originalLanguage;
 delete video.paused;
 

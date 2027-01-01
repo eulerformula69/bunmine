@@ -1,4 +1,5 @@
 import { bindSettingsModal } from "../core/settings-modal.js";
+import { showPlaybackFeedback } from "./seek-feedback.js";
 import { playMedia } from "../video/media-playback.js";
 import { bindProgressSlider } from "./progress-slider.js";
 
@@ -41,6 +42,16 @@ function bindExtraActions(touch?: MediaQueryList) {
     return () => panel.matches(":popover-open");
 }
 
+export function togglePlayback(video: HTMLVideoElement): void {
+    if (video.paused) {
+        void playMedia(video);
+        if (!video.paused) showPlaybackFeedback("play");
+    } else {
+        video.pause();
+        showPlaybackFeedback("pause");
+    }
+}
+
 export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
     const { video, volume, dropzone, videoContainer, multiInput, playPause,
         progress, controls } = options;
@@ -67,12 +78,12 @@ export function bindPlayerShell(options: PlayerShellBindingsOptions): void {
 
     playPause.onclick = (event) => {
         event.stopPropagation();
-        if (video.paused) void playMedia(video); else video.pause();
+        togglePlayback(video);
     };
     videoContainer.addEventListener("click", (event) => {
         const target = event.target;
         if (target instanceof Element && target.closest("#controls, #episodeNavigation, .subtitle-overlay-line, dialog")) return;
-        if (video.paused) void playMedia(video); else video.pause();
+        togglePlayback(video);
     });
 
     bindSettingsModal();
