@@ -29,7 +29,11 @@ output svg { width:1.75em; height:1.75em; color:var(--bm-accent); fill:currentCo
 output.back svg { transform:scaleX(-1) }
 #icons button { display:flex; align-items:center; gap:7px }
 #icons svg { width:28px; height:28px; color:var(--bm-accent) }
-#icons { margin-top:10px }
+#icons { margin-top:10px; display:grid; grid-template-columns:repeat(4,1fr) }
+@media(max-width:620px) {
+    #icons { grid-template-columns:repeat(2,1fr) }
+    #icons button { padding:4px 8px; font-size:13px }
+}
 @media(prefers-reduced-motion:no-preference) {
     .cue #symbol { animation:slide .32s ease-out }
     @keyframes slide { from { transform:translateX(-5px); opacity:.4 } }
@@ -70,12 +74,41 @@ p,small { color:var(--bm-muted); line-height:1.6 }
     <path d="M20 14L26 20 20 26" opacity=".55"/>
     <path d="M30 14L36 20 30 26"/>
 </g>
+<g id="orbit" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M35 21A15 15 0 1 1 30 9L34 13M34 5V13H26"/>
+    <path stroke="white" d="M12 19H17M22 19H27M12 25H27"/>
+</g>
+<g id="quotes">
+    <path fill="white" d="M5 10H15V20Q15 28 6 30L5 26Q10 24 10 20H5ZM18 10H28V20Q28 28 19 30L18 26Q23 24 23 20H18Z"/>
+    <path fill="currentColor" d="M31 13L39 20 31 27Z"/>
+</g>
+<g id="wave" fill="none" stroke="white" stroke-width="3.3" stroke-linecap="round">
+    <path d="M4 18V22M10 12V28M16 6V34M22 14V26M28 17V23"/>
+    <path stroke="currentColor" stroke-linejoin="round" d="M32 13L38 20 32 27"/>
+</g>
+<g id="cards" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 14V26" opacity=".4"/>
+    <path d="M8 11V29" opacity=".75"/>
+    <rect x="13" y="8" width="24" height="24" rx="5"/>
+    <path fill="white" stroke="none" d="M21 13L31 20 21 27Z"/>
+    <path stroke="white" stroke-width="2" d="M19 28H31"/>
+</g>
+<g id="jump" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="currentColor" stroke-width="3" d="M6 20Q20 -5 34 20M24 18L34 20 35 10"/>
+    <path stroke="white" stroke-width="5" opacity=".45" d="M4 29H14"/>
+    <path stroke="white" stroke-width="5" d="M24 29H36"/>
+</g>
 </defs>
 </svg>
 <nav id="icons" aria-label="Иконка перехода между репликами">
-<button aria-pressed="true" data-icon="frame"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#frame"/></svg>Титры</button>
+<button aria-pressed="false" data-icon="frame"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#frame"/></svg>Титры</button>
 <button aria-pressed="false" data-icon="speech"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#speech"/></svg>Диалог</button>
 <button aria-pressed="false" data-icon="skip"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#skip"/></svg>Строки</button>
+<button aria-pressed="true" data-icon="orbit"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#orbit"/></svg>По кругу</button>
+<button aria-pressed="false" data-icon="quotes"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#quotes"/></svg>Кавычки</button>
+<button aria-pressed="false" data-icon="wave"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#wave"/></svg>Голос</button>
+<button aria-pressed="false" data-icon="cards"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#cards"/></svg>Кадры</button>
+<button aria-pressed="false" data-icon="jump"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#jump"/></svg>Переход</button>
 </nav>
 <section>
 <svg class="scene" viewBox="0 0 960 540" aria-hidden="true">
@@ -103,7 +136,7 @@ p,small { color:var(--bm-muted); line-height:1.6 }
 <div id="bar"><div id="fill"></div></div>
 <output><svg viewBox="0 0 40 40" aria-hidden="true">
 <path id="seconds" d="M4 10L19 20 4 30Z M20 10L35 20 20 30Z"/>
-<use id="symbol" href="#frame"/>
+<use id="symbol" href="#orbit"/>
 </svg><span></span></output>
 </section>
 <nav id="actions">
