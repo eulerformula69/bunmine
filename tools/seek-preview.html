@@ -27,12 +27,14 @@ output { position:absolute; left:50%; top:50%; translate:-50% -50%; pointer-even
  border:1px solid #ffffff24; border-radius:1em; padding:.7em 1em; font-size:clamp(13px,2.4cqw,24px); font-weight:600; white-space:nowrap }
 output svg { width:1.75em; height:1.75em; color:var(--bm-accent); fill:currentColor }
 output.back svg { transform:scaleX(-1) }
-#icons button { display:flex; align-items:center; gap:7px }
-#icons svg { width:28px; height:28px; color:var(--bm-accent) }
-#icons { margin-top:10px; display:grid; grid-template-columns:repeat(4,1fr) }
-@media(max-width:620px) {
-    #icons { grid-template-columns:repeat(2,1fr) }
-    #icons button { padding:4px 8px; font-size:13px }
+.icons button { display:flex; align-items:center; gap:7px }
+.icons svg { width:28px; height:28px; color:var(--bm-accent) }
+.icons { margin-top:10px; display:grid; grid-template-columns:repeat(4,1fr) }
+#new-icons { grid-template-columns:repeat(5,1fr) }
+summary { cursor:pointer; color:var(--bm-muted); margin-top:10px }
+@media(max-width:760px) {
+    .icons, #new-icons { grid-template-columns:repeat(2,1fr) }
+    .icons button { padding:4px 8px; font-size:13px }
 }
 @media(prefers-reduced-motion:no-preference) {
     .cue #symbol { animation:slide .32s ease-out }
@@ -98,18 +100,54 @@ p,small { color:var(--bm-muted); line-height:1.6 }
     <path stroke="white" stroke-width="5" opacity=".45" d="M4 29H14"/>
     <path stroke="white" stroke-width="5" d="M24 29H36"/>
 </g>
+<!-- Adapted from subtitle-svgrepo-com.svg (SVG Repo), original 24-unit geometry. -->
+<g id="sub-base" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 22H15C20 22 22 20 22 15V9C22 4 20 2 15 2H9C4 2 2 4 2 9V15C2 20 4 22 9 22Z"/>
+    <path stroke="white" d="M17.5 17.08H15.65M12.97 17.08H6.5M17.5 13.32H11.97M9.27 13.32H6.5"/>
+</g>
+<g id="sub-arrow" transform="translate(2 2) scale(1.5)">
+    <use href="#sub-base"/>
+    <path d="M7 7.7H17M14.4 5.2L17 7.7 14.4 10.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="sub-fast" transform="translate(2 2) scale(1.5)">
+    <use href="#sub-base"/>
+    <path fill="currentColor" d="M7.5 4.9L12 7.8 7.5 10.7ZM12.5 4.9L17 7.8 12.5 10.7Z"/>
+</g>
+<g id="sub-next" transform="translate(2 2) scale(1.5)">
+    <use href="#sub-base"/>
+    <path fill="currentColor" d="M8.5 4.7L13.7 7.8 8.5 10.9Z"/>
+    <path d="M15.3 5.5V10.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+<g id="sub-out">
+    <use href="#sub-base" transform="translate(0 5) scale(1.25)"/>
+    <path d="M32 14L38 20 32 26" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="sub-badge">
+    <use href="#sub-base" transform="translate(0 4) scale(1.5)"/>
+    <circle cx="30" cy="10" r="9" fill="currentColor" stroke="#211b2c" stroke-width="1.5"/>
+    <path d="M28.5 6.5L32 10 28.5 13.5" fill="none" stroke="#211b2c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
 </defs>
 </svg>
-<nav id="icons" aria-label="Иконка перехода между репликами">
+<nav class="icons" id="new-icons" aria-label="Варианты на основе SVG">
+<button aria-pressed="true" data-icon="sub-arrow"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-arrow"/></svg>Стрелка</button>
+<button aria-pressed="false" data-icon="sub-fast"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-fast"/></svg>Перемотка</button>
+<button aria-pressed="false" data-icon="sub-next"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-next"/></svg>Пропуск</button>
+<button aria-pressed="false" data-icon="sub-out"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-out"/></svg>Сбоку</button>
+<button aria-pressed="false" data-icon="sub-badge"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-badge"/></svg>В углу</button>
+</nav>
+<details><summary>Предыдущие 8 вариантов</summary>
+<nav class="icons" aria-label="Иконка перехода между репликами">
 <button aria-pressed="false" data-icon="frame"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#frame"/></svg>Титры</button>
 <button aria-pressed="false" data-icon="speech"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#speech"/></svg>Диалог</button>
 <button aria-pressed="false" data-icon="skip"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#skip"/></svg>Строки</button>
-<button aria-pressed="true" data-icon="orbit"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#orbit"/></svg>По кругу</button>
+<button aria-pressed="false" data-icon="orbit"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#orbit"/></svg>По кругу</button>
 <button aria-pressed="false" data-icon="quotes"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#quotes"/></svg>Кавычки</button>
 <button aria-pressed="false" data-icon="wave"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#wave"/></svg>Голос</button>
 <button aria-pressed="false" data-icon="cards"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#cards"/></svg>Кадры</button>
 <button aria-pressed="false" data-icon="jump"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#jump"/></svg>Переход</button>
 </nav>
+</details>
 <section>
 <svg class="scene" viewBox="0 0 960 540" aria-hidden="true">
 <defs>
@@ -136,7 +174,7 @@ p,small { color:var(--bm-muted); line-height:1.6 }
 <div id="bar"><div id="fill"></div></div>
 <output><svg viewBox="0 0 40 40" aria-hidden="true">
 <path id="seconds" d="M4 10L19 20 4 30Z M20 10L35 20 20 30Z"/>
-<use id="symbol" href="#orbit"/>
+<use id="symbol" href="#sub-arrow"/>
 </svg><span></span></output>
 </section>
 <nav id="actions">
@@ -194,7 +232,8 @@ function seek(step) {
 }
 for (const button of document.querySelectorAll('[data-mode], [data-icon]')) {
     button.onclick = () => {
-        button.parentElement.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
+        const group = button.dataset.icon ? '.icons' : '#styles';
+        get(group + ' [aria-pressed=true]').setAttribute('aria-pressed', 'false');
         button.setAttribute('aria-pressed', 'true');
         if (button.dataset.icon) {
             get('#symbol').setAttribute('href', '#' + button.dataset.icon);
