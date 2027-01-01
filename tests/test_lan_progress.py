@@ -51,6 +51,29 @@ def test_phone_resume_beacon_retry_and_backward_seek(client):
     assert send(phone, 4, 90, "NaN", LAN).status_code == 400
 
 
+def test_manual_reset_survives_progress_retry_and_page_hide(client):
+    episode = "/library/episodes/1"
+    epoch = client.get(episode + "/playback").json["progressEpoch"]
+    payload = {
+        "progressEpoch": epoch, "sequence": 1, "currentTimeSeconds": 120,
+        "sessionWatchedSeconds": 90, "completed": True,
+    }
+
+    def save(**changes):
+        response = client.post(episode + "/progress", json={**payload, **changes})
+        assert response.status_code == 200
+        return response.json["progress"]
+
+    assert save()["completed"] == 1
+    assert client.post(episode + "/completed", json={"completed": False}).status_code == 200
+    assert save()["completed"] == 0
+    for sequence in (2, 3):
+        result = save(sequence=sequence, completed=False)
+        assert result["completed"] == 0
+        assert result["watched_seconds"] == 90
+    assert save(sequence=4)["completed"] == 1
+
+
 def test_private_library_access(client):
     assert client.get("/library/series", environ_overrides=LAN).json["series"][0]["title"] == "Show"
     with client.get("/library/file/1", headers={"Range": "bytes=3-5"}, environ_overrides=LAN) as response:

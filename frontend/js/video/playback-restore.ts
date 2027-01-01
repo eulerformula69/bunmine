@@ -1,4 +1,4 @@
-import { monitorPlayback } from "./playback-source.js";
+import { monitorPlayback, releasePlaybackSource } from "./playback-source.js";
 import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { logger } from "../core/logger.js";
 import { apiJson,buildApiUrl,getApiErrorMessage } from "../core/api.js";
@@ -18,7 +18,7 @@ import { showToast } from "../player/ui.js";
 
 import { LibraryPlaybackPayload } from "../types/runtime-types.js";
 
-import { updateEpisodeNavigation } from "../player/episode-navigation.js";
+import { resetEpisodeNavigation, updateEpisodeNavigation } from "../player/episode-navigation.js";
 
 import { resetLibraryProgressTracking } from "./progress.js";
 
@@ -51,12 +51,22 @@ export async function restoreCurrentVideoFromServer(): Promise<void> {
     }
 }
 
+export function leaveLibraryPlayback() {
+    releasePlaybackSource();
+    resetLibraryProgressTracking();
+    state.currentLibraryEpisodeId = null;
+    state.currentLibraryVideoFileId = null;
+    state.currentLibrarySubtitleFileId = null;
+    resetEpisodeNavigation();
+}
+
 export async function restoreSelectedVideoFromServer(videoInfo: UploadedVideoInfo): Promise<void> {
     if (!videoInfo?.filename) {
         dropzone.classList.remove("hidden");
         return;
     }
 
+    leaveLibraryPlayback();
     state.currentVideoFile = videoInfo.filename;
 
     video.src = buildApiUrl(`/video/${encodeURIComponent(videoInfo.filename)}`);
@@ -164,8 +174,6 @@ export async function loadLibraryEpisodePlayback(
     state.currentLibrarySubtitleFileId = null;
     void updateEpisodeNavigation(playback);
 
-    resetLibraryProgressTracking(playback.progressEpoch);
-
     // Р’ library-СЂРµР¶РёРјРµ РїРѕРєР° РЅРµ РёСЃРїРѕР»СЊР·СѓРµРј СЃС‚Р°СЂРѕРµ РёРјСЏ С„Р°Р№Р»Р° РёР· UploadedVideos.
     // РЎР»РµРґСѓСЋС‰РёРј С€Р°РіРѕРј Р°РґР°РїС‚РёСЂСѓРµРј screenshot/audio endpoints РїРѕРґ episodeId.
     state.currentVideoFile = null;
@@ -174,6 +182,7 @@ export async function loadLibraryEpisodePlayback(
     const rawUrlTime = new URLSearchParams(window.location.search).get("t");
     const urlTime = rawUrlTime !== null && rawUrlTime !== "" ? Number(rawUrlTime) : NaN;
     const startTime = Number.isFinite(urlTime) && urlTime >= 0 ? urlTime : Number(playback.currentTimeSeconds || 0);
+    resetLibraryProgressTracking(playback.progressEpoch, startTime);
     monitorPlayback(video, videoUrl, startTime);
     const restorePlaybackTime = () => {
         if (startTime >= 0 && startTime < video.duration) {

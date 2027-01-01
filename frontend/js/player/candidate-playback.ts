@@ -14,10 +14,6 @@ import { LibraryPlaybackPayload } from "../types/runtime-types.js";
 
 import { loadLibraryEpisodePlayback,restoreSelectedVideoFromServer } from "../video/playback-restore.js";
 
-import { state } from "../core/state.js";
-
-import { resetEpisodeNavigation } from "./episode-navigation.js";
-
 import { VideoListResponse } from "../types/api.js";
 
 import { t } from "../core/translate.js";
@@ -37,10 +33,6 @@ export async function playCandidateSource(candidate: MiningCandidate): Promise<M
                 videoUrl: `/library/file/${payload.videoFileId}`, currentTimeSeconds: candidate.snapshot.kind === "asr-fragment"
                     ? data.currentTimeSeconds : candidate.snapshot.audioStart });
         } else if ("filename" in payload) {
-            state.currentLibraryEpisodeId = null;
-            state.currentLibraryVideoFileId = null;
-            state.currentLibrarySubtitleFileId = null;
-            resetEpisodeNavigation();
             const { data } = await apiJson<VideoListResponse>("/videos");
             const info = data.videos?.find((item) => item.filename === payload.filename);
             if (!info) throw new Error(t("candidateSourceMissing"));

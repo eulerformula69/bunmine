@@ -27,13 +27,14 @@ export const libraryAutoCompletePromptEpisodeIdState: { value: string | number |
 
 export const libraryAutoCompleteDismissedEpisodeIdState: { value: string | number | null } = { value: null };
 
-export function resetLibraryProgressTracking(epoch?: number) {
+export function resetLibraryProgressTracking(epoch?: number, startTime?: number) {
     generation++;
     progressEpoch = epoch;
+    idlePosition = startTime;
     sequence = 0;
     sessionWatchedSeconds = 0;
     superseded = false;
-    completedInSession = false;
+    completionPending = false;
     reachedEnd = false;
     accumulated = 0;
     playing = false;
@@ -46,6 +47,7 @@ export function resetLibraryProgressTracking(epoch?: number) {
     libraryAutoCompleteDismissedEpisodeIdState.value = null;
 }
 
+let idlePosition: number | undefined;
 let playing = false;
 let accumulated = 0;
 let generation = 0;
@@ -54,7 +56,7 @@ let progressEpoch: number | undefined;
 let sequence = 0;
 let sessionWatchedSeconds = 0;
 let superseded = false;
-let completedInSession = false;
+let completionPending = false;
 
 function snapshot() {
     if (!progressEpoch) return {};
@@ -168,6 +170,7 @@ export async function saveLibraryWatchProgress({
 } = {}) {
     if (!state.currentLibraryEpisodeId) return null;
     if (!Number.isFinite(video.currentTime)) return null;
+    if (idlePosition !== undefined && !completed) return null;
     if (superseded) {
         if (rethrowErrors) throw new Error(t("progressSuperseded"));
         return null;
@@ -184,7 +187,7 @@ export async function saveLibraryWatchProgress({
     const version = generation;
     const study = anchor !== undefined;
     if (study) completed = false;
-    completedInSession ||= completed;
+    completionPending ||= completed;
     const currentTime = anchor ?? video.currentTime;
     const duration = Number.isFinite(video.duration) ? video.duration : null;
     libraryProgressLastSentAtMsState.value = now;
@@ -251,6 +254,7 @@ async function sendProgress(episode: string, job: ProgressJob, previous?: Progre
             throw new Error(getApiErrorMessage(data, "Could not save watch progress"));
         }
 
+        if (completed && version === generation) completionPending = false;
         if (version === generation && episode === String(state.currentLibraryEpisodeId) && anchor === undefined && !skip && !completed) {
             maybePromptLibraryAutoComplete(data.progress);
         }
@@ -274,6 +278,7 @@ export function installLibraryProgressListeners() {
         playing = false;
     });
     video.addEventListener("playing", () => {
+        idlePosition = undefined;
         libraryProgressLastVideoTimeState.value = video.currentTime;
         playing = anchor === undefined;
     });
@@ -282,6 +287,10 @@ export function installLibraryProgressListeners() {
         reachedEnd = false;
     });
     video.addEventListener("seeked", () => {
+        // Restoring the saved position must not claim progress from another device.
+        if (idlePosition !== undefined && Math.abs(video.currentTime - idlePosition) >= 0.1) {
+            idlePosition = undefined;
+        }
         libraryProgressLastVideoTimeState.value = video.currentTime;
         playing = !video.paused && !video.ended && video.currentTime < video.duration && anchor === undefined;
         if (anchor === undefined) void saveLibraryWatchProgress({ force: true });
@@ -311,6 +320,7 @@ export function installLibraryProgressListeners() {
     });
 
     function flush() {
+        if (idlePosition !== undefined) return;
         if (!state.currentLibraryEpisodeId || superseded || !progressEpoch || video.readyState === 0) return;
 
         sample();
@@ -320,7 +330,7 @@ export function installLibraryProgressListeners() {
             ...snapshot(),
             currentTimeSeconds: currentTime,
             durationSeconds: duration,
-            completed: completedInSession
+            completed: completionPending
         });
 
         const url = buildApiUrl(`/library/episodes/${encodeURIComponent(state.currentLibraryEpisodeId)}/progress`);

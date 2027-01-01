@@ -1,11 +1,9 @@
-import { releasePlaybackSource } from "./playback-source.js";
+import { leaveLibraryPlayback } from "./playback-restore.js";
 import { detectSubtitleFormat } from "../subtitles/format-detection.js";
 import { loadSubtitleTracks } from "../subtitles/playback-tracks.js";
 import { state } from "../core/state.js";
 
 import { saveLibraryWatchProgress } from "./progress.js";
-
-import { resetEpisodeNavigation } from "../player/episode-navigation.js";
 
 import { dropzone,video } from "../core/dom.js";
 
@@ -32,11 +30,7 @@ export async function handleFiles(files: FileList | File[] | null) {
     if (videoFile) {
         state.currentVideoFile = null;
         await saveLibraryWatchProgress({ force: true, skipAutoCompletePrompt: true });
-        state.currentLibraryEpisodeId = null;
-        state.currentLibraryVideoFileId = null;
-        state.currentLibrarySubtitleFileId = null;
-        resetEpisodeNavigation();
-        releasePlaybackSource();
+        leaveLibraryPlayback();
         video.src = nextSrc;
         dropzone.classList.add("hidden");
 
