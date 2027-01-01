@@ -109,9 +109,10 @@ p,small { color:var(--bm-muted); line-height:1.6 }
     <use href="#sub-base"/>
     <path d="M7 7.7H17M14.4 5.2L17 7.7 14.4 10.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
-<g id="sub-fast" transform="translate(2 2) scale(1.5)">
-    <use href="#sub-base"/>
-    <path fill="currentColor" d="M7.5 4.9L12 7.8 7.5 10.7ZM12.5 4.9L17 7.8 12.5 10.7Z"/>
+<path id="seek-arrows" fill="currentColor" d="M5 11L19 20 5 29Z M21 11L35 20 21 29Z"/>
+<g id="sub-fast">
+    <use href="#seek-arrows" y="-6"/>
+    <path d="M7 28H13.5M20 28H33M7 34H22M28.5 34H33" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
 </g>
 <g id="sub-next" transform="translate(2 2) scale(1.5)">
     <use href="#sub-base"/>
@@ -130,8 +131,8 @@ p,small { color:var(--bm-muted); line-height:1.6 }
 </defs>
 </svg>
 <nav class="icons" id="new-icons" aria-label="Варианты на основе SVG">
-<button aria-pressed="true" data-icon="sub-arrow"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-arrow"/></svg>Стрелка</button>
-<button aria-pressed="false" data-icon="sub-fast"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-fast"/></svg>Перемотка</button>
+<button aria-pressed="false" data-icon="sub-arrow"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-arrow"/></svg>Стрелка</button>
+<button aria-pressed="true" data-icon="sub-fast"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-fast"/></svg>Перемотка</button>
 <button aria-pressed="false" data-icon="sub-next"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-next"/></svg>Пропуск</button>
 <button aria-pressed="false" data-icon="sub-out"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-out"/></svg>Сбоку</button>
 <button aria-pressed="false" data-icon="sub-badge"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#sub-badge"/></svg>В углу</button>
@@ -173,8 +174,8 @@ p,small { color:var(--bm-muted); line-height:1.6 }
 <div id="caption"></div>
 <div id="bar"><div id="fill"></div></div>
 <output><svg viewBox="0 0 40 40" aria-hidden="true">
-<path id="seconds" d="M4 10L19 20 4 30Z M20 10L35 20 20 30Z"/>
-<use id="symbol" href="#sub-arrow"/>
+<use id="seconds" href="#seek-arrows"/>
+<use id="symbol" href="#sub-fast"/>
 </svg><span></span></output>
 </section>
 <nav id="actions">
