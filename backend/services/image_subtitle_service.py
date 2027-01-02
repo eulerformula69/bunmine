@@ -1,5 +1,4 @@
 import math
-import textwrap
 
 
 def image_subtitle_cues(data):
@@ -42,37 +41,3 @@ def clip_subtitle_cues(data, start, duration):
         for cue in cues
         if cue["text"] and cue["start"] < start + duration and cue["end"] > start
     ]
-
-
-def ass_timestamp(seconds):
-    centiseconds = round(seconds * 100)
-    minutes, remainder = divmod(centiseconds, 6000)
-    hours, minutes = divmod(minutes, 60)
-    seconds, fraction = divmod(remainder, 100)
-    return f"{hours}:{minutes:02d}:{seconds:02d}.{fraction:02d}"
-
-
-def subtitle_ass(cues, font_size):
-    style_format = (
-        "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, "
-        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding"
-    )
-    header = f"""[Script Info]
-ScriptType: v4.00+
-PlayResX: 1920
-PlayResY: 1080
-ScaledBorderAndShadow: yes
-
-[V4+ Styles]
-{style_format}
-Style: Default,Noto Sans JP,{font_size},&H00FFFFFF,&H00000000,1,12,0,2,40,40,90,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
-    events = []
-    for cue in cues:
-        text = "\n".join(textwrap.wrap(cue["text"], width=15))
-        text = text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
-        events.append(f"Dialogue: 0,{ass_timestamp(cue['start'])},{ass_timestamp(cue['end'])},Default,,0,0,0,,{text}\n")
-    return header + "".join(events)

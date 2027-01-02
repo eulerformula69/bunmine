@@ -120,17 +120,24 @@ def test_create_audio_clip_rejects_missing_time_range(tmp_path):
         raise AssertionError("expected ValueError")
 
 
-def test_create_animated_webp_clamps_duration_and_cleans_temp_ass(monkeypatch, tmp_path):
+def test_create_animated_webp_clamps_duration_and_cleans_frames(monkeypatch, tmp_path):
     settings = make_settings(tmp_path)
     (settings.video_dir / "clip.mkv").write_bytes(b"video")
     calls = []
     monkeypatch.setattr(media_export_service, "get_cached_media", lambda settings, kind, key: None)
     monkeypatch.setattr(media_export_service, "save_cached_media", lambda settings, kind, key, filename: None)
-    monkeypatch.setattr(media_export_service, "run_subprocess", lambda cmd, timeout: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+
+    def extract(cmd, _timeout):
+        from PIL import Image
+
+        calls.append(cmd)
+        Image.new("RGB", (480, 270)).save(cmd[-1] % 1)
+
+    monkeypatch.setattr(media_export_service, "run_subprocess", extract)
 
     result = create_animated_webp(settings, {"filename": "clip.mkv", "start": 10, "end": 30, "text": "hello"})
 
     assert result["reused"] is False
     assert result["filename"].endswith(".webp")
     assert calls[0][calls[0].index("-t") + 1] == "8.0"
-    assert not list(settings.video_dir.glob("temp_*.ass"))
+    assert not Path(calls[0][-1]).parent.exists()

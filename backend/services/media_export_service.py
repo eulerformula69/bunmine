@@ -1,16 +1,17 @@
-import textwrap
-import logging
 from functools import wraps
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
+from backend.services.card_subtitles import CardCaptions, LAYOUT_VERSION
 from backend.ffmpeg_service import run_subprocess
 from backend.services.dedupe_service import get_cached_media, make_dedupe_key, save_cached_media
-from backend.services.image_subtitle_service import clip_subtitle_cues, screenshot_subtitle_text, subtitle_ass
+from backend.services.image_subtitle_service import clip_subtitle_cues, screenshot_subtitle_text
 from backend.services.video_service import resolve_video_path_from_payload
 from backend.settings import Settings
-from backend.utils_validation import normalize_text, to_float
+from backend.utils_validation import to_float
 
 
 def _export_identity(path, identity, data):
@@ -38,7 +39,6 @@ def _serialize_output(function):
 @_serialize_output
 def create_screenshot(settings: Settings, data: dict) -> dict:
     t_val = data.get("time")
-    font_size = int(2.0 * int(data.get("fontSize", 40)))
     if t_val is None:
         raise ValueError("time is required")
     text = screenshot_subtitle_text(data, to_float(t_val))
@@ -48,57 +48,30 @@ def create_screenshot(settings: Settings, data: dict) -> dict:
         payload, status_code = error_response
         raise MediaExportError(payload.get("error", "Invalid video payload"), status_code)
 
-    raw_screenshot = settings.video_dir / "temp_raw.jpg"
     screenshot_payload = {
         "video": _export_identity(video_path_obj, video_identity, data),
         "time": round(to_float(t_val), 3),
-        "text": normalize_text(text),
-        "fontSize": font_size,
+        "text": text,
+        "layout": LAYOUT_VERSION,
     }
     screenshot_key = make_dedupe_key("screenshot", screenshot_payload)
     cached_filename = get_cached_media(settings, "screenshot", screenshot_key)
     if cached_filename:
         return {"filename": cached_filename, "reused": True}
 
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(t_val),
-        "-i",
-        str(video_path_obj),
-        "-vframes",
-        "1",
-        "-q:v",
-        "2",
-        str(raw_screenshot),
-    ]
-    run_subprocess(cmd, settings.subprocess_timeout_seconds)
-
-    img = Image.open(raw_screenshot)
-    draw = ImageDraw.Draw(img)
-    font_path = settings.fonts_dir / "NotoSansJP-Bold.ttf"
-    try:
-        font = ImageFont.truetype(str(font_path), font_size)
-    except Exception:
-        logging.getLogger(__name__).exception("Could not load subtitle font")
-        font = ImageFont.load_default()
-
-    lines = textwrap.wrap(text, width=15)
-    line_height = font_size + 15
-    y_text = img.height - (len(lines) * line_height) - 60
-    for line in lines:
-        bbox = draw.textbbox((0, 0), line, font=font)
-        x = (img.width - (bbox[2] - bbox[0])) / 2
-        draw.text((x, y_text), line, font=font, fill="white", stroke_width=12, stroke_fill="black")
-        y_text += line_height
-
     screenshot_filename = f"screenshot_{screenshot_key[:24]}.jpg"
     final_path = settings.screenshot_dir / screenshot_filename
-    img.save(final_path)
+    with TemporaryDirectory(dir=settings.video_dir) as directory:
+        raw = Path(directory) / "frame.png"
+        cmd = [
+            "ffmpeg", "-y", "-ss", str(t_val), "-i", str(video_path_obj),
+            "-vframes", "1", str(raw),
+        ]
+        run_subprocess(cmd, settings.subprocess_timeout_seconds)
+        with Image.open(raw) as frame:
+            captions = CardCaptions(frame.size, [text], settings.fonts_dir)
+            captions.render(frame).save(final_path, quality=92)
     save_cached_media(settings, "screenshot", screenshot_key, screenshot_filename)
-    if raw_screenshot.exists():
-        raw_screenshot.unlink()
     return {"filename": screenshot_filename, "reused": False}
 
 
@@ -106,7 +79,6 @@ def create_screenshot(settings: Settings, data: dict) -> dict:
 def create_animated_webp(settings: Settings, data: dict) -> dict:
     start = data.get("start")
     end = data.get("end")
-    font_size = int(3.0 * int(data.get("fontSize", 40)))
     if start is None or end is None:
         raise ValueError("start and end are required")
 
@@ -128,7 +100,7 @@ def create_animated_webp(settings: Settings, data: dict) -> dict:
         "duration": round(duration, 3),
         "imageSubtitleMode": data.get("imageSubtitleMode", "all"),
         "cues": cues,
-        "fontSize": font_size,
+        "layout": LAYOUT_VERSION,
     }
     webp_key = make_dedupe_key("screenshot", webp_payload)
     cached_filename = get_cached_media(settings, "screenshot", webp_key)
@@ -137,45 +109,30 @@ def create_animated_webp(settings: Settings, data: dict) -> dict:
 
     webp_filename = f"webp_{webp_key[:24]}.webp"
     final_path = settings.screenshot_dir / webp_filename
-    ass_path = settings.video_dir / f"temp_{webp_key[:12]}.ass"
-
-    ass_content = subtitle_ass(cues, font_size)
-    ass_path.write_text(ass_content, encoding="utf-8")
-
-    ass_filter_path = str(ass_path).replace("\\", "/").replace(":", "\\:")
-    fonts_dir_filter = str(settings.fonts_dir).replace("\\", "/").replace(":", "\\:")
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(start_f),
-        "-t",
-        str(duration),
-        "-i",
-        str(video_path_obj),
-        "-vf",
-        f"setpts=PTS-STARTPTS,subtitles='{ass_filter_path}':fontsdir='{fonts_dir_filter}',scale=480:-2:flags=lanczos,fps=10",
-        "-c:v",
-        "libwebp",
-        "-lossless",
-        "0",
-        "-quality",
-        "70",
-        "-compression_level",
-        "6",
-        "-preset",
-        "picture",
-        "-loop",
-        "0",
-        "-an",
-        str(final_path),
-    ]
-    try:
+    with TemporaryDirectory(dir=settings.video_dir) as directory:
+        cmd = [
+            "ffmpeg", "-y", "-ss", str(start_f), "-t", str(duration), "-i", str(video_path_obj),
+            "-vf", "setpts=PTS-STARTPTS,fps=10,scale=480:-2:flags=lanczos",
+            "-an", str(Path(directory) / "%03d.png"),
+        ]
         run_subprocess(cmd, settings.subprocess_timeout_seconds)
-        save_cached_media(settings, "screenshot", webp_key, webp_filename)
-    finally:
-        if ass_path.exists():
-            ass_path.unlink()
+        paths = sorted(Path(directory).glob("*.png"))
+        if not paths:
+            raise ValueError("No video frames for animated WebP")
+        texts = [
+            " ".join(cue["text"] for cue in cues if cue["start"] <= index / 10 < cue["end"])
+            for index in range(len(paths))
+        ]
+        with Image.open(paths[0]) as first:
+            captions = CardCaptions(first.size, texts, settings.fonts_dir)
+        frames = []
+        for index, path in enumerate(paths):
+            with Image.open(path) as frame:
+                frames.append(captions.render(frame, index))
+        frames[0].save(
+            final_path, save_all=True, append_images=frames[1:], duration=100, loop=0, quality=80,
+        )
+    save_cached_media(settings, "screenshot", webp_key, webp_filename)
     return {"filename": webp_filename, "reused": False}
 
 
